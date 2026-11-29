@@ -16,6 +16,9 @@ self.onmessage = ({ data }) => {
       if (type === 'open') {
         reader = await openH5ad(data.file);
         result = { schema: reader.schema, pathways: await listPathways() };
+      } else if (type === 'storedGsea') {
+        if (!reader) throw Error('Open an H5AD before loading its GSEA results.');
+        result = await reader.readStoredGsea(data.resultId);
       } else if (type === 'levels') {
         const values = await reader.readColumn(data.name);
         result = [...new Set(values.filter((v) => v !== null && v !== ''))];
@@ -43,10 +46,14 @@ self.onmessage = ({ data }) => {
       } else if (type === 'gseaCurve') {
         result = enrichment.detail(data.setId);
         transfer.push(result.running.buffer, result.hits.buffer);
+      } else if (type === 'mapSignal') {
+        if (!session) throw Error('Open a study before selecting a measurement.');
+        result = await session.readMapSignal(data.feature);
+        transfer.push(result.buffer);
       } else if (type === 'measure') {
         if (!session) throw Error('Open a study before selecting a measurement.');
         result = await session.measure(data.feature, progress);
-        transfer.push(result.values.buffer);
+        transfer.push(result.values.buffer, result.exactValues.buffer);
       } else {
         throw Error('Unknown atlas import operation.');
       }

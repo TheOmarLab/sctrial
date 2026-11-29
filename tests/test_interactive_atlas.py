@@ -9,6 +9,7 @@ import re
 import threading
 from contextlib import contextmanager
 from importlib.resources import files
+from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -33,11 +34,16 @@ def public_h5ad(tmp_path_factory):
     assert hashlib.sha256(payload).hexdigest() == layout["sha256"]
     rows = np.frombuffer(payload, dtype=np.uint8).reshape(layout["rows"], layout["stride"])
     assert len(rows) == 141_553
-    genes = [f for f in study["features"] if f["kind"] == "gene"]
-    assert len(genes) == 6
-    values = np.column_stack(
-        [rows[:, 7 + layout["featureIds"].index(g["id"])] * (g["domain"][1] / 255.0) for g in genes]
-    )
+    # Released v17 GSE169246 marker channels at their original display precision.
+    # Only this test fixture carries the marker values. The public app loads composition.
+    path = Path(__file__).parent / "fixtures" / "gse169246_display_markers.npz"
+    with np.load(path) as panel:
+        assert (
+            str(panel["public_order_sha256"]) == hashlib.sha256(rows[:, :7].tobytes()).hexdigest()
+        )
+        names = panel["genes"].tolist()
+        values = panel["codes"] * (panel["maxima"] / 255.0)
+    assert values.shape == (len(rows), 6)
     xy = np.empty((len(rows), 2))
     for axis, domain in enumerate((layout["xDomain"], layout["yDomain"])):
         codes = rows[:, 2 * axis].astype(float) + 256.0 * rows[:, 2 * axis + 1]
@@ -51,7 +57,6 @@ def public_h5ad(tmp_path_factory):
         obs[column] = pd.Categorical.from_codes(
             rows[:, offset], [item["label"] for item in study[key]]
         )
-    names = [g["id"] for g in genes]
     data = ad.AnnData(X=values, obs=obs, var=pd.DataFrame(index=names), obsm={"X_umap": xy})
     data.uns["source"] = "GSE169246 public sctrial atlas, 8-bit display precision, log1p(CP10K)"
     path = tmp_path_factory.mktemp("public-atlas") / "GSE169246_display.h5ad"
@@ -66,6 +71,7 @@ def public_h5ad(tmp_path_factory):
         expected[visit["id"]] = {
             "cells": int(pop.sum()),
             "total": int(matched.sum()),
+            "all_cells": int((obs["visit"] == visit["label"]).sum()),
             "mean": marker.mean(),
             "nonzero": int(np.count_nonzero(marker)),
             "bin2": int(
@@ -152,10 +158,12 @@ def test_open_real_study(browser, public_h5ad, launcher):
             dlg.locator('[data-im="advanced"] summary').click()
             dlg.locator('[data-im="normalization"]').select_option("log1p")
             dlg.locator('[data-im="signalOptions"] summary').click()
+            dlg.get_by_label("Find a gene", exact=True).fill("GZMB")
+            dlg.get_by_role("button", name="Add gene").click()
             dlg.locator('input[value="ifn_ab"]').check()
             dlg.get_by_role("button", name="Explore study").click()
             expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
-            expect(page.locator("#cohortCells")).to_have_text("141,553")
+            expect(page.locator("#cohortCells")).to_have_text(f"{expected['pre']['all_cells']:,}")
             stage = page.evaluate("window.displayedGeneRanking")
             assert stage["cells"] == "141,553" and stage["features"] == "6"
             assert 0 <= stage["percent"] <= 100 and "Ranking genes" in stage["announcement"]
@@ -180,7 +188,19 @@ def test_open_real_study(browser, public_h5ad, launcher):
             )
             page.locator("#map").press("ArrowRight")
             page.get_by_role("button", name="Gene expression", exact=True).click()
-            page.get_by_label("Gene", exact=True).select_option(label="GZMB")
+            expect(page.get_by_role("button", name="Paired GSEA")).to_be_hidden()
+            gene_control = page.get_by_label("Gene", exact=True)
+            assert set(gene_control.locator("option").all_text_contents()) == {
+                "GZMB",
+                "NKG7",
+                "ISG15",
+                "IFIT1",
+                "MS4A1",
+                "CD79A",
+            }
+            gene_control.select_option(label="NKG7")
+            expect(gene_control.locator("option:checked")).to_have_text("NKG7")
+            gene_control.select_option(label="GZMB")
             expect(page.locator(".ev-metric strong").first).to_contain_text(
                 f"{expected['post']['mean']:.2f}"
             )
@@ -204,6 +224,7 @@ def test_open_real_study(browser, public_h5ad, launcher):
                 f"{expected['post']['mean']:.2f}"
             )
             page.get_by_role("button", name="Pathways", exact=True).click()
+            expect(page.get_by_role("button", name="Paired GSEA")).to_be_visible()
             assert sorted(page.locator(".pw-menu option").all_text_contents()) == ["IFIT1", "ISG15"]
             for visit, g in expected.items():
                 expect(page.locator(f".ev-end.ev-{visit} strong")).to_have_text(
@@ -223,7 +244,7 @@ def test_open_real_study(browser, public_h5ad, launcher):
 def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, public_h5ad):
     from playwright.sync_api import expect
 
-    path, _ = public_h5ad
+    path, expected = public_h5ad
     with serve() as (server, _):
         context = browser.new_context(reduced_motion="reduce")
         try:
@@ -247,7 +268,7 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
             dlg.locator('[data-im="catalog"]').select_option("Hs:h.all")
             dlg.get_by_role("button", name="Explore study").click()
             expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
-            expect(page.locator("#cohortCells")).to_have_text("141,553")
+            expect(page.locator("#cohortCells")).to_have_text(f"{expected['pre']['all_cells']:,}")
 
             page.get_by_role("button", name="Find any gene").click()
             genes = page.get_by_role("dialog", name="Measured genes")
@@ -258,11 +279,23 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
             def measure(name):
                 page.get_by_role("button", name="Pathways", exact=True).click()
                 library = page.get_by_role("dialog", name="Gene-set library")
+                expect(library).to_be_hidden()
+                page.locator("#browseFeatures").click()
                 library.get_by_role("searchbox").fill(name)
                 library.get_by_role("button", name=re.compile(re.escape(name))).click()
                 expect(library).to_be_hidden()
 
             measure("HALLMARK_INTERFERON_ALPHA_RESPONSE")
+            chosen = page.locator("#evidence").get_by_label("Pathway", exact=True)
+            expect(chosen.locator("option")).to_have_count(50)
+            chosen.select_option(label="HALLMARK_INTERFERON_GAMMA_RESPONSE")
+            expect(page.locator("#quickFeature option:checked")).to_have_text(
+                "HALLMARK_INTERFERON_GAMMA_RESPONSE"
+            )
+            chosen.select_option(label="HALLMARK_INTERFERON_ALPHA_RESPONSE")
+            expect(page.locator("#quickFeature option:checked")).to_have_text(
+                "HALLMARK_INTERFERON_ALPHA_RESPONSE"
+            )
             # ISG15 is the one matched member in this released six-gene matrix.
             expect(page.locator(".pw-menu option")).to_have_text(["ISG15"])
 
@@ -299,6 +332,9 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
             # restore the editable controls and focus after the failed import.
             page.locator("#editStudyFields").click()
             settings.locator('[data-im="normalization"]').select_option("counts")
+            settings.locator('[data-im="signalOptions"] summary').click()
+            settings.get_by_label("Find a gene", exact=True).fill("MS4A1")
+            settings.get_by_role("button", name="Add gene").click()
             settings.get_by_role("button", name="Apply changes").click()
             expect(settings.get_by_role("alert")).to_contain_text("integer counts")
             expect(settings.get_by_role("button", name="Apply changes")).to_be_focused()
@@ -415,7 +451,7 @@ def test_participant_worksheet_opens_from_study_overview_without_replacing_atlas
 ):
     from playwright.sync_api import expect
 
-    path, _ = public_h5ad
+    path, expected = public_h5ad
     with serve() as (server, _), browser.new_context(reduced_motion="reduce") as context:
         page = context.new_page()
         page.goto(server.origin)
@@ -431,6 +467,9 @@ def test_participant_worksheet_opens_from_study_overview_without_replacing_atlas
         page.get_by_label("Choose an H5AD file").set_input_files(str(path))
         review = page.get_by_role("dialog", name="Review your study")
         review.locator('[data-im="geneCatalog"]').select_option("manual")
+        review.locator('[data-im="signalOptions"] summary').click()
+        review.get_by_label("Find a gene", exact=True).fill("NKG7")
+        review.get_by_role("button", name="Add gene").click()
         review.get_by_role("button", name="Explore study").click()
         expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
         page.locator("#arm").select_option(label="Atezolizumab + paclitaxel")
@@ -455,7 +494,7 @@ def test_participant_worksheet_opens_from_study_overview_without_replacing_atlas
         notes.get_by_role("button", name="Close study overview").click()
         assert page.evaluate("performance.timeOrigin") == atlas_document
         expect(page.locator("#atlasTitle")).to_have_text(path.stem)
-        expect(page.locator("#cohortCells")).to_have_text("141,553")
+        expect(page.locator("#cohortCells")).to_have_text(f"{expected['post']['total']:,}")
         expect(page.locator("#arm option:checked")).to_have_text("Atezolizumab + paclitaxel")
         expect(page.locator("#popName")).to_have_text("B cell")
         expect(page.locator('button[data-visit="post"]')).to_have_attribute("aria-pressed", "true")

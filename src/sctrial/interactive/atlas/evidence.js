@@ -673,8 +673,12 @@ export function renderEvidence(element, state, onChange) {
   element.classList.add('ev-panel');
   element.innerHTML = content;
   element.querySelectorAll('[data-ev-select]').forEach((select) => {
-    select.addEventListener('change', () => onChange({ [select.dataset.evSelect]: select.value }));
-    if (select.dataset.evSelect === active) select.focus({ preventScroll: true });
+    const kind = select.dataset.evSelect;
+    const pick = (field, id) => onChange({ [field]: id });
+    const control = state.selectedFeatures
+      ? state.selectedFeatures.attach(select, kind, state[kind], pick) : select;
+    if (!state.selectedFeatures) control.onchange = () => pick(kind, control.value);
+    if (kind === active) control.focus({ preventScroll: true });
   });
   if (layer === 'composition') bindPairs(element, groups, study, samePopulation ? lastPair : -1);
   if (layer === 'expression' && feature) bindHistogram(element, groups, feature, study);

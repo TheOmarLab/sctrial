@@ -1,6 +1,6 @@
 // Equal participant weights. Each complete participant contributes the difference
 // between two within-population, within-visit means in the chosen matrix units.
-function selectPairs(cells, population, arm) {
+function selectPairs(cells, population, arm, fieldCodes, code) {
   if (!cells.people) throw Error('Map a participant identifier to run paired enrichment.');
   const pop = cells.populations.findIndex((p) => p.id === population);
   const armIndex = cells.arms.findIndex((a) => a.id === arm);
@@ -9,7 +9,8 @@ function selectPairs(cells, population, arm) {
   const availableCells = [0, 0],
     availableParticipants = [0, 0];
   let missingParticipantCells = 0;
-  const inScope = (i) => cells.popCodes[i] === pop && (!armIndex || cells.armCodes[i] === armIndex);
+  const inScope = (i) => cells.popCodes[i] === pop && (!armIndex || cells.armCodes[i] === armIndex) &&
+    (!fieldCodes || fieldCodes[i] === code);
   for (let i = 0; i < cells.rows.length; i++) {
     if (!inScope(i)) continue;
     const v = cells.visitCodes[i],
@@ -74,7 +75,7 @@ function selectPairs(cells, population, arm) {
 export async function pairedGeneRanking(reader, config, cells, variables, unit, options, report, totals) {
   const { population, arm = 'all', includeArtifacts = config.includeArtifacts ?? true } = options;
   if (!config.layer || !unit) throw Error('Select the expression matrix and its measurement scale.');
-  const p = selectPairs(cells, population, arm);
+  const p = selectPairs(cells, population, arm, options.fieldCodes, options.fieldScope?.code);
   const { names, index } = await variables();
   const flags = includeArtifacts ? null : reader.artifactMask(config.layer);
   const k = names.length;

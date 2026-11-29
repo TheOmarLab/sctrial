@@ -104,9 +104,11 @@ export function createFeatureBrowser({ onChoose, onEditCollection }) {
         status.textContent = 'Reading ' + label + ' across the selected visits…';
         try {
           const feature = typeof record === 'string' ? { label, kind } : { ...record, kind };
-          const result = await source.request('measure', { feature });
+          const result = source.selectedFeatures
+            ? await source.selectedFeatures.measure(kind, feature)
+            : await source.request('measure', { feature });
           if (generation !== active || !dialog.open) return;
-          onChoose(result);
+          onChoose({ ...result, selection: feature });
           dialog.close();
         } catch (e) {
           if (generation === active) status.textContent = e.message;

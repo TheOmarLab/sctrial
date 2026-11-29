@@ -1,3 +1,4 @@
+import { collectPanelEvidence } from './panel-evidence.js';
 // Each panel draws all recorded coordinates in its displayed stratum.
 const modes = {
   single: 'Single map',
@@ -181,7 +182,7 @@ const formHTML = `<div class="mv-dialog-head"><h2 id="mvTitle">Map views</h2><bu
 <div data-mv="populations" class="mv-choices"></div><div data-mv="arms" class="mv-choices" hidden></div><div data-mv="participants" class="mv-choices" hidden></div><div data-mv="fieldValues" class="mv-choices" hidden></div>
 <p data-mv="status" class="mv-status" role="status"></p><div class="mv-actions"><button type="button" data-mv="cancel">Cancel</button><button type="submit" data-mv="apply">Apply views</button></div></form>`;
 const panelHTML = `<div class="mv-facet-head"><div><h3 data-mv="heading"></h3><small data-mv="scope"></small></div><div class="mv-camera"><button type="button" data-mv="out" aria-label="Zoom out all maps">−</button><button type="button" data-mv="in" aria-label="Zoom in all maps">+</button><button type="button" data-mv="fit">Fit maps</button></div></div>
-<div data-mv="grid" class="mv-grid"></div><div class="mv-bottom"><div class="mv-ruler" data-mv="ruler"></div><div data-mv="paging" class="mv-paging"><button type="button" data-mv="prev">Previous</button><span data-mv="page"></span><button type="button" data-mv="next">Next</button></div></div>
+<div class="mv-display-bar"><div data-mv="displays" role="group" aria-label="Map display"><button type="button" data-mv-display="cells">Cells</button><button type="button" data-mv-display="density">Population density</button><button type="button" data-mv-display="change">Visit change</button></div><div data-mv="plotKey" class="mv-plot-key"></div></div><div data-mv="grid" class="mv-grid"></div><div class="mv-bottom"><div class="mv-ruler" data-mv="ruler"></div><div data-mv="paging" class="mv-paging"><button type="button" data-mv="prev">Previous</button><span data-mv="page"></span><button type="button" data-mv="next">Next</button></div></div>
 <div data-mv="legend" class="mv-legend"></div><output data-mv="hit" class="mv-hit"></output>`;
 function tick(value) {
   if (value === 0) return '0';
@@ -203,7 +204,92 @@ function nice(value) {
   const base = 10 ** Math.floor(Math.log10(value));
   return ([1, 2, 5, 10].find((n) => n * base >= value) || 10) * base;
 }
-export function createMapViews({ onChange = () => {}, onSelectPopulation = () => {} } = {}) {
+// Coordinate bins have one physical side length. The denominator is every captured cell
+// in that facet and visit, regardless of which cell types are drawn on the map.
+function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex) {
+  const groups = new Map();
+  for (const facet of facets) groups.set(Number(facet?.id ?? 0), { totals: [0, 0], bins: new Map() });
+  const xspan = layout.xDomain[1] - layout.xDomain[0],
+    yspan = layout.yDomain[1] - layout.yDomain[0];
+  const x0 = bounds.xDomain[0],
+    y0 = bounds.yDomain[0];
+  const dx = bounds.xDomain[1] - x0,
+    dy = bounds.yDomain[1] - y0;
+  const side = (Math.max(dx, dy) || Math.max(xspan, yspan) || 1) / 48;
+  const width = Math.max(1, Math.ceil(dx / side)),
+    height = Math.max(1, Math.ceil(dy / side));
+  for (let row = 0; row < data.pop.length; row++) {
+    if (activeArm > 0 && activeArm !== data.arm[row]) continue;
+    const group = groups.get(codes ? codes[row] : 0);
+    if (!group) continue;
+    const visit = data.visit[row];
+    group.totals[visit]++;
+    if (data.pop[row] !== focusIndex) continue;
+    const x = layout.xDomain[0] + (data.x[row] / 65535) * xspan,
+      y = layout.yDomain[0] + (data.y[row] / 65535) * yspan;
+    const bx = Math.max(0, Math.min(width - 1, Math.floor((x - x0) / side)));
+    const by = Math.max(0, Math.min(height - 1, Math.floor((y - y0) / side)));
+    const i = by * width + bx;
+    let bin = group.bins.get(i);
+    if (!bin) {
+      bin = [0, 0];
+      group.bins.set(i, bin);
+    }
+    bin[visit]++;
+  }
+  let maximum = 0,
+    maxDifference = 0;
+  for (const group of groups.values()) {
+    const { totals, bins } = group;
+    group.integral = totals[0] && totals[1] ? 0 : null;
+    for (const bin of bins.values()) {
+      const pre = totals[0] ? (100 * bin[0]) / totals[0] : null,
+        post = totals[1] ? (100 * bin[1]) / totals[1] : null;
+      maximum = Math.max(maximum, pre ?? 0, post ?? 0);
+      if (pre !== null && post !== null) {
+        maxDifference = Math.max(maxDifference, Math.abs(post - pre));
+        group.integral += post - pre;
+      }
+    }
+  }
+  return { groups, width, side, x0, y0, maximum, maxDifference };
+}
+function signed(n) {
+  return (n > 0 ? '+' : '') + tick(n);
+}
+function densityPaint(context, g, model, facet, visit, display) {
+  const group = model.groups.get(Number(facet?.id ?? 0));
+  if (!group) return;
+  const [pre, post] = group.totals;
+  if (display === 'change' && (!pre || !post)) return;
+  const maximum = display === 'change' ? model.maxDifference : model.maximum,
+    side = model.side * g.scale;
+  if (!maximum) return;
+  // Shared square-root color scale preserves sign and exposes sparse bins.
+  for (const [i, bin] of group.bins) {
+    const value =
+      display === 'change'
+        ? 100 * (bin[1] / post - bin[0] / pre)
+        : group.totals[visit]
+          ? (100 * bin[visit]) / group.totals[visit]
+          : 0;
+    if (value === 0) continue;
+    const strength = Math.sqrt(Math.min(1, Math.abs(value) / maximum));
+    const lo = [21, 34, 45],
+      hi = display === 'change' && value < 0 ? [176, 140, 252] : [92, 244, 192];
+    const rgb = lo.map((c, j) => Math.round(c + (hi[j] - c) * strength));
+    context.fillStyle = 'rgb(' + rgb.join(',') + ')';
+    const x = g.ox + (model.x0 + (i % model.width) * model.side) * g.scale;
+    const y = g.oy - (model.y0 + (Math.floor(i / model.width) + 1) * model.side) * g.scale;
+    context.fillRect(x, y, side + 0.04, side + 0.04);
+  }
+}
+
+export function createMapViews({
+  onChange = () => {},
+  onSelectPopulation = () => {},
+  onPanelChange = () => {}
+} = {}) {
   const trigger = document.getElementById('mapViews'),
     host = document.getElementById('facetMaps'),
     field = document.getElementById('field');
@@ -247,6 +333,15 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
     fitBounds = null,
     fitArm = null;
 
+  let sliderLevels = [],
+    sliderPageSize = 1;
+  let populationDisplay = 'density',
+    selectedFacet = null,
+    selectedPanel = null,
+    exactCache = null,
+    densityModel = null,
+    densityKey = '',
+    lastVisit = '';
   const resize = new ResizeObserver(() => queueDraw());
   resize.observe(host);
   function cameraReset() {
@@ -381,6 +476,142 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
       ui.legend.replaceChildren(...nodes);
     }
   }
+  function displayedMode() {
+    return state.layer === 'composition' ? populationDisplay : 'cells';
+  }
+  function selectedVisit() {
+    return state.visit === state.study.visits[1].id ? 1 : 0;
+  }
+  function selectPanel(p, activate = false) {
+    selectedFacet = p?.facet?.id ?? null;
+    selectedPanel = p?.summary ?? null;
+    for (const row of panels) {
+      row.card.dataset.active = String(row === p);
+      row.select.setAttribute('aria-pressed', String(row === p));
+    }
+    onPanelChange(selectedPanel, { activate });
+  }
+  function panelStat(key, value, formatted) {
+    const item = tag('span', formatted);
+    item.dataset.mvStat = key;
+    item.dataset.value = Number.isFinite(value) ? String(value) : '';
+    return item;
+  }
+  function readout(p) {
+    const summary = p.summary,
+      now = p.visit ? summary.post : summary.pre;
+    const other = p.visit ? summary.pre : summary.post,
+      section = tag('div', null, 'mv-panel-evidence');
+    const focus = state.study.populations.find((q) => q.id === state.pop);
+    section.style.setProperty('--mv-accent', focus?.color || '#8be1c7');
+    const top = tag('div', null, 'mv-summary-line');
+    const fraction = Number.isFinite(now.fraction) ? tick(100 * now.fraction) + '%' : 'Unavailable';
+    const measured = panelStat('fraction', now.fraction, fraction);
+    measured.className = 'mv-fraction';
+    const numer = panelStat('cells', now.cells, count.format(now.cells)),
+      denom = panelStat('totalCells', now.totalCells, count.format(now.totalCells));
+    const descriptor = tag('span', null, 'mv-cell-ratio');
+    descriptor.append(numer, ' / ', denom, ' cells');
+    top.append(measured, descriptor);
+    section.append(top);
+    const bar = tag('div', null, 'mv-share-bar');
+    bar.setAttribute('aria-hidden', 'true');
+    const fill = tag('i');
+    fill.style.width = 100 * (now.fraction ?? 0) + '%';
+    bar.append(fill);
+    if (p.visit && Number.isFinite(other.fraction)) {
+      const marker = tag('b');
+      marker.style.left = other.fraction * 100 + '%';
+      bar.append(marker);
+    }
+    section.append(bar);
+    const diff =
+      Number.isFinite(summary.pre.fraction) && Number.isFinite(summary.post.fraction)
+        ? 100 * (summary.post.fraction - summary.pre.fraction)
+        : null;
+    const delta = panelStat(
+      'delta',
+      diff,
+      p.visit || displayedMode() === 'change'
+        ? diff === null
+          ? 'Change unavailable'
+          : signed(diff) + ' pp'
+        : 'Reference'
+    );
+    delta.title =
+      state.study.visits[1].label +
+      ' minus ' +
+      state.study.visits[0].label +
+      ' · ' +
+      (diff === null ? 'unavailable' : signed(diff) + ' percentage points');
+    const bottom = tag('div', null, 'mv-change-line');
+    if (displayedMode() === 'change') {
+      const peer = tag(
+        'span',
+        Number.isFinite(other.fraction) ? tick(100 * other.fraction) + '%' : 'Unavailable',
+        'mv-fraction'
+      );
+      const endpoints = tag('div', null, 'mv-endpoints');
+      const arrow = tag('span', '→');
+      endpoints.append(p.visit ? peer : measured, arrow, p.visit ? measured : peer);
+      top.replaceChildren(endpoints, delta);
+      bottom.append(
+        tag('span', state.study.visits[p.visit].label + ' · ' + (focus?.label || 'Selected population')),
+        descriptor
+      );
+    } else bottom.append(tag('span', focus?.label || 'Selected population'), delta);
+    section.append(bottom);
+    if (summary.signal) {
+      const val = now.mean,
+        deltaVal =
+          Number.isFinite(summary.pre.mean) && Number.isFinite(summary.post.mean)
+            ? summary.post.mean - summary.pre.mean
+            : null;
+      const signalLine = tag('div', null, 'mv-mean-line');
+      const text = Number.isFinite(val)
+        ? tick(val) + ' ' + summary.signal.unit
+        : now.cells === 0
+          ? 'No cells'
+          : exactCache?.loading
+            ? 'Reading…'
+            : 'Unavailable';
+      const mean = panelStat('mean', val, text);
+      signalLine.append(tag('span', 'Mean ' + summary.signal.label), mean);
+      if (p.visit && Number.isFinite(deltaVal)) {
+        const shift = panelStat('meanDelta', deltaVal, 'Δ ' + signed(deltaVal));
+        shift.title = 'Comparison minus reference in ' + summary.signal.unit;
+        signalLine.append(shift);
+      }
+      section.append(signalLine);
+    }
+    return section;
+  }
+  function exactFor(feature, kind) {
+    if (!feature || state.demo || !['participants', 'fieldValues'].includes(kind) || !state.readMapSignal)
+      return null;
+    if (exactCache?.feature === feature && exactCache.study === state.study) return exactCache.values;
+    const rowCount = state.study.map.rows;
+    const entry = { id: feature.id, feature, study: state.study, values: null, loading: true };
+    exactCache = entry;
+    const read = state.readMapSignal;
+    Promise.resolve()
+      .then(() => read(feature.id))
+      .then((values) => {
+        if (!(values instanceof Float64Array) || values.length !== rowCount)
+          throw Error('Measurements are not aligned to the cell map.');
+        entry.values = values;
+      })
+      .catch((error) => {
+        entry.error = error.message || 'Study measurements unavailable';
+      })
+      .finally(() => {
+        entry.loading = false;
+        if (exactCache === entry && state && !host.hidden && currentSignal?.feature.id === feature.id)
+          buildPanels();
+      });
+    return null;
+  }
+
   function panelTitle(facet, visit) {
     const visitName = state.study.visits[visit].label;
     return facet ? facet.label + ' · ' + visitName : visitName;
@@ -389,6 +620,8 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
     const d = getData(),
       kind = dimension(config.mode),
       both = bothVisits(config.mode);
+    const display = displayedMode(),
+      changeView = display === 'change';
     const activeArm = state.study.arms.findIndex((a) => a.id === state.arm);
     const selected = config.facets && new Set(config.facets);
     const all = kind
@@ -398,19 +631,23 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
             (kind !== 'arms' || activeArm <= 0 || Number(r.id) === activeArm)
         )
       : [null];
-    const size = both ? 3 : 6;
+    const size = both && !changeView ? 3 : 6;
     page = Math.min(page, Math.max(0, Math.ceil(all.length / size) - 1));
+    sliderLevels = ['participants', 'fieldValues'].includes(kind) ? all : [];
+    sliderPageSize = size;
     const currentFacets = all.slice(page * size, (page + 1) * size);
     const groups = new Map();
     panels = [];
-    const visits = both
-      ? [0, 1]
-      : [
-          Math.max(
-            0,
-            state.study.visits.findIndex((v) => v.id === state.visit)
-          )
-        ];
+    const visits = changeView
+      ? [selectedVisit()]
+      : both
+        ? [0, 1]
+        : [
+            Math.max(
+              0,
+              state.study.visits.findIndex((v) => v.id === state.visit)
+            )
+          ];
     ui.grid.classList.toggle('mv-roomy', all.length * visits.length <= 2);
     ui.grid.classList.toggle('mv-single', all.length * visits.length === 1);
     for (const facet of currentFacets) {
@@ -434,7 +671,9 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
             : null;
     // A group or cell-type change refits once. Both visits and every selected
     // group contribute to the bounds, including cells on other pages.
-    const refit = !fitBounds || fitArm !== activeArm;
+    const focusIndex = state.study.populations.findIndex((p) => p.id === state.pop);
+    const fitScope = JSON.stringify([activeArm, display === 'cells' ? null : focusIndex]);
+    const refit = !fitBounds || fitArm !== fitScope;
     const facetCodes = selected ? new Set(config.facets.map(Number)) : null;
     let xmin = Infinity,
       xmax = -Infinity,
@@ -447,7 +686,11 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
       if (p) p.total++;
       if (!visible[d.pop[r]]) continue;
       if (p) p.rows.push(r);
-      if (refit && (!facetCodes || facetCodes.has(code))) {
+      if (
+        refit &&
+        (display === 'cells' || d.pop[r] === focusIndex) &&
+        (!facetCodes || facetCodes.has(code))
+      ) {
         xmin = Math.min(xmin, d.x[r]);
         xmax = Math.max(xmax, d.x[r]);
         ymin = Math.min(ymin, d.y[r]);
@@ -464,8 +707,86 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
               xDomain: [fromCode(xmin, layout.xDomain), fromCode(xmax, layout.xDomain)],
               yDomain: [fromCode(ymin, layout.yDomain), fromCode(ymax, layout.yDomain)]
             };
-      fitArm = activeArm;
+      fitArm = fitScope;
       cameraReset();
+    }
+    currentSignal = signal();
+    const values = exactFor(currentSignal?.feature, kind);
+    const pairs = collectPanelEvidence(state, d, {
+      mode: config.mode,
+      field: config.field,
+      kind,
+      codes,
+      facets: currentFacets,
+      measurementPending: Boolean(
+        currentSignal && exactCache?.feature === currentSignal.feature && exactCache.loading
+      ),
+      measurementError:
+        currentSignal && exactCache?.feature === currentSignal.feature ? exactCache.error : null,
+      exactValues: values
+    });
+    const modelKey = JSON.stringify([
+      state.arm,
+      state.pop,
+      config.mode,
+      config.field,
+      config.facets,
+      config.populationIds
+    ]);
+    if (display !== 'cells' && (densityKey !== modelKey || !densityModel)) {
+      densityKey = modelKey;
+      densityModel = makeDensity(
+        d,
+        state.study.map,
+        fitBounds,
+        codes,
+        all,
+        activeArm,
+        state.study.populations.findIndex((p) => p.id === state.pop)
+      );
+    }
+    host.dataset.display = display;
+    for (const button of ui.displays.querySelectorAll('button'))
+      button.setAttribute('aria-pressed', String(button.dataset.mvDisplay === display));
+    ui.displays.hidden = state.layer !== 'composition';
+    const focusLabel =
+      state.study.populations.find((q) => q.id === state.pop)?.label || 'Selected population';
+    ui.plotKey.replaceChildren();
+    if (display !== 'cells') {
+      const change = display === 'change',
+        maximum = change ? densityModel.maxDifference : densityModel.maximum;
+      const scale = tag('span', null, 'mv-colorbar');
+      scale.dataset.scale = display;
+      const label = change
+        ? 'Δ cells per 100 · ' + state.study.visits[1].label + ' minus ' + state.study.visits[0].label
+        : 'Cells per 100 captured in each coordinate bin';
+      ui.plotKey.append(
+        tag('span', label),
+        tag('b', change ? signed(-maximum) : '0'),
+        scale,
+        tag('b', change ? signed(maximum) : tick(maximum))
+      );
+      ui.plotKey.dataset.scaleMaximum = String(maximum);
+      ui.plotKey.title =
+        'Shared square-root color scale across all selected groups; square bin side ' +
+        tick(densityModel.side) +
+        ' coordinate units.';
+    } else
+      ui.plotKey.textContent = currentSignal
+        ? currentSignal.feature.label + ' · measured cell positions'
+        : 'Measured cell positions';
+    if (
+      exactCache?.error &&
+      currentSignal?.feature === exactCache.feature &&
+      ['participants', 'fieldValues'].includes(kind)
+    ) {
+      ui.plotKey.append(
+        tag('span', exactCache.error),
+        action('Retry measurement', () => {
+          exactCache = null;
+          buildPanels();
+        })
+      );
     }
     ui.heading.textContent =
       kind === 'fieldValues' ? config.field + (both ? ' × visit' : '') : modes[config.mode];
@@ -476,7 +797,8 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
       (config.populationIds
         ? count.format(config.populationIds.length) + ' selected cell types'
         : 'All cell types') +
-      ' · Shared coordinates';
+      ' · Inspecting ' +
+      focusLabel;
     ui.grid.replaceChildren(
       ...panels.map((p) => {
         const card = tag('figure', null, 'mv-panel');
@@ -489,10 +811,40 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
         }
         const cap = tag('figcaption'),
           num = tag('small', count.format(p.rows.length) + ' cells', 'mv-panel-count');
-        const title = panelTitle(p.facet, p.visit);
-        cap.append(tag('strong', title), num);
+        const title = changeView
+          ? (p.facet ? p.facet.label + ' · ' : '') +
+            state.study.visits[0].label +
+            ' → ' +
+            state.study.visits[1].label
+          : panelTitle(p.facet, p.visit);
+        const pair = pairs.get(Number(p.facet?.id ?? 0));
+        p.summary = {
+          ...pair,
+          key: JSON.stringify([
+            config.mode,
+            config.field,
+            p.facet?.id ?? null,
+            state.study.visits[p.visit].id,
+            display
+          ]),
+          visit: state.study.visits[p.visit].id,
+          label: title,
+          display
+        };
+        const select = action('', () => selectPanel(p, true), 'mv-select');
+        select.setAttribute('aria-label', 'Inspect ' + title);
+        select.append(tag('i', null, 'mv-indicator'), tag('strong', title), num);
+        p.card = card;
+        p.select = select;
+        cap.append(select);
         const box = tag('div', null, 'mv-plot-box'),
           canvas = tag('canvas');
+        if (display !== 'cells') {
+          const bins = densityModel.groups.get(Number(p.facet?.id ?? 0));
+          canvas.dataset.binSize = String(densityModel.side);
+          canvas.dataset.binScale = String(changeView ? densityModel.maxDifference : densityModel.maximum);
+          canvas.dataset.binnedChange = Number.isFinite(bins.integral) ? String(bins.integral) : '';
+        }
         canvas.tabIndex = 0;
         canvas.setAttribute('role', 'img');
         canvas.setAttribute(
@@ -504,13 +856,28 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
             state.axisLabels.join(' by ') +
             '. Arrow keys pan, plus and minus zoom.'
         );
+        if (display !== 'cells')
+          canvas.setAttribute(
+            'aria-label',
+            title +
+              '. ' +
+              (changeView ? 'Signed change in ' : '') +
+              focusLabel +
+              ' cells per 100 captured cells in each shared coordinate bin. Select to inspect this panel.'
+          );
         box.append(canvas);
         p.canvas = canvas;
-        if (!p.rows.length)
+        if (changeView && (!pair.pre.totalCells || !pair.post.totalCells))
+          box.append(tag('span', 'Change unavailable · missing visit', 'mv-empty'));
+        else if (display === 'density' && !pair[state.study.visits[p.visit].id].cells)
+          box.append(
+            tag('span', p.total ? 'No ' + focusLabel + ' cells' : 'No cells at this visit', 'mv-empty')
+          );
+        else if (!changeView && !p.rows.length)
           box.append(
             tag('span', p.total ? 'No cells of the selected types' : 'No cells at this visit', 'mv-empty')
           );
-        card.append(cap, box);
+        card.append(cap, readout(p), box);
         bindCanvas(p);
         return card;
       })
@@ -529,9 +896,15 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
       count.format(Math.min((page + 1) * size, all.length)) +
       ' of ' +
       count.format(all.length);
-    currentSignal = signal();
     legend();
+    if (display !== 'cells') ui.legend.replaceChildren();
     queueDraw();
+    const choose =
+      panels.find((p) => (p.facet?.id ?? null) === selectedFacet && p.visit === selectedVisit()) ||
+      panels.find((p) => (p.facet?.id ?? null) === selectedFacet) ||
+      panels.find((p) => p.visit === selectedVisit()) ||
+      panels[0];
+    selectPanel(choose, false);
   }
   function geometry(canvas) {
     const w = canvas.clientWidth,
@@ -621,6 +994,12 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
     ctx.beginPath();
     ctx.rect(left, top, right - left, bottom - top);
     ctx.clip();
+    const display = displayedMode();
+    if (display !== 'cells') {
+      if (densityModel) densityPaint(ctx, g, densityModel, p.facet, p.visit, display);
+      ctx.restore();
+      return g;
+    }
     ctx.globalAlpha = 0.82;
     const layout = state.study.map,
       bx = ox + layout.xDomain[0] * scale,
@@ -673,6 +1052,11 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
     canvas.onkeydown = (e) => {
       const g = geometry(canvas),
         delta = 24 / g.scale;
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectPanel(p, true);
+        return;
+      }
       if (e.key === '+' || e.key === '=') zoomBy(1.35);
       else if (e.key === '-') zoomBy(1 / 1.35);
       else if (e.key === 'Home') {
@@ -719,6 +1103,8 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
       const moved = drag.moved;
       drag = null;
       if (moved) return;
+      selectPanel(p, true);
+      if (displayedMode() !== 'cells') return;
       const g = geometry(canvas),
         b = canvas.getBoundingClientRect(),
         cx = e.clientX - b.left,
@@ -756,23 +1142,48 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
     const active = config.mode !== 'single';
     host.hidden = !active;
     field.hidden = active;
-    if (!active) return;
+    const visitChanged = lastVisit !== state.visit;
+    lastVisit = state.visit;
+    if (!active) {
+      if (selectedPanel) {
+        selectedPanel = null;
+        onPanelChange(null, { activate: false });
+      }
+      return;
+    }
     const key = JSON.stringify([
       state.arm,
-      bothVisits(config.mode) ? 'both' : state.visit,
+      bothVisits(config.mode) && displayedMode() !== 'change' ? 'both' : state.visit,
       state.layer,
+      state.pop,
+      displayedMode(),
       state.gene,
       state.pathway
     ]);
-    if (key !== viewKey) {
+    const selectedFeature =
+      state.layer === 'composition'
+        ? null
+        : state.study.features.find(
+            (f) => f.id === (state.layer === 'pathway' ? state.pathway : state.gene)
+          );
+    if (key !== viewKey || (currentSignal?.feature ?? null) !== (selectedFeature ?? null)) {
       viewKey = key;
       buildPanels();
+    } else if (visitChanged && bothVisits(config.mode) && displayedMode() !== 'change') {
+      const counterpart = panels.find(
+        (p) => (p.facet?.id ?? null) === selectedFacet && p.visit === selectedVisit()
+      );
+      if (counterpart) selectPanel(counterpart, false);
     }
   }
   function reset() {
     close();
     source = data = state = null;
     config = initial();
+    populationDisplay = 'density';
+    selectedPanel = selectedFacet = exactCache = densityModel = null;
+    sliderLevels = [];
+    densityKey = lastVisit = '';
     fitBounds = fitArm = null;
     page = 0;
     panels = [];
@@ -801,6 +1212,10 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
       field: kind === 'fieldValues' ? ui.column.value : '',
       fieldData: kind === 'fieldValues' ? draftData : null
     };
+    applyConfig(kind === 'arms' && dimension(old) !== 'arms');
+  };
+  function applyConfig(resetArm) {
+    const mode = config.mode;
     page = 0;
     viewKey = '';
     close();
@@ -815,10 +1230,27 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
       mode,
       active: mode !== 'single',
       populationIds: config.populationIds,
-      resetArm: kind === 'arms' && dimension(old) !== 'arms'
+      resetArm
     });
     if (state) setState(state);
-  };
+  }
+  function showArmChanges() {
+    if (!state || state.study.arms.length < 3) return false;
+    const preferred = state.study.arms.findIndex((a) => a.id === 'combo');
+    selectedFacet = String(preferred > 0 ? preferred : 1);
+    config = { ...initial(), mode: 'armVisit' };
+    populationDisplay = 'change';
+    applyConfig(true);
+    return true;
+  }
+  for (const button of ui.displays.querySelectorAll('button')) {
+    button.onclick = () => {
+      populationDisplay = button.dataset.mvDisplay;
+      page = 0;
+      viewKey = '';
+      setState(state);
+    };
+  }
   ui.mode.onchange = ui.column.onchange = () => void optionsChanged();
   trigger.onclick = open;
   ui.cancel.onclick = ui.close.onclick = close;
@@ -845,8 +1277,32 @@ export function createMapViews({ onChange = () => {}, onSelectPopulation = () =>
   };
   return {
     open,
+    showArmChanges,
+    sliderGroups() {
+      return config.mode === 'single' ? [] : sliderLevels;
+    },
+    selectSliderGroup(id) {
+      if (config.mode === 'single') return false;
+      const index = sliderLevels.findIndex((row) => row.id === String(id));
+      if (index < 0) return false;
+      selectedFacet = String(id);
+      const nextPage = Math.floor(index / sliderPageSize);
+      if (nextPage !== page) {
+        page = nextPage;
+        buildPanels();
+      }
+      const panel =
+        panels.find((p) => p.facet?.id === selectedFacet && p.visit === selectedVisit()) ||
+        panels.find((p) => p.facet?.id === selectedFacet);
+      if (!panel) return false;
+      selectPanel(panel, true);
+      return true;
+    },
     reset,
     setState,
+    get selectedPanel() {
+      return selectedPanel;
+    },
     get active() {
       return config.mode !== 'single';
     },

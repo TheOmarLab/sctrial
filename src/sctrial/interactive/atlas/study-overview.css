@@ -294,3 +294,6 @@
     padding: 11px 13px;
   }
 }
+
+.so-visit[aria-current] { border-color: #6cae9d; }
+.so-active-visit { display: inline-block; color: #91daba; font: 500 10px var(--mono); }

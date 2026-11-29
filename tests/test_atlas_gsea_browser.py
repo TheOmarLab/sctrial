@@ -1,73 +1,46 @@
-"""The packaged TNBC example opens paired enrichment without a network gene-set download."""
+"""The released public composition atlas requires a source H5AD for molecular analysis."""
 
-from __future__ import annotations
-
-import csv
-import re
 from urllib.parse import urlsplit
 
-import pytest
 import test_interactive_atlas as atlas
 
 chromium_browser = atlas.browser
 
 
-def test_bundled_tnbc_paired_hallmark(chromium_browser):
+def test_public_molecular_actions_request_a_source_h5ad(chromium_browser):
     from playwright.sync_api import expect
 
-    with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as context:
-        rejected = []
-
-        def local_assets_only(route):
-            request = route.request
-            url = urlsplit(request.url)
-            if (
-                request.method != "GET"
-                or url.netloc != urlsplit(server.origin).netloc
-                or url.path.endswith(".symbols.gmt")
-            ):
-                rejected.append(request.url)
-                route.abort()
-            else:
-                route.continue_()
-
-        context.route("**/*", local_assets_only)
-        page = context.new_page()
-        errors = []
-        page.on("pageerror", lambda exc: errors.append(str(exc)))
+    with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as ctx:
+        paths = []
+        page = ctx.new_page()
+        ctx.on("request", lambda req: paths.append(urlsplit(req.url).path))
         page.goto(server.origin)
         expect(page.locator("#atlasTitle")).to_have_text("Tumor immune atlas")
-        expect(page.locator("#popName")).to_have_text("CD8 T cell")
-        page.get_by_role("button", name="Paired GSEA").click()
-        dialog = page.get_by_role("dialog", name="Gene set enrichment")
-        expect(dialog.get_by_label("Gene set collection")).to_have_value("Hs:h.all")
-        expect(dialog.get_by_label("Null model")).to_have_value("paired")
-        dialog.get_by_role("button", name="Run GSEA").click()
-        expect(dialog.locator('[data-gs="cohort"]')).to_contain_text(
-            "5 paired participants · 18,637 ranked genes · 50 tested sets", timeout=30_000
+        # Opening a source file is optional until a molecular action is requested.
+        entry = page.locator("#openGsea")
+        expect(entry).to_be_attached()
+        dialog = page.get_by_role("dialog", name="Open an H5AD")
+
+        def dismiss_file_picker():
+            expect(dialog.get_by_label("Choose an H5AD file")).to_be_attached()
+            dialog.press("Escape")
+            expect(dialog).to_be_hidden()
+
+        expect(entry).to_be_hidden()
+        page.get_by_role("button", name="Gene expression", exact=True).click()
+        dismiss_file_picker()
+        expect(entry).to_be_hidden()
+        pathways = page.get_by_role("button", name="Pathways", exact=True)
+        pathways.click()
+        dismiss_file_picker()
+        expect(pathways).to_have_attribute("aria-pressed", "true")
+        expect(entry).to_be_visible()
+        entry.click()
+        dismiss_file_picker()
+        expect(entry).to_be_visible()
+        page.get_by_role("button", name="Populations", exact=True).click()
+        expect(entry).to_be_hidden()
+        assert not any(
+            p.endswith(("tnbc-paired-rankings.json.gz", "tnbc-hallmark-swaps.json.gz"))
+            for p in paths
         )
-        expect(dialog.locator('[data-gs="cohort"]')).to_contain_text("Precomputed")
-        dialog.locator('[data-gs="tableSection"] summary').click()
-        dialog.get_by_label("Search tested pathways").fill("PROTEIN SECRETION")
-        dialog.locator('[data-gs="table"] button').click()
-        expect(dialog.locator("canvas")).to_have_attribute(
-            "aria-label", re.compile(r"18,637 ranked genes.*rank 2,507.*94 matched genes")
-        )
-        with page.expect_download() as exported:
-            dialog.get_by_role("button", name="Download TSV").click()
-        download = exported.value
-        with download.path().open(encoding="utf-8", newline="") as stream:
-            rows = list(csv.DictReader(stream, delimiter="\t"))
-        assert len(rows) == 50
-        assert {row["executed_permutations"] for row in rows} == {"32"}
-        assert {row["paired_participants"] for row in rows} == {"5"}
-        assert {row["exact"] for row in rows} == {"true"}
-        selected = next(row for row in rows if row["pathway"] == "HALLMARK_PROTEIN_SECRETION")
-        assert selected["reference_cells"] == "9082"
-        assert selected["comparison_cells"] == "7040"
-        assert float(selected["ES"]) == pytest.approx(0.4532786939)
-        assert float(selected["NES"]) == pytest.approx(0.8324855963)
-        assert float(selected["FDR"]) == pytest.approx(0.8661363636)
-        assert selected["leading_edge"]
-        assert not rejected
-        assert not errors

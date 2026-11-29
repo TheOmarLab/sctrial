@@ -2,8 +2,7 @@
 
 Requires numpy, scipy and h5py. Pass the file made by load_tnbc_zhang without
 a participant-visit cell cap and an official GEO series matrix (GSE169246).
-Gene membership is frozen in src/sctrial/interactive/atlas/data/reactome-2022.gmt, extracted by stable
-identifier from the Enrichr Reactome_2022 library. Every retained cell is used.
+The public map contains observed positions and composition. Every retained cell is used.
 """
 
 import argparse
@@ -16,19 +15,10 @@ from pathlib import Path
 
 import h5py
 import numpy as np
-from scipy.sparse import csr_matrix
 
 ATLAS_DATA = Path(__file__).resolve().parents[2] / "src/sctrial/interactive/atlas/data"
-GMT = ATLAS_DATA / "reactome-2022.gmt"
 GEO = "https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE169246"
 MATRIX = "https://ftp.ncbi.nlm.nih.gov/geo/series/GSE169nnn/GSE169246/matrix/GSE169246_series_matrix.txt.gz"
-LIBRARY = "https://maayanlab.cloud/Enrichr/geneSetLibrary?mode=text&libraryName=Reactome_2022"
-GENES = ("GZMB", "NKG7", "IFIT1", "ISG15", "CD79A", "MS4A1")
-SETS = (
-    ("ifn_ab", "Interferon alpha/beta signaling", "R-HSA-909733"),
-    ("tcr", "TCR signaling", "R-HSA-202403"),
-    ("mhc_ii", "MHC class II antigen presentation", "R-HSA-2132295"),
-)
 POPULATIONS = (
     ("cd8_t", "CD8 T cell"),
     ("cd4_t", "CD4 T cell"),
@@ -45,7 +35,6 @@ POPULATIONS = (
 )
 ARMS = (("all", "Both arms"), ("chemo", "Paclitaxel"), ("combo", "Atezolizumab + paclitaxel"))
 VISITS = (("pre", "Pre-treatment"), ("post", "Follow-up"))
-N_BINS = 32
 
 
 def labels(pairs):
@@ -90,55 +79,6 @@ def validate_visits(handle, series_matrix):
     return len(mapped)
 
 
-def feature_metadata(var_names, gmt):
-    members_by_id = {}
-    for row in csv.reader(gmt.read_text().splitlines(), delimiter="\t"):
-        members_by_id[row[0].split()[-1]] = list(dict.fromkeys(g for g in row[2:] if g))
-    features = [dict(id=g, label=g, kind="gene", unit="log1p(CP10K)") for g in GENES]
-    present = set(var_names)
-    for ident, label, reactome in SETS:
-        source = members_by_id[reactome]
-        measured = [g for g in source if g in present]
-        if not measured:
-            raise ValueError(f"No measured genes for {reactome}")
-        features.append(
-            dict(
-                id=ident,
-                label=label,
-                kind="pathway",
-                unit="Mean member log1p(CP10K)",
-                members=measured,
-                memberCount=len(measured),
-                sourceMembers=source,
-                sourceMemberCount=len(source),
-                accession=reactome,
-                source="Reactome_2022 (Enrichr)",
-                url="https://reactome.org/content/detail/" + reactome,
-            )
-        )
-    return features
-
-
-def extract_panel(layer, var_names, names):
-    if layer.attrs["encoding-type"] != "csr_matrix":
-        raise ValueError("Expected cached CSR log1p_norm expression layer")
-    n, p = layer.attrs["shape"]
-    columns = [var_names.index(g) for g in names]
-    panel = np.empty((n, len(columns)), dtype=np.float32)
-    pointers = layer["indptr"][:]
-    for start in range(0, n, 2048):
-        stop = min(start + 2048, n)
-        a, b = pointers[start], pointers[stop]
-        block = csr_matrix(
-            (layer["data"][a:b], layer["indices"][a:b], pointers[start : stop + 1] - a),
-            shape=(stop - start, p),
-        )
-        panel[start:stop] = block[:, columns].toarray()
-    if not np.all(np.isfinite(panel)) or np.any(panel < 0):
-        raise ValueError("Expression matrix contains missing or negative values")
-    return panel
-
-
 def build(args, temp):
     with h5py.File(args.h5ad) as h:
         if h["uns/dataset"][()] != b"GSE169246" or h["uns/processing_params/version"][()] != b"v5":
@@ -159,34 +99,13 @@ def build(args, temp):
         xy = h["obsm/X_umap"][:].astype(np.float64)
         if not np.all(np.isfinite(xy)) or xy.shape != (len(people), 2):
             raise ValueError("Incomplete cell coordinates")
-        var_names = list(h["var/_index"].asstr()[:])
-        if len(set(var_names)) != len(var_names):
-            raise ValueError("Gene symbols must be unique")
-        features = feature_metadata(var_names, GMT)
-        panel_names = list(dict.fromkeys(g for f in features for g in f.get("members", [f["id"]])))
-        panel = extract_panel(h["layers/log1p_norm"], var_names, panel_names)
-    member_columns = {
-        f["id"]: [panel_names.index(g) for g in f["members"]] for f in features if "members" in f
-    }
-    signals = np.column_stack(
-        [
-            panel[:, member_columns[f["id"]]].mean(axis=1, dtype=np.float64)
-            if "members" in f
-            else panel[:, panel_names.index(f["id"])]
-            for f in features
-        ]
-    )
-    for j, f in enumerate(features):
-        f["domain"] = [0, float(signals[:, j].max())]
-
     minima = xy.min(axis=0)
     maxima = xy.max(axis=0)
     coordinates = np.rint((xy - minima) / (maxima - minima) * 65535).astype("<u2")
-    stride = 7 + len(features)
+    stride = 7
     records = np.zeros((len(xy), stride), dtype=np.uint8)
     records[:, :4] = coordinates.view(np.uint8).reshape(-1, 4)
     records[:, 4:7] = np.column_stack([pops, arms, visits])
-    records[:, 7:] = np.rint(255 * signals / signals.max(axis=0)).astype(np.uint8)
     # Sort by public display attributes rather than preserving sample/barcode order.
     order = np.lexsort((coordinates[:, 1], coordinates[:, 0], pops, visits, arms))
     records[order].tofile(temp / "map.bin")
@@ -212,44 +131,16 @@ def build(args, temp):
                 for visit, (visit_id, _) in enumerate(VISITS):
                     capture = captures[int(person), visit]
                     within = capture[pops[capture] == pop]
-                    means = signals[within].mean(axis=0) if len(within) else [None] * len(features)
                     pair[visit_id] = dict(
                         cells=len(within),
                         totalCells=len(capture),
                         fraction=len(within) / len(capture),
-                        signals={f["id"]: value for f, value in zip(features, means, strict=True)},
                     )
                 paired.append(pair)
             for visit, (visit_id, _) in enumerate(VISITS):
                 ix = np.flatnonzero(arm_mask & (visits == visit) & (pops == pop))
                 n = len(ix)
                 individual = [r[visit_id] for r in paired if r[visit_id]["cells"]]
-                stats = {}
-                gene_means = panel[ix].mean(axis=0, dtype=np.float64) if n else None
-                for j, f in enumerate(features):
-                    values = signals[ix, j]
-                    counts, _ = np.histogram(values, bins=N_BINS, range=tuple(f["domain"]))
-                    record = dict(
-                        mean=float(values.mean()) if n else None,
-                        participantMean=float(np.mean([r["signals"][f["id"]] for r in individual]))
-                        if individual
-                        else None,
-                        bins=counts.tolist(),
-                        zeros=int((values == 0).sum()),
-                    )
-                    if f["id"] in member_columns:
-                        record["memberMeans"] = (
-                            gene_means[member_columns[f["id"]]].tolist()
-                            if n
-                            else [None] * f["memberCount"]
-                        )
-                        if n:
-                            np.testing.assert_allclose(
-                                np.mean(record["memberMeans"]), record["mean"], rtol=1e-10
-                            )
-                    if sum(record["bins"]) != n:
-                        raise ValueError("Cell histogram lost observations")
-                    stats[f["id"]] = record
                 groups.append(
                     dict(
                         arm=arm_id,
@@ -261,7 +152,7 @@ def build(args, temp):
                         totalParticipants=len(in_arm),
                         fraction=n / denominators[visit],
                         participantPairs=paired,
-                        signals=stats,
+                        signals={},
                     )
                 )
         for visit, denominator in zip(VISITS, denominators, strict=True):
@@ -288,22 +179,14 @@ def build(args, temp):
         scope="All cells retained in the 12-participant paired tumor-biopsy cohort processed with sctrial. The original study also profiled blood and additional participants.",
         annotation="sctrial grouped the authors’ published Table S2 RNA clusters by lineage. Unassigned and unresolved cells contribute to each capture denominator.",
         embedding="Joint UMAP of normalized RNA expression across the displayed cohort, computed by sctrial using 2,000 highly variable genes, 30 PCs and 15 neighbors.",
-        expression="The arithmetic mean includes zeros. Each cell's RNA profile was normalized to 10,000 counts, then natural-log transformed with log1p.",
-        pathway="The per-cell score averages normalized log1p expression of Reactome member genes retained in the expression matrix with equal gene weight.",
-        histogram="32 equal-width bins on each feature’s full scale across both visits and arms. The first bin includes zeros. The last includes the upper endpoint.",
-        library=LIBRARY,
-        membershipFile="reactome-2022.gmt",
-        gmtSha256=hashlib.sha256(GMT.read_bytes()).hexdigest(),
         geoSampleMetadata=MATRIX,
-        reactomeLicense="https://reactome.org/license",
         processing="https://github.com/TheOmarLab/sctrial/blob/c4a9da8/src/sctrial/datasets.py",
         inputCacheVersion="v5",
-        histogramBins=N_BINS,
     )
     map_info = dict(
         rows=len(xy),
         stride=stride,
-        featureIds=[f["id"] for f in features],
+        featureIds=[],
         xDomain=[minima[0], maxima[0]],
         yDomain=[minima[1], maxima[1]],
         sha256=hashlib.sha256((temp / "map.bin").read_bytes()).hexdigest(),
@@ -315,7 +198,7 @@ def build(args, temp):
                 arms=labels(ARMS),
                 visits=labels(VISITS),
                 populations=labels(POPULATIONS),
-                features=features,
+                features=[],
                 groups=groups,
                 map=map_info,
             ),
@@ -325,7 +208,7 @@ def build(args, temp):
             allow_nan=False,
         )
     print(
-        f"{len(xy):,} cells, {len(groups)} groups, {len(features)} features, {verified_samples} verified biopsies"
+        f"{len(xy):,} cells, {len(groups)} groups, {verified_samples} verified biopsies"
     )
 
 

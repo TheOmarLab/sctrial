@@ -1,3 +1,4 @@
+import { createMemberPlots } from './pathway-member-plots.js';
 // The two marks at each gene's angle are observed means for the two visits.
 const svgNS = 'http://www.w3.org/2000/svg';
 const tau = Math.PI * 2;
@@ -23,7 +24,7 @@ function shape(name, parent, attributes) {
 function limitFor(study, feature) {
   if (!domainCache.has(study)) domainCache.set(study, new Map());
   const saved = domainCache.get(study);
-  if (!saved.has(feature.id)) {
+  if (!saved.has(feature)) {
     let limit = 0;
     for (const group of study.groups) {
       for (const value of group.signals?.[feature.id]?.memberMeans || []) {
@@ -31,9 +32,9 @@ function limitFor(study, feature) {
       }
     }
     const step = limit > 2 ? 0.5 : limit > 1 ? 0.25 : 0.1;
-    saved.set(feature.id, Math.max(step, Math.ceil(limit / step) * step));
+    saved.set(feature, Math.max(step, Math.ceil(limit / step) * step));
   }
-  return saved.get(feature.id);
+  return saved.get(feature);
 }
 
 function compactNumber(value) {
@@ -98,6 +99,15 @@ export function createPathwayScene(container, { onInspect } = {}) {
   const abort = new AbortController();
   const options = { signal: abort.signal };
   let timer, lastProgress, lastCompare;
+  const plots = createMemberPlots(root, {
+    onChoose(symbol) {
+      const idx = model?.entries.findIndex((e) => e.gene === symbol) ?? -1;
+      if (idx >= 0) select(idx, true);
+    },
+    onChartChange(mode) {
+      if (mode === 'radial') render();
+    }
+  });
   const resize = new ResizeObserver(() => render());
   resize.observe(root);
 
@@ -121,6 +131,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
     if (selected === i && active === i) return;
     selected = i;
     const entry = model.entries[i];
+    plots.setSelected(entry.gene);
     menu.value = entry.gene;
     gene.textContent = entry.gene;
     gene.style.setProperty(
@@ -184,14 +195,14 @@ export function createPathwayScene(container, { onInspect } = {}) {
   }
 
   function render() {
-    if (!model || !root.clientWidth || !root.clientHeight) return;
+    if (!plots.radial || !model || !root.clientWidth || !root.clientHeight) return;
     const w = root.clientWidth,
       h = root.clientHeight;
     const wide = w >= 610;
     root.classList.toggle('pw-wide', wide);
     // Leave the corners available for the surrounding app's view controls.
     const cx = wide ? w * 0.52 : w / 2;
-    const top = wide ? 39 : 78,
+    const top = wide ? 75 : 110,
       bottom = wide ? 43 : 48;
     const cy = (h + top - bottom) / 2;
     const outer = Math.max(
@@ -290,7 +301,12 @@ export function createPathwayScene(container, { onInspect } = {}) {
     const previousStudy = state?.study;
     state = nextState;
     const key = [state.arm, state.pop, state.pathway].join('|');
-    if (key === idKey && previousStudy === state.study) {
+    if (
+      key === idKey &&
+      previousStudy === state.study &&
+      model?.feature === state.study.features.find((f) => f.id === state.pathway)
+    ) {
+      plots.setState(state, model);
       setMix();
       return;
     }
@@ -299,6 +315,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
     const feature = state.study.features.find((f) => f.id === state.pathway && f.kind === 'pathway');
     if (!feature?.members?.length) {
       model = null;
+      plots.setState(state, null);
       svg.replaceChildren();
       header.hidden = center.hidden = toolbar.hidden = legend.hidden = ruler.hidden = true;
       empty.textContent = 'No pathway members are available for this study.';
@@ -313,6 +330,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
     });
     const entries = feature.members.map((gene, index) => ({
       gene,
+      index,
       pre: values[0]?.[index],
       post: values[1]?.[index]
     }));
@@ -323,6 +341,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
       max: limitFor(state.study, feature),
       unit: feature.memberUnit || feature.unit?.replace(/^mean member /i, '') || 'expression'
     };
+    plots.setState(state, model);
     unit.textContent = model.unit;
     heading.textContent = feature.label;
     count.textContent = entries.length + ' measured genes';
@@ -345,6 +364,8 @@ export function createPathwayScene(container, { onInspect } = {}) {
     menu.replaceChildren(...entries.map((entry) => new Option(entry.gene, entry.gene)));
     unit.title = 'Mean expression across all captured cells of the selected population';
     setMix();
+    active = undefined;
+    select(selected, false);
     render();
     if (!state.reduced) {
       root.classList.remove('pw-reveal');

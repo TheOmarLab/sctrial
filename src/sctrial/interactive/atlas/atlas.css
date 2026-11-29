@@ -1412,3 +1412,25 @@ body.map-expanded .field {
 #swapLens:hover, #swapLens:focus-visible {
   border-color: var(--mint);
 }
+
+.current-view {
+  min-width: 0;
+  text-align: right;
+}
+.view-scope {
+  color: #a6cdc4;
+  margin-bottom: 6px;
+  font: 550 10.5px/1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+.current-view .study-stats { justify-content: flex-end; }
+#cohortVisits { font-size: clamp(15px, 1.5vw, 24px); overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .current-view { width: 100%; text-align: left; }
+  .current-view .study-stats { justify-content: flex-start; flex-wrap: wrap; }
+  .view-scope { margin-bottom: 5px; }
+  #cohortVisits { font-size: inherit; }
+}
+.contrast-axis {display:grid;gap:3px;color:#b3c8c8;font:550 10px var(--mono);}
+.contrast-axis select {background:#172a32;border:1px solid #39535a;color:#d9efe9;border-radius:5px;padding:5px;font:inherit;font-size:12px;}
+.contrast-axis select:disabled {opacity:1;}

@@ -604,8 +604,23 @@ export async function createPairedRankingSession(reader, config) {
   const cells = selectCells(reader.schema, config, data, false);
   const variables = variableReader(reader, config);
   const unit = normalizationUnits[config.normalization];
-  return {pairedRanking: (options, report = () => {}) =>
-    pairedGeneRanking(reader, config, cells, variables, unit, options, report)};
+  let cachedField;
+  return {async pairedRanking(options, report = () => {}) {
+    const field = options.fieldScope;
+    if (field) {
+      if (!cachedField || cachedField.column !== field.column) {
+        const data = await observationFacets(reader, cells, config).readMapFacet(field.column);
+        cachedField = { ...data, column: field.column };
+      }
+      const code = field.code;
+      if (!Number.isInteger(code) || code < -1 || code >= cachedField.labels.length ||
+          (code === -1 ? !cachedField.codes.includes(-1) : cachedField.labels[code] !== field.label))
+        throw Error('The selected map field no longer matches the study.');
+      options = { ...options, fieldCodes: cachedField.codes };
+    }
+    return pairedGeneRanking(reader, config, cells, variables, unit, options, report);
+  }};
+
 }
 
 export async function createAtlasSession(reader, config, onProgress = () => {}) {
@@ -723,11 +738,12 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
       recordBin(0, fraction, strata[0][visit].populations.get(pop), arm ? strata[arm][visit].populations.get(pop) : null);
     }
     const { groups: result } = summarizeGroups(cells, measured, strata, true);
-    return { feature, values, warnings: issues, groups: result.map(({arm, visit, population, signals}) =>
+    return { feature, values, exactValues: data, warnings: issues, groups: result.map(({arm, visit, population, signals}) =>
       ({ arm, visit, population, signal: signals[feature.id] })) };
   }
   return {
     rankGenes, measure,
+    readMapSignal: async (feature) => (await measure(feature)).exactValues,
     ...observationFacets(reader, cells, config),
     pairedRanking: (options, report = () => {}) =>
       pairedGeneRanking(reader, config, cells, variables, unit, options, report, moments?.totals),

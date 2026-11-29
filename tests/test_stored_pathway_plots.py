@@ -1,0 +1,132 @@
+"""Read saved GSEApy outputs in an uploaded H5AD and compare their actual NES."""
+
+from __future__ import annotations
+
+import re
+
+import anndata as ad
+import numpy as np
+import pandas as pd
+import pytest
+import test_interactive_atlas as atlas
+
+atlas_browser = atlas.browser
+public_h5ad = atlas.public_h5ad
+
+# GSE169246 tumor CD8 T cells. GSEApy 1.1.11 prerank used the full
+# participant-mean Post minus Pre rankings (19,639 genes across both arms,
+# 18,637 under atezolizumab plus paclitaxel). Each two-set family below was
+# evaluated separately using MSigDB 2026.2 Hs Hallmark, 1,000 gene-set
+# permutations, weight 1, seed 1729 and size limits of 15 and 500.
+COLUMNS = ["arm", "Term", "NES", "ES", "FDR q-val", "NOM p-val"]
+RECORDED = [
+    (
+        "Both arms",
+        "HALLMARK_INTERFERON_ALPHA_RESPONSE",
+        -1.9440743475809699,
+        -0.6997646090094407,
+        0.0,
+        0.0,
+    ),
+    (
+        "Both arms",
+        "HALLMARK_INTERFERON_GAMMA_RESPONSE",
+        -1.3642732944974747,
+        -0.45751100521872,
+        0.0072992700729927005,
+        0.0,
+    ),
+    (
+        "Atezolizumab + paclitaxel",
+        "HALLMARK_INFLAMMATORY_RESPONSE",
+        1.2369778929157522,
+        0.4920050095030444,
+        0.10444743935309973,
+        0.09196891191709844,
+    ),
+    (
+        "Atezolizumab + paclitaxel",
+        "HALLMARK_INTERFERON_ALPHA_RESPONSE",
+        -1.0562471673916458,
+        -0.4071106712501487,
+        0.29844961240310075,
+        0.3229166666666667,
+    ),
+]
+
+
+def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad, tmp_path):
+    from playwright.sync_api import expect
+
+    source, _ = public_h5ad
+    study = ad.read_h5ad(source)
+    frame = pd.DataFrame(RECORDED, columns=COLUMNS)
+    study.uns["enrichment"] = {
+        "scope": {"cell_type": "CD8 T cell", "baseline": "Pre", "followup": "Post"},
+        "res2d": frame,
+    }
+    both = frame[frame.arm == "Both arms"]
+    # A stripped column-dictionary export has no contrast and a generic
+    # adjusted-P heading. The atlas must preserve both limitations.
+    study.uns["separate_prerank"] = {
+        "Term": both.Term.to_numpy(dtype=str),
+        "NES": both.NES.to_numpy(),
+        "padj": both["FDR q-val"].to_numpy(),
+    }
+    path = tmp_path / "recorded_enrichment.h5ad"
+    study.write_h5ad(path)
+    with atlas.serve() as (server, _), atlas_browser.new_context(reduced_motion="reduce") as ctx:
+        page = ctx.new_page()
+        page.goto(server.origin)
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(str(path))
+        page.locator("[data-im=geneCatalog]").select_option("manual")
+        page.locator("[data-im=catalog]").select_option("reactome")
+        page.locator("[data-im=build]").click()
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=60_000)
+        enrichment = page.get_by_role("button", name="Paired GSEA", exact=True)
+        expect(enrichment).to_be_hidden()
+        page.locator("[data-layer=pathway]").click()
+        expect(enrichment).to_be_visible()
+        selector = page.locator("#resultSet")
+        active = selector.locator("option").filter(has_text="Both arms").get_attribute("value")
+        selector.select_option(active)
+        chart = page.locator("#resultBars")
+        bars = chart.locator("[data-ep-plot=bars]")
+        expect(bars.locator("[data-ep-term]")).to_have_count(2)
+        for row in both.itertuples(index=False):
+            bar = bars.get_by_role("button", name=re.compile(re.escape(row.Term) + ", NES"))
+            assert float(bar.get_attribute("data-ep-nes")) == pytest.approx(row.NES, abs=1e-12)
+        chart.get_by_role("button", name="Dot plot").click()
+        expect(chart.locator(".ep-dot-key")).to_contain_text("FDR")
+        expect(chart.locator(".ep-score-dot")).to_have_count(2)
+        chart.get_by_role("button", name="Heatmap").click()
+        chart.locator('[data-ep-control="group"]').select_option("arm")
+        table = chart.get_by_role("table")
+        alpha = table.locator("tr").filter(
+            has=page.get_by_role("rowheader", name="HALLMARK_INTERFERON_ALPHA_RESPONSE")
+        )
+        cols = [c.inner_text() for c in table.locator("thead th").all()][1:]
+        expect(alpha.locator("button")).to_have_count(2)
+        alpha_expected = (
+            frame[frame.Term == "HALLMARK_INTERFERON_ALPHA_RESPONSE"].set_index("arm").NES
+        )
+        np.testing.assert_allclose(
+            [float(b.get_attribute("data-ep-nes")) for b in alpha.locator("button").all()],
+            [alpha_expected[arm] for arm in cols],
+            rtol=1e-12,
+        )
+        gamma = table.locator("tr").filter(
+            has=page.get_by_role("rowheader", name="HALLMARK_INTERFERON_GAMMA_RESPONSE")
+        )
+        # The combination-arm family never tested gamma.
+        expect(gamma.locator("td.ep-missing")).to_have_count(1)
+        expect(gamma.locator("td.ep-missing")).to_have_attribute("data-ep-nes", "")
+        source_choice = selector.locator("option").filter(has_text="separate_prerank")
+        selector.select_option(source_choice.get_attribute("value"))
+        chart.get_by_role("button", name="Dot plot").click()
+        expect(chart.locator(".ep-dot-key")).to_contain_text("Adjusted P")
+        expect(chart.locator(".ep-dot-key")).not_to_contain_text("FDR")
+        expect(page.locator("#resultRecordScope")).to_contain_text("unspecified")
+        page.get_by_role("button", name="Populations", exact=True).click()
+        expect(enrichment).to_be_hidden()

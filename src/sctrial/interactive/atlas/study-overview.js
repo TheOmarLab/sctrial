@@ -58,16 +58,22 @@ function fileIdentity(meta, info) {
   if (label(info.title) && info.title !== meta.title) hero.append(keyed('p', 'recordedTitle', info.title));
   return hero;
 }
-function visitPanel(state, source) {
+function visitPanel(state, source, panel) {
   const study = state.study;
-  const arm = study.arms.find((a) => a.id === state.arm) || study.arms[0];
+  const arm = study.arms.find((a) => a.id === (panel?.arm ?? state.arm)) || study.arms[0];
   const focus = study.populations.find((p) => p.id === state.pop);
   const sl = section('Mapped visits');
   const scope = el('p', null, 'so-scope');
   scope.append('Study group · ', keyed('b', 'arm', arm.label));
+  if (panel && ['participants', 'fieldValues'].includes(panel.facetKind))
+    scope.append('   /   ' + (panel.field || 'Participant') + ' · ', keyed('b', 'facet', panel.facetLabel));
   if (focus) scope.append('   /   Inspected cell type · ', keyed('b', 'population', focus.label));
   sl.append(scope);
   const rows = study.visits.map((visit) => {
+    if (panel) {
+      const capture = panel[visit.id];
+      return {visit, total: capture.totalCells, visible: capture.visibleCells, focusCount: capture.cells, people: capture.totalParticipants};
+    }
     const groups = study.groups.filter((g) => g.arm === arm.id && g.visit === visit.id);
     const first = groups[0],
       selected = groups.find((g) => g.population === focus?.id);
@@ -83,6 +89,10 @@ function visitPanel(state, source) {
     const card = el('article', null, 'so-visit');
     card.dataset.overviewVisit = row.visit.id;
     card.append(keyed('h4', 'visitName', row.visit.label));
+    if (row.visit.id === (panel?.visit ?? state.visit)) {
+      card.setAttribute('aria-current', 'true');
+      card.append(el('span', 'Selected visit', 'so-active-visit'));
+    }
     const count = el('div', null, 'so-visit-n');
     if (integer(row.total)) count.append(keyed('strong', 'totalCells', number.format(row.total)), ' cells');
     card.append(count);
@@ -223,7 +233,7 @@ function methods(study, library) {
   details.append(list);
   return details;
 }
-export function renderStudyOverview(container, state, library = null) {
+export function renderStudyOverview(container, state, library = null, panel = null) {
   if (!container) return;
   container.replaceChildren();
   if (!state?.study) return;
@@ -239,7 +249,7 @@ export function renderStudyOverview(container, state, library = null) {
   statistic(stats, 'participants', 'Mapped participants', meta.participants);
   statistic(stats, 'populations', 'Cell types', study.populations.length);
   if (study.arms.length > 1) statistic(stats, 'arms', 'Study groups', study.arms.length - 1);
-  fragment.append(stats, visitPanel(state, meta));
+  fragment.append(stats, visitPanel(state, meta, panel));
   const ref = references(meta, info, state.demo);
   if (ref) fragment.append(ref);
   const measurementSection = measurement(state, info, library);

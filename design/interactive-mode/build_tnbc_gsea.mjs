@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 // Run after build_tnbc_paired_rankings.py has written participant differences to a local scratch directory.
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -27,6 +28,6 @@ for (const filename of (await readdir(directory)).filter((f) => f.endsWith('.jso
 }
 if (Object.keys(results).length !== 32) throw Error('Missing eligible public TNBC contrasts.');
 await writeFile(
-  new URL('tnbc-hallmark-swaps.json.gz', data),
+  resolve(directory, 'tnbc-hallmark-swaps.json.gz'),
   gzipSync(JSON.stringify(results), { level: 9 })
 );

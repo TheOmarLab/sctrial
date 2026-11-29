@@ -11,7 +11,6 @@ import {
 import { createImportProgress } from './import-progress.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
 
-const measuredMarkers = ['GZMB', 'NKG7', 'ISG15', 'IFIT1', 'CD79A', 'MS4A1'];
 
 function workerClient(onProgress) {
   const worker = new Worker(new URL('./import-worker.js', import.meta.url), { type: 'module' });
@@ -451,8 +450,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       for (const name of ambiguous) geneIndex.delete(name);
       geneNames = [...geneIndex];
       if (previous) selectedGenes = new Set(previous.genes.filter((n) => geneIndex.has(n)));
-      else if (initial)
-        selectedGenes = new Set(measuredMarkers.filter((n) => geneIndex.has(n)).slice(0, 3));
+      else if (initial) selectedGenes = new Set();
       else selectedGenes = new Set([...selectedGenes].filter((n) => geneIndex.has(n)));
       ui.signals.hidden = !matrix;
       if (!matrix) ui.geneCatalog.value = 'manual';
@@ -630,15 +628,13 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
     ui.gmtName.textContent = selectedGMT?.name || '';
     ui.gmt.value = config?.gmtText || '';
   }
-  async function selectedCatalog(choice, curated, identifiers, signal) {
+  async function selectedCatalog(choice, curated, signal) {
     if (choice === 'reactome') {
-      return curated
-        .filter((item) => item.members.some((gene) => identifiers.has(gene)))
-        .map((item) => ({
-          ...item,
-          id: 'Reactome_2022:' + item.id,
-          source: 'Human Reactome_2022 (Enrichr)'
-        }));
+      return curated.map((item) => ({
+        ...item,
+        id: 'Reactome_2022:' + item.id,
+        source: 'Human Reactome_2022 (Enrichr)'
+      }));
     }
     if (choice === 'gmt') {
       notify('Reading local GMT gene set definitions…');
@@ -663,7 +659,6 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       const paths = await selectedCatalog(
         choice,
         mounted.curated,
-        mounted.identifiers,
         catalogAbort.signal
       );
       if (active !== epoch || mounted !== last) return;
@@ -744,7 +739,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       dialog.scrollTop = 0;
       progress.panel.querySelector('button').focus({ preventScroll: true });
       const catalog = config.layer
-        ? await selectedCatalog(choice, library, geneIndex, catalogAbort.signal)
+        ? await selectedCatalog(choice, library, catalogAbort.signal)
         : [];
       if (epoch !== active) return;
       notify('Preparing your selected visits…');
@@ -757,12 +752,14 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         ranked.length ||
         catalog.length ||
         result.mapParticipants ||
-        result.mapFacetColumns.length
+        result.mapFacetColumns.length || schema.storedGsea?.length
           ? {
               request: (type, args) => current.request(type, args),
               close: () => current.close(),
               analysis: createGseaClient(file, config),
               editable: true,
+              storedGsea: schema.storedGsea || [],
+              readStoredGsea: (resultId) => current.request('storedGsea', { resultId }),
               species,
               collectionId: choice,
               mapParticipants: result.mapParticipants,
@@ -782,7 +779,6 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         file,
         session,
         curated: library,
-        identifiers: geneIndex,
         config: { ...config, catalog: choice, gmtText, gmtFile: selectedGMT }
       };
       dismiss();

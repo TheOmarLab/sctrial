@@ -120,24 +120,14 @@ def test_exact_within_participant_swaps_on_recorded_tnbc_means():
     node = shutil.which("node")
     if not node:
         pytest.skip("Requires Node to run the browser's ES module")
-    study = json.loads((ATLAS / "data/study.json").read_text())
-    group = next(
-        g
-        for g in study["groups"]
-        if (g["population"], g["arm"], g["visit"]) == ("mast", "combo", "pre")
-    )
-    pairs = [p for p in group["participantPairs"] if p["pre"]["cells"] and p["post"]["cells"]]
-    assert len(pairs) == 3
-    # Use every expressed gene with published participant/visit means in this population.
-    genes = [
-        f["id"]
-        for f in study["features"]
-        if f["kind"] == "gene"
-        and any(p[v]["signals"][f["id"]] > 0 for p in pairs for v in ("pre", "post"))
-    ]
-    deltas = np.array(
-        [[p["post"]["signals"][g] - p["pre"]["signals"][g] for g in genes] for p in pairs]
-    )
+    # Released, native-scale cell means for the three participants with mast cells
+    # at both visits in the combination arm. No participant identifiers are present.
+    with np.load(Path(__file__).parent / "fixtures" / "gse169246_display_markers.npz") as fixture:
+        means = fixture["paired_mast_means_combo"]
+        assert means.shape == (3, 2, 6)
+        expressed = (means > 0).any(axis=(0, 1))
+        genes = fixture["genes"][expressed].tolist()
+    deltas = (means[:, 1, :] - means[:, 0, :])[:, expressed]
     observed = np.array([float(f"{x:.10g}") for x in deltas.mean(axis=0)])
     order = np.lexsort((genes, -observed))
     ranking = [{"gene": genes[i], "score": observed[i]} for i in order]
@@ -150,8 +140,8 @@ def test_exact_within_participant_swaps_on_recorded_tnbc_means():
         if not (0 < matched.sum() < len(genes)):
             continue
         scores = []
-        for assignment in range(2 ** len(pairs)):
-            signs = [(-1 if assignment & 1 << i else 1) for i in range(len(pairs))]
+        for assignment in range(2 ** len(means)):
+            signs = [(-1 if assignment & 1 << i else 1) for i in range(len(means))]
             mean = np.array(
                 [float(f"{x:.10g}") for x in (deltas * np.array(signs)[:, None]).mean(axis=0)]
             )

@@ -1,5 +1,6 @@
 import h5wasm from './vendor/hdf5_hl.js';
 import { scanGeneMoments } from './gene-ranking.js';
+import { storedGseaCatalog } from './stored-gsea.js';
 
 let mountSerial = 0;
 let library;
@@ -599,7 +600,12 @@ export async function openH5ad(source) {
           maps.set(key, { node, cols: cols.slice(0, 2) });
       }
     }
+    const stored = storedGseaCatalog(optional(handle, 'uns'), {
+      attribute, vectorLength, columnValues,
+      readScalar: (group, name) => boundedScalar(group, name, module, withBudget, 1024)
+    });
     const schema = {
+      storedGsea: stored.descriptors,
       name: source.name,
       nObs,
       nVars: vectorLength(frameIndex(varFrame)),
@@ -628,6 +634,8 @@ export async function openH5ad(source) {
     return {
       schema,
       readColumn,
+      listStoredGsea: () => stored.descriptors,
+      readStoredGsea: stored.read,
       studyMetadata() {
         if (metadata) return metadata;
         const declared = declaredStudyMetadata(handle, module, withBudget);

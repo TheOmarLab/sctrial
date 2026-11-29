@@ -13,7 +13,7 @@ from pathlib import Path
 
 import h5py
 import numpy as np
-from build_tnbc_atlas import ARMS, ATLAS_DATA, POPULATIONS, category, checked_index, validate_visits
+from build_tnbc_atlas import ARMS, POPULATIONS, category, checked_index, validate_visits
 from scipy.sparse import csr_matrix
 
 METHOD = "Mean within-participant change in population-specific mean expression, follow-up minus baseline."
@@ -153,7 +153,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--h5ad", required=True, type=Path)
     ap.add_argument("--series-matrix", required=True, type=Path)
-    ap.add_argument("--output", type=Path, default=ATLAS_DATA / "tnbc-paired-rankings.json.gz")
+    ap.add_argument("--output", type=Path, required=True)
     ap.add_argument(
         "--paired-work-dir",
         type=Path,
