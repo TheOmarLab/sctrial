@@ -1,3 +1,4 @@
+import { createGseaProgress } from './import-progress.js';
 import { getRecordCurve } from './preranked-gsea.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
 
@@ -204,10 +205,17 @@ function plotCurve(canvas, curve) {
 }
 const markup = `
   <div class="gs-head"><div><h2 id="gsTitle">Gene set enrichment</h2><p data-gs="scope"></p></div><button type="button" data-gs="close" aria-label="Close GSEA">×</button></div>
+  <div data-gs="progressCard"></div>
   <section class="gs-methods" data-gs="stored" hidden><h3>Available GSEA results</h3><div data-gs="storedItems"></div></section>
   <form class="gs-form" data-gs="form">
     <fieldset class="gs-scope-fields" data-gs="scopeFields">
       <legend class="sr">Analysis scope</legend>
+      <div class="gs-contrast">
+        <div><span>Reference visit</span><strong data-gs="referenceVisit"></strong></div>
+        <button type="button" data-gs="reverse">Swap visits</button>
+        <div><span>Comparison visit</span><strong data-gs="comparisonVisit"></strong></div>
+        <label data-gs="armField">Study group<select data-gs="arm"></select></label>
+      </div>
       <label>Analysis scope<select data-gs="analysisScope">
         <option value="cellType">By cell type</option>
         <option value="overall">Overall · all cells</option>
@@ -263,6 +271,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
   const ui = Object.fromEntries(
     [...dialog.querySelectorAll('[data-gs]')].map((node) => [node.dataset.gs, node])
   );
+  const workProgress = createGseaProgress(ui.progressCard);
   let context,
     result,
     choiceLabel,
@@ -359,6 +368,29 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     scopeOptions();
     lock(false);
   }
+  function contrastControls() {
+    ui.referenceVisit.textContent = context.visits[0];
+    ui.comparisonVisit.textContent = context.visits[1];
+    const arms = context.arms || [];
+    ui.armField.hidden = arms.length < 2;
+    ui.arm.replaceChildren(...arms.map(a => new Option(a.label, a.id)));
+    ui.arm.value = context.arm;
+  }
+  ui.reverse.onclick = () => {
+    if (pending) return;
+    const { mapping, visits } = context;
+    context = { ...context, visits: [...visits].reverse(),
+      mapping: { ...mapping, baseline: mapping.followup, followup: mapping.baseline } };
+    contrastControls();
+    updateScopes();
+  };
+  ui.arm.onchange = () => {
+    const arm = context.arms.find(a => a.id === ui.arm.value);
+    if (!arm || pending) return;
+    context = { ...context, arm: arm.id, armLabel: [arm.label, context.fieldScope?.column,
+      context.fieldScope?.label, context.fieldScope?.and?.column, context.fieldScope?.and?.label].filter(Boolean).join(' · ') };
+    updateScopes();
+  };
   function initScopes(next) {
     const choices = [...(next.populations || [])];
     if (next.population != null && !choices.some((p) => p.id === next.population))
@@ -551,6 +583,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
   });
   resize.observe(ui.detail);
   function stop() {
+    workProgress.finish();
     if (pending) {
       pending.abort();
       for (const item of batch) {
@@ -613,17 +646,19 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     );
   }
   function lock(busy) {
+    dialog.classList.toggle('gs-running', busy);
     ui.scopeFields.disabled = ui.collection.disabled = ui.model.disabled = ui.parameters.disabled = ui.localFile.disabled = busy;
     ui.remap.disabled = busy;
     for (const b of [ui.view, ui.saveStudy, ...dialog.querySelectorAll('[data-plot], [data-stored-id]')]) b.disabled = busy;
     ui.close.setAttribute('aria-label', busy ? 'Close GSEA and cancel unfinished analyses' : 'Close GSEA');
-    dialog.setAttribute('aria-busy', String(busy));
+    ui.form.setAttribute('aria-busy', String(busy));
     ui.run.type = busy ? 'button' : 'submit';
     ui.run.textContent = busy ? 'Cancel run' : runLabel();
     if (!busy) hint();
     else ui.run.disabled = false;
   }
   function resetResults() {
+    workProgress.finish();
     result = null;
     record = null;
     ui.view.hidden = true;
@@ -865,7 +900,11 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     try {
       const id = ui.collection.value;
       const active = id === 'active';
-      ui.progress.textContent = 'Reading gene set definitions…';
+      workProgress.start(batch.length);
+      workProgress.scope(1, scopeTitle(batch[0]));
+      workProgress.update('Reading gene set definitions…');
+      dialog.scrollTop = 0;
+      ui.run.focus({ preventScroll: true });
       let library;
       if (id === 'previous') library = previousCollection.sets;
       else if (active) library = context.library;
@@ -896,10 +935,9 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       };
       for (const [index, item] of batch.entries()) {
         if (controller.signal.aborted || pending !== controller) return;
-        const prefix =
-          batch.length > 1 ? index + 1 + ' of ' + batch.length + ' · ' + scopeTitle(item) + ' · ' : '';
+        if (index > 0) workProgress.scope(index + 1, scopeTitle(item));
         const progress = (message) => {
-          if (pending === controller) ui.progress.textContent = prefix + message;
+          if (pending === controller) workProgress.update(String(message || ''));
         };
         item.state = 'running';
         item.status = 'Running';
@@ -962,6 +1000,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     } finally {
       if (pending === controller) {
         pending = null;
+        workProgress.finish();
         lock(false);
       }
     }
@@ -1035,6 +1074,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         next.visits.join('\0') === context.visits.join('\0') &&
         JSON.stringify(next.mapping) === JSON.stringify(context.mapping);
       context = next;
+      contrastControls();
       storedTables();
       if (!same) {
         completedInScope = false;
@@ -1048,7 +1088,10 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         }
       }
       if (!same || next.redo) initScopes(next);
-      if (next.redo) restoreRun(next.redo);
+      if (next.redo) {
+        restoreRun(next.redo);
+        if (next.reverse) completedInScope = false;
+      }
       scopeOptions();
       lock(false);
       if (!dialog.open) dialog.showModal();

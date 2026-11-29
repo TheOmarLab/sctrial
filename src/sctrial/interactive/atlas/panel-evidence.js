@@ -1,3 +1,4 @@
+import { ALL_CELL_TYPES, populationGroup } from './population-scope.js';
 // Row indices in the map, participant codes, annotation codes and exact feature
 // values all follow the two selected visits in original H5AD observation order.
 const visits = ['pre', 'post'];
@@ -116,7 +117,8 @@ export function collectPanelEvidence(
   if (personCodes && personCodes.length !== n) throw Error('Participant codes and map rows are not aligned.');
   const pop = study.populations.findIndex((p) => p.id === state.pop);
   const arm = study.arms.findIndex((a) => a.id === state.arm);
-  if (pop < 0 || arm < 0) throw Error('The selected population or group is absent from this study.');
+  const all = state.pop === ALL_CELL_TYPES;
+  if ((!all && pop < 0) || arm < 0) throw Error('The selected population or group is absent from this study.');
   const visible = study.populations.map(
     (p) => !state.visiblePopulations || state.visiblePopulations.has(p.id)
   );
@@ -168,7 +170,7 @@ export function collectPanelEvidence(
     end.totalCells++;
     end.populationCounts[p]++;
     if (visible[p]) end.visibleCells++;
-    if (p === pop) {
+    if (all || p === pop) {
       end.cells++;
       if (exactValues && feature) addMeasurement(acc, exactValues[row]);
     }
@@ -177,10 +179,10 @@ export function collectPanelEvidence(
       if (person >= 0) {
         acc.totalPeople.add(person);
         if (visible[p]) acc.visiblePeople.add(person);
-        if (p === pop) acc.populationPeople.add(person);
+        if (all || p === pop) acc.populationPeople.add(person);
       } else {
         acc.missing++;
-        if (p === pop) acc.populationMissing++;
+        if (all || p === pop) acc.populationMissing++;
       }
     }
   }
@@ -189,9 +191,7 @@ export function collectPanelEvidence(
     const sameScope = !filter && (!kind || kind === 'arms');
     for (const [v, end] of ends.entries()) {
       const a = acc[v];
-      const group = study.groups.find(
-        (g) => g.population === state.pop && g.arm === pair.arm && g.visit === visits[v]
-      );
+      const group = populationGroup(study, pair.arm, visits[v], state.pop, feature?.id);
       end.reference = groupReference(group, feature);
       end.fraction = end.totalCells ? end.cells / end.totalCells : null;
       if (feature && exactValues && a.measured === end.cells) {
@@ -437,13 +437,13 @@ export function renderPanelEvidence(element, state, panel, onChange = () => {}) 
     node(
       'h2',
       '',
-      fraction ? 'Cell fraction' : state.layer === 'expression' ? 'Mean expression' : 'Mean gene set score'
+      fraction ? (state.pop === ALL_CELL_TYPES ? 'Captured cells' : 'Cell fraction') : state.layer === 'expression' ? 'Mean expression' : 'Mean gene set score'
     )
   );
   const sub = node('p', 'pe-scope', panel.scopeLabel);
   sub.dataset.pe = 'scope';
   section.append(sub);
-  if (fraction || panel.signal) {
+  if ((fraction && state.pop !== ALL_CELL_TYPES) || panel.signal) {
     if (!fraction) {
       section.append(node('p', 'pe-unit', panel.signal.label + ' · ' + panel.signal.unit));
     }

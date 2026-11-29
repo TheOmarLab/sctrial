@@ -20,6 +20,42 @@
   border-radius: 7px;
   background: #0e2027;
 }
+.ep-contrast {
+  border-block: 1px solid var(--ep-rule);
+  padding: 8px 0;
+  margin: 6px 0 12px;
+}
+.ep-contrast-row, .ep-contrast-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 12px;
+  min-width: 0;
+}
+.ep-contrast-field > span { color: var(--ep-muted); font-size: 12px; }
+.ep-contrast-field strong { overflow-wrap: anywhere; }
+.ep-contrast-row :is(button, select) {
+  max-width: 100%; min-width: 0; padding: 5px 8px;
+  color: var(--ep-ink); background: #142931; border: 1px solid #4e6a70; border-radius: 5px;
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.ep-contrast p { margin: 4px 0 0; font-size: 12px; color: var(--ep-muted); }
+.ep-contrast p:empty { margin: 0; }
+.ep-side-panels {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.ep-side-panel {
+  border: 1px solid var(--ep-rule); border-radius: 7px; padding: 10px; min-width: 0;
+}
+.ep-side-panel > h3 { font-size: 15px; margin: 0; overflow-wrap: anywhere; }
+.ep-panel-context { color: var(--ep-muted); font-size: 11px; margin: 3px 0 12px; overflow-wrap: anywhere; }
+.ep-side-panel .ep-term { font-size: 11px; }
+.ep-panel-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
+.ep-panel-pages button { border: 1px solid var(--ep-rule); border-radius: 4px; padding: 4px 7px; }
+@container (max-width: 560px) {
+  .ep-side-panels { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
+  .ep-side-panel { flex: 0 0 90%; scroll-snap-align: start; }
+}
 .ep-toolbar button {
   padding: 5px 10px;
   border: 1px solid transparent;
@@ -194,11 +230,26 @@
 }
 .ep-record-options label {
   display: flex;
-  align-items: baseline;
-  gap: 4px;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ep-record-options label:focus-within { outline: 1px solid var(--ep-pos); }
+.ep-record-label {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
   overflow-wrap: anywhere;
 }
+.ep-record-label strong { color: var(--ep-ink); }
+.ep-record-label small, .ep-run-label { font: 11px/1.4 var(--mono); }
 .ep-record-options input {
+  flex: 0 0 auto;
+  width: 15px;
+  height: 15px;
   accent-color: #70cead;
 }
 .ep-ramp {

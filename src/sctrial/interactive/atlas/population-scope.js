@@ -1,0 +1,37 @@
+// Inspector scopes are separate from AnnData field values and GSEA analysis scopes.
+export const ALL_CELL_TYPES = '__all_cell_types__';
+const pooledPopulation = { id: ALL_CELL_TYPES, label: 'All cell types', color: '#81d6c6' };
+
+export function inspectorPopulation(study, id) {
+  return id === ALL_CELL_TYPES ? pooledPopulation : study.populations.find(pop => pop.id === id);
+}
+
+export function populationGroup(study, arm, visit, id, featureId) {
+  if (id !== ALL_CELL_TYPES)
+    return study.groups.find(g => g.arm === arm && g.visit === visit && g.population === id);
+  const strata = study.groups.filter(g => g.arm === arm && g.visit === visit);
+  if (!strata.length) return null;
+  const cells = strata.reduce((n, g) => n + g.cells, 0);
+  const participants = strata[0].totalParticipants;
+  const group = { arm, visit, population: id, cells, totalCells: cells, participants,
+    totalParticipants: participants, fraction: cells ? 1 : null, signals: {} };
+  if (!featureId) return group;
+  const observed = strata.filter(g => g.cells);
+  const example = strata.find(g => g.signals?.[featureId])?.signals[featureId];
+  if (!example || observed.some(g => !Number.isFinite(g.signals?.[featureId]?.mean))) return group;
+  const bins = Array(example.bins.length).fill(0);
+  const members = example.memberMeans ? Array(example.memberMeans.length).fill(0) : null;
+  let total = 0, zeros = 0;
+  for (const stratum of observed) {
+    const signal = stratum.signals[featureId];
+    total += signal.mean * stratum.cells;
+    zeros += signal.zeros;
+    for (let i = 0; i < bins.length; i++) bins[i] += signal.bins[i];
+    if (members) for (let i = 0; i < members.length; i++)
+      members[i] += signal.memberMeans[i] * stratum.cells;
+  }
+  const signal = { mean: cells ? total / cells : null, zeros, bins };
+  if (members) signal.memberMeans = members.map(sum => cells ? sum / cells : null);
+  group.signals[featureId] = signal;
+  return group;
+}

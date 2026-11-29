@@ -88,6 +88,21 @@
         </section>
         <section id="facetMaps" aria-label="Faceted cell maps" hidden></section>
         <div class="contrast-nav" role="group" aria-label="Browse study contrasts">
+          <div class="contrast-summary">
+            <div class="contrast-context"><span id="contrastContextTitle"></span><strong id="contrastContext"></strong></div>
+            <div id="contrastVisits" class="contrast-visits" role="group" aria-label="Visits in this contrast" hidden></div>
+            <button type="button" id="mapVisitChange" class="ref-button" hidden>Visit change</button>
+          </div>
+          <div class="contrast-layout">
+            <div class="contrast-layout-switch" role="group" aria-label="Plot layout">
+              <button id="contrastSingle" type="button" aria-pressed="true">Single</button>
+              <button id="contrastSide" type="button" aria-pressed="false">Side by side</button>
+            </div>
+            <label id="contrastSplitWrap" hidden>Split by<select id="contrastSplit"></select></label>
+            <label id="contrastFieldWrap" hidden>Study field<select id="contrastField"></select></label>
+            <label id="contrastArmWrap" hidden>Arm filter<select id="contrastArmFilter"></select></label>
+            <button type="button" id="contrastMembers" class="ref-button" hidden>Gene profile</button>
+          </div>
           <div class="contrast-bar">
             <label class="contrast-axis">Browse by <select id="contrastAxis"></select></label>
             <button type="button" id="changeVisitPair" hidden>Change visit pair</button>

@@ -1,3 +1,4 @@
+import { ALL_CELL_TYPES } from './population-scope.js';
 import { listPathways } from './curated-pathways.js';
 import { technicalColumn } from './study-detection.js';
 
@@ -698,19 +699,28 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
     if (!includeArtifacts && artifacts === undefined) artifacts = reader.artifactMask(config.layer);
     return rankedCatalog(names, moments, artifacts, { metric, includeArtifacts, n, unit });
   }
-  async function scopedMembers({members, population, codes, code}) {
+  async function scopedMembers({members, population, codes, code, split = false, arm: selectedArm, filter}) {
     const pop = cells.populations.findIndex(p => p.id === population);
-    if (pop < 0 || codes?.length !== cells.rows.length || !Number.isInteger(code))
+    const armIndex = split ? cells.arms.findIndex(a => a.id === selectedArm) : 0;
+    if ((pop < 0 && population !== ALL_CELL_TYPES) || codes?.length !== cells.rows.length ||
+      (split ? armIndex < 0 : !Number.isInteger(code)) ||
+      (filter && (filter.codes?.length !== cells.rows.length || !Number.isInteger(filter.code))))
       throw Error('This grouping no longer matches the observations in the open study.');
     const {index} = await variables();
     const indices = members.map(gene => index.get(gene));
     if (!indices.length || indices.some(column => !Number.isInteger(column) || column < 0))
       throw Error('The pathway members do not match the selected expression matrix.');
     const selected = [];
-    for (let i = 0; i < cells.rows.length; i++)
-      if (cells.popCodes[i] === pop && codes[i] === code) selected.push(i);
-    const groups = cells.arms.map(() => ['pre', 'post'].map(() =>
-      ({cells: 0, sums: new Float64Array(indices.length)})));
+    const groups = new Map();
+    function addGroup(key) {
+      if (!groups.has(key)) groups.set(key, visits.map(() => ({cells: 0, sums: null})));
+    }
+    if (!split) cells.arms.forEach((_, i) => addGroup(i));
+    for (let i = 0; i < cells.rows.length; i++) {
+      if ((armIndex && armIndex !== cells.armCodes[i]) || (filter && filter.codes[i] !== filter.code)) continue;
+      if (split) addGroup(codes[i]);
+      if ((population === ALL_CELL_TYPES || cells.popCodes[i] === pop) && (split || codes[i] === code)) selected.push(i);
+    }
     if (selected.length) {
       const totals = moments?.totals;
       let rowsRead = 0;
@@ -726,8 +736,10 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
           for (let r = 0; r < rowCount; r++) {
             const i = selected[offset + r];
             const arm = cells.armCodes[i], visit = cells.visitCodes[i];
-            for (const scope of cells.scopeIndices[arm]) {
-              const group = groups[scope][visit];
+            const buckets = split ? [codes[i]] : cells.scopeIndices[arm];
+            for (const scope of buckets) {
+              const group = groups.get(scope)[visit];
+              if (!group.sums) group.sums = new Float64Array(indices.length);
               group.cells++;
               for (let j = 0; j < indices.length; j++) {
                 const value = values[r * indices.length + j];
@@ -741,8 +753,8 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
       });
       if (rowsRead !== selected.length) throw Error('The selected expression rows are incomplete.');
     }
-    return groups.flatMap((pair, arm) => pair.map((group, visit) => ({
-      arm: cells.arms[arm].id, visit: visit ? 'post' : 'pre', cells: group.cells,
+    return [...groups].flatMap(([key, pair]) => pair.map((group, visit) => ({
+      ...(split ? {code: key} : {arm: cells.arms[key].id}), visit: visits[visit], cells: group.cells,
       memberMeans: group.cells ? group.sums.map(sum => sum / group.cells) : null
     })));
   }

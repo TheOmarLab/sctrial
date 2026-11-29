@@ -2,6 +2,20 @@
 // positive paired contrast. The competitive null permutes gene membership.
 const alphabetic = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
+// Count completed work. Bound messages during fast loops and continue reporting
+// during long stages that may take several seconds to move one percent.
+export function stageCounter(report, label, units, total) {
+  let last = -1, nextUpdate = 0;
+  return (done) => {
+    if (!report || !total || done === last) return;
+    const now = Date.now();
+    if (done !== total && now < nextUpdate) return;
+    last = done;
+    nextUpdate = now + 150;
+    report(label + ' · ' + done + ' / ' + total + ' ' + units);
+  };
+}
+
 function prepareRanking(ranking, weight) {
   if (![0, 1, 1.5, 2].includes(weight)) throw Error('Choose a GSEA weight exponent of 0, 1, 1.5 or 2.');
   if (ranking.length < 2) throw Error('GSEA requires at least two eligible ranked genes.');
@@ -213,7 +227,7 @@ function uniformInteger(seed) {
 
 // Floyd's algorithm draws one uniform fixed-size set without replacement.
 // Every observed set with the same overlap has the same competitive null.
-function permuteSize(k, weights, permutations, seed) {
+function permuteSize(k, weights, permutations, seed, completed, reportDraws) {
   const scores = new Float64Array(permutations);
   const marks = new Uint32Array(weights.length),
     hits = new Int32Array(k);
@@ -229,6 +243,7 @@ function permuteSize(k, weights, permutations, seed) {
     }
     hits.sort();
     scores[p] = weightedES(hits, weights);
+    reportDraws(completed + p + 1);
   }
   return scores;
 }
@@ -264,7 +279,10 @@ export async function runPrerankedGSEA(ranking, sets, options = {}) {
     unnormalized: 0
   };
   const sizes = new Set();
-  for (const set of sets) {
+  const reportSets = stageCounter(onProgress, 'Matching gene sets', 'sets', sets.length);
+  for (let i = 0; i < sets.length; i++) {
+    reportSets(i);
+    const set = sets[i];
     const { hits, sourceSize } = matchSet(set, byGene);
     const k = hits.length;
     if (!k) {
@@ -302,17 +320,20 @@ export async function runPrerankedGSEA(ranking, sets, options = {}) {
       leadingEdge: Array.from(leading, (i) => genes[i])
     });
   }
+  reportSets(sets.length);
   const nullGroups = new Map();
+  const reportDraws = stageCounter(onProgress, 'Permuting size-matched gene sets', 'draws', sizes.size * permutations);
+  reportDraws(0);
   let nextUpdate = 0;
   for (const k of [...sizes].sort((a, b) => a - b)) {
     if (Date.now() >= nextUpdate) {
-      onProgress?.('Permuting gene sets: ' + nullGroups.size + ' of ' + sizes.size + ' overlap sizes.');
       await new Promise((resolve) => setTimeout(resolve, 0));
       signal?.throwIfAborted();
       nextUpdate = Date.now() + 150;
     }
-    nullGroups.set(k, permuteSize(k, weights, permutations, seed));
+    nullGroups.set(k, permuteSize(k, weights, permutations, seed, nullGroups.size * permutations, reportDraws));
   }
+  if (rows.length) onProgress?.('Calculating normalized enrichment scores and pooled FDR…');
   finishGsea(rows, nullGroups);
   rows.sort(
     (a, b) =>

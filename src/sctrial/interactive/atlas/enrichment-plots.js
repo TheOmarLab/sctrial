@@ -42,8 +42,22 @@ export function analysisScope(record) {
   return label && !/^(?:all|overall|unknown|unassigned scope|unspecified|(?:both|all) arms|all cells)$/i.test(label)
     ? 'cellType' : null;
 }
+function recordedFields(record) {
+  const values = new Map();
+  for (const field of [record.fieldScope, record.fieldScope?.and, record.scope]) {
+    const name = field?.column ?? field?.field;
+    const value = field?.fieldValue ?? field?.label;
+    if (name && value != null && String(value) !== '') values.set(name, String(value));
+  }
+  return values;
+}
 function declared(record, kind) {
   const s = record.scope || {};
+  if (kind.startsWith('obs:')) {
+    const value = recordedFields(record).get(kind.slice(4));
+    if (value !== undefined) return value;
+    return (record.atlasArchive || record.origin === 'computed') && record.mapping ? 'All values' : '';
+  }
   if (kind === 'population') return analysisScope(record) === 'cellType' ? s.population || record.populationLabel || '' : '';
   if (kind === 'arm') return s.arm || record.armLabel || '';
   if (kind === 'contrast') {
@@ -132,11 +146,27 @@ function sameContrast(a, b, varying = 'population') {
   if (!declared(a, 'contrast') || !declared(b, 'contrast')) return false;
   if (!declared(a, 'arm') && !declared(b, 'arm') && a.path !== b.path && !(a.mapping && b.mapping))
     return false;
-  for (const axis of ['arm', 'contrast', 'population'])
-    if (axis !== varying && declared(a, axis) !== declared(b, axis)) return false;
+  const field = varying.startsWith('obs:') ? varying.slice(4) : null;
+  for (const axis of ['arm', 'contrast', 'population']) {
+    if (axis === varying || (varying === 'armAndVisit' && axis !== 'population')) continue;
+    // Atlas arm labels can include the browsed annotation. Its mapped ID stays
+    // constant when switching field values inside the same study arm.
+    if (field && axis === 'arm' && a.mapping && b.mapping && a.arm && b.arm) {
+      if (a.arm !== b.arm) return false;
+    } else if (declared(a, axis) !== declared(b, axis)) return false;
+  }
   if (collection(a) !== collection(b) || (!collection(a) && (!a.path || a.path !== b.path))) return false;
-  const extraA = a.fieldScope?.and, extraB = b.fieldScope?.and;
-  if (extraA?.column !== extraB?.column || extraA?.label !== extraB?.label) return false;
+  if (field) {
+    if (!declared(a, varying) || !declared(b, varying)) return false;
+    const left = recordedFields(a), right = recordedFields(b);
+    if (!left.has(field) && !right.has(field)) return false;
+    left.delete(field);
+    right.delete(field);
+    if (left.size !== right.size || [...left].some(([key, value]) => right.get(key) !== value)) return false;
+  } else {
+    const extraA = a.fieldScope?.and, extraB = b.fieldScope?.and;
+    if (extraA?.column !== extraB?.column || extraA?.label !== extraB?.label) return false;
+  }
   // The same local GMT filename can have different contents. Check its definitions after loading.
   const criteria = [
     ['scope', 'field', 'fieldValue', 'analysis', 'method'],
@@ -157,7 +187,8 @@ function sameContrast(a, b, varying = 'population') {
   ];
   for (const [parent, ...keys] of criteria)
     for (const key of keys) {
-      if (varying === 'contrast' && parent === 'mapping' && ['baseline', 'followup'].includes(key)) continue;
+      if (field && parent === 'scope' && ['field', 'fieldValue'].includes(key)) continue;
+      if (['contrast', 'armAndVisit'].includes(varying) && parent === 'mapping' && ['baseline', 'followup'].includes(key)) continue;
       if ((a[parent]?.[key] ?? null) !== (b[parent]?.[key] ?? null)) return false;
     }
   for (const key of ['collectionId', 'collectionRelease', 'collectionSha256'])
@@ -178,6 +209,77 @@ function sameDefinitions(a, b) {
     const members = new Set(set.members);
     return found.members.every((gene) => members.has(gene));
   });
+}
+function visitPair(record) {
+  return [record.scope?.baseline ?? record.visits?.[0], record.scope?.followup ?? record.visits?.[1]];
+}
+function plotContrast(root, view, props) {
+  const { record, selectedId, onRecordSelect, onRunReverse } = props;
+  const [reference, comparison] = visitPair(record);
+  const signed = Boolean(reference && comparison && (record.origin === 'computed' || record.atlasArchive));
+  const fields = new Set(props.records.flatMap(r => [...recordedFields(r).keys()]));
+  const label = r => {
+    const [ref, comp] = visitPair(r);
+    const arm = declared(r, 'arm');
+    const filters = [...recordedFields(r)].filter(([k, v]) => !arm.includes(k + ' · ' + v));
+    return [ref && comp ? comp + ' vs ' + ref : declared(r, 'contrast') || 'Contrast unreported',
+      arm, ...filters.map(([k, v]) => k + ' = ' + v)].filter(Boolean).join(' · ');
+  };
+  const key = r => JSON.stringify([...visitPair(r), declared(r, 'contrast'), declared(r, 'arm'), [...recordedFields(r)].sort()]);
+  const choices = new Map([[key(record), record]]);
+  for (const candidate of [...props.records].reverse()) {
+    const id = key(candidate);
+    if (choices.has(id)) continue;
+    if (sameContrast(record, candidate, 'armAndVisit') ||
+        [...fields].some(field => sameContrast(record, candidate, 'obs:' + field))) choices.set(id, candidate);
+  }
+  const box = tag('div', 'ep-contrast');
+  const group = tag('div', 'ep-contrast-row');
+  const caption = tag('label', 'ep-contrast-field');
+  caption.append(tag('span', '', 'Study contrast'));
+  if (choices.size > 1) {
+    const select = tag('select');
+    select.dataset.epControl = 'contrast';
+    select.setAttribute('aria-label', 'Study contrast');
+    for (const other of choices.values()) select.add(new Option(label(other), other.id));
+    select.value = record.id;
+    select.onchange = async () => {
+      const id = select.value, request = {};
+      view.contrastRequest = request;
+      const current = () => views.get(view.container) === view && view.props.record.id === record.id &&
+        view.props.selectedId === selectedId && view.contrastRequest === request && select.isConnected;
+      try {
+        const next = await props.loadRecord(id);
+        if (!current()) return;
+        if (!sameDefinitions(record, next)) throw Error('The saved collections have different gene-set definitions.');
+        const row = record.rows.find(item => item.id === selectedId);
+        const found = row && match(row, record, next, matchIndex(next.rows), matchIndex(record.rows));
+        view.contrastNotice = row && !found ? { id: next.id, text: row.label + ' was not tested in this contrast.' } : null;
+        onRecordSelect(id, found?.id);
+      } catch (error) {
+        if (current()) {
+          select.value = record.id;
+          status.textContent = error.message || 'Could not open this contrast.';
+        }
+      }
+    };
+    caption.append(select);
+  } else caption.append(tag('strong', '', label(record)));
+  group.append(caption);
+  const reversed = [...choices.values()].some(r => {
+    const [ref, comp] = visitPair(r);
+    return ref === comparison && comp === reference && sameContrast(record, r, 'contrast');
+  });
+  if (onRunReverse && reference && comparison && !reversed)
+    group.append(action('Run reverse contrast', onRunReverse, 'reverse-contrast'));
+  box.append(group);
+  if (reference && comparison) box.append(tag('p', '', signed
+    ? 'Positive NES favors ' + comparison + ' · Negative NES favors ' + reference
+    : 'Reference: ' + reference + ' · Comparison: ' + comparison));
+  const status = tag('p', 'ep-contrast-notice', view.contrastNotice?.id === record.id ? view.contrastNotice.text : '');
+  status.setAttribute('role', 'status');
+  box.append(status);
+  root.append(box);
 }
 function populationPicker(options, chosen, set) {
   const controls = tag('div', 'ep-populations');
@@ -236,7 +338,7 @@ function keepPathway(container, props, view, redraw) {
     view.popContext = context;
     if (view.recordScope !== current) {
       view.ids.clear();
-      view.hasComparison = false;
+      view.heatRecord = null;
       view.group = 'record';
     }
     view.recordScope = view.targetScope = current;
@@ -264,8 +366,8 @@ function keepPathway(container, props, view, redraw) {
       view.mode = 'heatmap';
       preferredMode.set(view.container, view.mode);
       view.group = 'population';
-      view.ids = new Set(related.filter(r => declared(r, 'population')).map(r => r.id));
-      view.hasComparison = true;
+      view.ids = defaultColumns(records, record, 'population');
+      view.heatRecord = record.id;
       redraw();
     }, 'compare-cell-types'));
   }
@@ -320,7 +422,7 @@ function scales(max) {
   for (const x of [-max, 0, max]) el.append(tag('span', '', score(x)));
   return el;
 }
-function sizeChannel(rows, record, view, redraw, parent) {
+function sizeChannel(rows, view, redraw, parent) {
   const choices = [
     ['fdr', 'FDR'],
     ['adjustedP', 'Adjusted P']
@@ -358,11 +460,12 @@ function dotSize(p) {
   const scaled = p <= 0 ? 1 : Math.min(1, Math.max(0, -Math.log10(p) / 4));
   return Math.sqrt(25 + (324 - 25) * scaled);
 }
-function series(container, props, view, redraw, metric) {
-  const { rows, record, selectedId, onSelect } = props;
-  const max = axisMax(rows.map((r) => r[metric])),
+function series(container, props, view, redraw, metric, sharedMax, sharedProbability) {
+  const { rows, selectedId, onSelect } = props;
+  const max = sharedMax ?? axisMax(rows.map((r) => r[metric])),
     dots = view.mode === 'dots';
-  const probability = dots ? sizeChannel(rows, record, view, redraw, container) : null;
+  const probability = dots && sharedProbability === undefined
+    ? sizeChannel(rows, view, redraw, container) : sharedProbability;
   const chart = tag('div', 'ep-series');
   chart.dataset.epPlot = view.mode;
   const heading = tag('div', 'ep-grid ep-scale');
@@ -372,6 +475,7 @@ function series(container, props, view, redraw, metric) {
   chart.append(heading);
   for (const row of rows) {
     const b = action('', () => onSelect?.(row.id), 'term:' + row.id);
+    b.disabled = row.unmatched === true;
     b.className = 'ep-grid ep-series-row rp-row';
     b.dataset.epTerm = row.id;
     b.dataset[metric === 'nes' ? 'epNes' : 'epEs'] = finite(row[metric]) ? String(row[metric]) : '';
@@ -408,30 +512,73 @@ function series(container, props, view, redraw, metric) {
   }
   container.append(chart);
 }
-function choices(records, record, view, redraw) {
+function defaultColumns(records, record, group) {
+  const ids = new Set([record.id]);
+  if (group === 'record') return ids;
+  const levels = new Set([declared(record, group)]);
+  for (const other of records) {
+    const level = declared(other, group);
+    if (level && !levels.has(level) && sameContrast(record, other, group)) {
+      levels.add(level);
+      ids.add(other.id);
+    }
+  }
+  return ids;
+}
+
+function heatLabels(records) {
+  const shortIds = new Map();
+  for (const record of records) {
+    const prefix = record.id.replace(/^gsea-/, '').slice(0, 8);
+    shortIds.set(prefix, (shortIds.get(prefix) || 0) + 1);
+  }
+  return new Map(records.map((item, index) => {
+    const archived = item.atlasArchive;
+    const computed = archived || item.origin === 'computed';
+    const number = item.sequence || item.menuLabel?.match(/^Run (\d+) ·/)?.[1] || index + 1;
+    const idLabel = archived ? 'Saved run ' + number : computed ? 'Run ' + number : 'Table ' + (index + 1);
+    const prefix = item.id.replace(/^gsea-/, '').slice(0, 8);
+    const shortId = computed ? (shortIds.get(prefix) === 1 ? prefix : item.id) : '';
+    const run = [idLabel, shortId].filter(Boolean).join(' · ');
+    const reference = item.scope?.baseline || item.visits?.[0];
+    const comparison = item.scope?.followup || item.visits?.[1];
+    const contrast = computed && reference && comparison
+      ? comparison + ' − ' + reference
+      : declared(item, 'contrast') || 'Contrast unreported';
+    const population = analysisScope(item) === 'overall' ? 'Overall' : declared(item, 'population');
+    const arm = declared(item, 'arm');
+    const field = item.fieldScope || item.scope;
+    const subgroup = [field?.column || field?.field, field?.label || field?.fieldValue].filter(Boolean).join(' = ');
+    const second = item.fieldScope?.and;
+    const scope = [population, arm, subgroup, second && second.column + ' = ' + second.label].filter(Boolean).join(' · ');
+    const collection = item.collectionLabel || item.scope?.collection || (!computed && item.label);
+    const source = [run, contrast, scope, collection || (!computed && recordName(item)), item.path, item.id]
+      .filter(Boolean).join(' · ');
+    return [item.id, { run, contrast, scope, collection, source }];
+  }));
+}
+
+function choices(records, record, view, redraw, labels) {
   const controls = tag('div', 'ep-heat-controls');
   const group = tag('label', 'ep-group', 'Compare by');
   const sel = tag('select');
   sel.dataset.epControl = 'group';
+  const fields = new Set(records.flatMap(item => [...recordedFields(item).keys()]));
   for (const [key, title] of [
-    ['record', 'Result record'],
+    ['record', 'Saved run'],
     ['arm', 'Study group'],
     ['contrast', 'Visit contrast'],
-    ['population', 'Cell type']
+    ['population', 'Cell type'],
+    ...[...fields].map(name => ['obs:' + name, 'Study field · ' + name])
   ]) {
     const o = new Option(title, key);
-    o.disabled = key !== 'record' && (!records.some((r) => declared(r, key)) ||
-      (key === 'population' && analysisScope(record) !== 'cellType'));
+    o.disabled = key !== 'record' && !declared(record, key);
     sel.add(o);
   }
-  if (Array.from(sel.options).some((o) => o.value === view.group && o.disabled)) view.group = 'record';
   sel.value = view.group;
   sel.onchange = () => {
     view.group = sel.value;
-    if (view.group !== 'record') {
-      view.ids = new Set(records.filter(r => r.id === record.id ||
-        (declared(r, view.group) && sameContrast(record, r, view.group))).map(r => r.id));
-    }
+    view.ids = defaultColumns(records, record, view.group);
     redraw();
   };
   group.append(sel);
@@ -440,17 +587,20 @@ function choices(records, record, view, redraw) {
   details.ontoggle = () => {
     if (details.isConnected) view.open = details.open;
   };
-  const summary = tag('summary', '', 'Compare results (' + view.ids.size + ')');
+  const target = view.mode === 'heatmap' ? 'heatmap columns' : 'plot panels';
+  const summary = tag('summary', '', 'Choose ' + target + ' (' + view.ids.size + ' shown)');
   summary.dataset.epControl = 'choose';
   details.append(summary);
   const options = tag('div', 'ep-record-options');
+  options.setAttribute('role', 'group');
+  options.setAttribute('aria-label', view.mode === 'heatmap' ? 'Heatmap columns' : 'Plot panels');
   for (const item of records) {
-    const lbl = tag('label'),
-      input = tag('input');
+    if (item.id !== record.id && view.group !== 'record' &&
+        (!declared(item, view.group) || !sameContrast(record, item, view.group))) continue;
+    const name = labels.get(item.id);
+    const lbl = tag('label'), input = tag('input');
     input.type = 'checkbox';
     input.checked = view.ids.has(item.id);
-    input.disabled = item.id === record.id || (view.group !== 'record' &&
-      (!declared(item, view.group) || !sameContrast(record, item, view.group)));
     input.dataset.epControl = 'choose:' + item.id;
     input.onchange = () => {
       if (input.checked) view.ids.add(item.id);
@@ -458,7 +608,10 @@ function choices(records, record, view, redraw) {
       view.open = true;
       redraw();
     };
-    lbl.append(input, document.createTextNode(recordName(item)));
+    const words = tag('span', 'ep-record-label');
+    words.append(tag('strong', '', name.contrast), tag('small', '', [name.run, name.scope, name.collection].filter(Boolean).join(' · ')));
+    lbl.title = name.source;
+    lbl.append(input, words);
     options.append(lbl);
   }
   details.append(options);
@@ -497,29 +650,38 @@ function load(view, record, props, redraw) {
     });
   return null;
 }
-function heatmap(container, props, view, redraw, metric) {
-  const { record, rows, selectedId, onSelect, onRecordSelect } = props;
+function comparisonRecords(container, props, view, redraw) {
+  const { record } = props;
   const records = props.records?.length ? props.records : [record];
   const byId = new Map(records.map((r) => [r.id, r]));
   for (const key of view.ids) if (!byId.has(key) && key !== record.id) view.ids.delete(key);
-  view.ids.add(record.id);
-  if (!view.hasComparison && records.length > 1) {
-    const peers = records.filter(r => r.id !== record.id && analysisScope(r) === analysisScope(record));
-    const next = peers.find(r => record.path && r.path === record.path) ||
-      peers.find(r => collection(record) && collection(r) === collection(record));
-    if (next) view.ids.add(next.id);
-    view.hasComparison = true;
+  if (record.id !== view.heatRecord) {
+    if (!view.ids.has(record.id)) {
+      if (view.group !== 'record' && !declared(record, view.group)) view.group = 'record';
+      view.ids = defaultColumns(records, record, view.group);
+    }
+    view.heatRecord = record.id;
   }
-  container.append(choices(records, record, view, redraw));
-  const selected = records.filter(r => view.ids.has(r.id) && (r.id === record.id ||
-    view.group === 'record' || (declared(r, view.group) && sameContrast(record, r, view.group))));
+  const labels = heatLabels(records);
+  container.append(choices(records, record, view, redraw, labels));
+  const selected = records.filter(r => view.ids.has(r.id));
+  return { selected, labels };
+}
+function heatmap(container, props, view, redraw, metric) {
+  const { record, rows, selectedId, onSelect, onRecordSelect } = props;
+  const { selected, labels } = comparisonRecords(container, props, view, redraw);
+  if (!selected.length) {
+    container.append(tag('p', 'ep-empty', 'Select a saved run to show its pathway scores.'));
+    return;
+  }
   const columns = selected.map((d) => {
     const other = d.id === record.id ? record : load(view, d, props, redraw);
+    const incompatible = other && d.id !== record.id && view.group !== 'record' && !sameDefinitions(record, other);
+    const info = labels.get(d.id);
     return {
-      descriptor: d,
-      lookup: other && (view.group === 'record' || sameDefinitions(record, other))
-        ? matchIndex(other.rows) : null,
-      label: view.group === 'record' ? recordName(d) : declared(d, view.group) || recordName(d)
+      descriptor: d, info, incompatible,
+      lookup: other && !incompatible ? matchIndex(other.rows) : null,
+      label: view.group === 'record' || view.group === 'contrast' ? info.contrast : declared(d, view.group)
     };
   });
   if (view.group !== 'record') columns.sort((a, b) => a.label.localeCompare(b.label));
@@ -561,12 +723,15 @@ function heatmap(container, props, view, redraw, metric) {
   const repeated = new Set(
     columns.filter((c, i) => columns.findIndex((d) => d.label === c.label) !== i).map((c) => c.label)
   );
-  for (const c of columns) {
-    const th = tag('th', '', c.label);
+  for (const column of columns) {
+    const th = tag('th', '', column.label);
     th.scope = 'col';
-    th.title = recordName(c.descriptor);
-    if (repeated.has(c.label) && recordName(c.descriptor) !== c.label)
-      th.append(tag('small', '', recordName(c.descriptor)));
+    th.title = column.info.source;
+    th.dataset.epRecord = column.descriptor.id;
+    if (view.group === 'record') {
+      if (column.info.scope) th.append(tag('small', '', column.info.scope));
+      th.append(tag('small', 'ep-run-label', column.info.run));
+    } else if (repeated.has(column.label)) th.append(tag('small', 'ep-run-label', column.info.run));
     head.append(th);
   }
   const body = table.createTBody();
@@ -581,7 +746,7 @@ function heatmap(container, props, view, redraw, metric) {
         cell = tr.insertCell();
       if (!actual) {
         paintScore(cell, null, max, metric);
-        cell.setAttribute('aria-label', row.label + ', ' + c.label + ', unavailable');
+        cell.setAttribute('aria-label', [row.label, c.info.contrast, c.info.scope, c.info.run, 'unavailable'].filter(Boolean).join(', '));
         return;
       }
       const b = action(
@@ -593,7 +758,7 @@ function heatmap(container, props, view, redraw, metric) {
         'cell:' + c.descriptor.id + ':' + actual.id
       );
       if (c.descriptor.id !== record.id && !onRecordSelect) b.disabled = true;
-      b.title = row.label + ' · ' + c.label + ' · ' + metric.toUpperCase() + ' ' + score(actual[metric]);
+      b.title = [row.label, c.info.contrast, c.info.scope, c.info.run, metric.toUpperCase() + ' ' + score(actual[metric])].filter(Boolean).join(' · ');
       b.setAttribute('aria-label', b.title);
       b.dataset.epTerm = actual.id;
       b.dataset.epRecord = c.descriptor.id;
@@ -608,11 +773,16 @@ function heatmap(container, props, view, redraw, metric) {
     container.append(
       tag('p', 'ep-caption', 'Could not open ' + failed.map((c) => recordName(c.descriptor)).join(', ') + '.')
     );
-  else if (columns.some((c) => c.descriptor.id !== record.id && !c.lookup))
+  if (columns.some((c) => c.incompatible))
+    container.append(tag('p', 'ep-caption', 'The gene set definitions differ between these runs.'));
+  if (columns.some((c) => view.pending.has(c.descriptor.id) && !view.errors.has(c.descriptor.id)))
     container.append(tag('p', 'ep-caption', 'Reading selected records…'));
-  container.append(
-    tag('p', 'ep-caption', 'Each column is one recorded contrast. Cells share the same ' + metric.toUpperCase() + ' color scale.')
-  );
+  const scaleNote = metric.toUpperCase() + ' values share a color scale centered at zero.';
+  const direction = selected.every(item => item.atlasArchive || item.origin === 'computed')
+    ? ' Positive scores indicate enrichment toward larger comparison-minus-reference expression changes.' : '';
+  const visitLabel = ['arm', 'population'].includes(view.group) || view.group.startsWith('obs:')
+    ? labels.get(record.id).contrast + '. ' : '';
+  container.append(tag('p', 'ep-caption', visitLabel + scaleNote + direction));
 }
 function svgElement(type, attrs, title) {
   const node = document.createElementNS('http://www.w3.org/2000/svg', type);
@@ -695,9 +865,10 @@ function runningCurve(container, props, view, redraw) {
   };
   if (!record.ranking && !row.hasStoredCurve) return missing();
   const key = JSON.stringify([record.id, row.id]);
-  if (view.curve?.key !== key) {
+  view.visibleCurves.add(key);
+  if (!view.curves.has(key)) {
     const slot = { key, status: 'loading' };
-    view.curve = slot;
+    view.curves.set(key, slot);
     Promise.resolve()
       .then(() => loadRecordCurve(record, row.id))
       .then((data) => {
@@ -709,10 +880,10 @@ function runningCurve(container, props, view, redraw) {
         slot.message = error.message;
       })
       .finally(() => {
-        if (view.curve === slot && views.get(view.container) === view) redraw();
+        if (view.curves.get(key) === slot && views.get(view.container) === view) redraw();
       });
   }
-  const slot = view.curve;
+  const slot = view.curves.get(key);
   if (slot.status === 'loading') {
     wrap.append(tag('p', 'ep-caption', 'Reading ranked genes…'));
     return;
@@ -725,7 +896,8 @@ function runningCurve(container, props, view, redraw) {
   const { running, hits, peakRank, es } = slot.data;
   const n = running.length;
   // One path vertex for every ranked gene. The rug includes every reported hit.
-  const width = Math.max(255, Math.min(880, view.container.clientWidth || 682));
+  const plotWidth = view.container.clientWidth || 682;
+  const width = Math.max(255, Math.min(880, view.sideBySide && plotWidth > 560 ? plotWidth / 2 : plotWidth));
   const left = width < 450 ? 45 : 54,
     right = width - 14,
     top = 10,
@@ -739,6 +911,10 @@ function runningCurve(container, props, view, redraw) {
   for (const value of running) {
     low = Math.min(low, value);
     high = Math.max(high, value);
+  }
+  if (view.sideBySide) {
+    low = Math.min(-1, low);
+    high = Math.max(1, high);
   }
   if (!low && !high) high = 1;
   const x = (rank) => left + ((right - left) * rank) / n;
@@ -862,6 +1038,93 @@ export function resetEnrichmentPlot(container) {
   preferredMode.delete(container);
   container?.replaceChildren();
 }
+function plotLayout(container, props, view, redraw) {
+  const {record, records} = props;
+  const group = tag('div', 'ep-toolbar ep-layout');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', 'Enrichment plot layout');
+  const multiple = view.mode === 'heatmap' ? view.ids.size > 1 || view.sideBySide : view.sideBySide;
+  for (const [many, name] of [[false, 'Single plot'], [true, 'Side by side']]) {
+    const b = action(name, () => {
+      view.sideBySide = many;
+      view.panelPage = 0;
+      if (!many || view.ids.size < 2) {
+        view.ids = new Set([record.id]);
+        view.group = 'record';
+        if (many) {
+          // Prefer a distinct visit pair or study group, then a distinct population.
+          const fields = new Set(records.flatMap(r => [...recordedFields(r).keys()]));
+          const axes = ['contrast', 'arm', 'population', ...Array.from(fields, f => 'obs:' + f)];
+          const axis = axes.find(k => defaultColumns(records, record, k).size > 1);
+          if (axis) {
+            view.group = axis;
+            view.ids = defaultColumns(records, record, axis);
+          } else view.open = true;
+        }
+      }
+      view.heatRecord = record.id;
+      redraw();
+    }, many ? 'side-by-side' : 'single-plot');
+    b.setAttribute('aria-pressed', String(Boolean(multiple) === many));
+    group.append(b);
+  }
+  container.append(group);
+}
+function sideBySidePlots(container, props, view, redraw, metric) {
+  const { selected, labels } = comparisonRecords(container, props, view, redraw);
+  const perPage = 4;
+  view.panelPage = Math.max(0, Math.min(view.panelPage || 0, Math.ceil(selected.length / perPage) - 1));
+  const start = view.panelPage * perPage;
+  if (selected.length > perPage) {
+    const nav = tag('div', 'ep-panel-pages');
+    const previous = action('Previous panels', () => { view.panelPage--; redraw(); }, 'previous-panels');
+    const next = action('Next panels', () => { view.panelPage++; redraw(); }, 'next-panels');
+    previous.disabled = start === 0;
+    next.disabled = start + perPage >= selected.length;
+    nav.append(previous, tag('span', '', (start + 1) + '–' + Math.min(start + perPage, selected.length) +
+      ' of ' + selected.length), next);
+    container.append(nav);
+  }
+  const grid = tag('div', 'ep-side-panels');
+  const sourceIndex = matchIndex(props.record.rows);
+  const panels = selected.slice(start, start + perPage).map(desc => {
+    const data = desc.id === props.record.id ? props.record : load(view, desc, props, redraw);
+    const index = data ? matchIndex(data.rows) : null;
+    const aligned = data && (view.group === 'record' || sameDefinitions(props.record, data))
+      ? props.rows.map(row => match(row, props.record, data, index, sourceIndex) ||
+        {id: row.id, label: row.label, unmatched: true}) : [];
+    return { desc, data, aligned };
+  });
+  const displayedRows = panels.flatMap(panel => panel.aligned);
+  const max = axisMax(displayedRows.map(row => row[metric]));
+  const probability = view.mode === 'dots' ? sizeChannel(displayedRows, view, redraw, container) : null;
+  for (const {desc, data, aligned} of panels) {
+    const panel = tag('section', 'ep-side-panel');
+    panel.dataset.epPanel = desc.id;
+    const info = labels.get(desc.id);
+    panel.append(tag('h3', '', info.contrast), tag('p', 'ep-panel-context', [info.scope, info.run].filter(Boolean).join(' · ')));
+    grid.append(panel);
+    if (!data || !aligned.length) {
+      panel.append(tag('p', 'ep-caption', view.errors.has(desc.id) ? 'Could not read this run.'
+        : !data ? 'Reading this run…' : 'No comparable pathways.'));
+      continue;
+    }
+    const rowIndex = props.rows.findIndex(r => r.id === props.selectedId);
+    const term = aligned[rowIndex];
+    const panelProps = { ...props, record: data, rows: aligned, selectedId: term?.id,
+      onRunPopulation: null, onSelect: id => props.onRecordSelect(desc.id, id) };
+    if (view.mode !== 'curve') series(panel, panelProps, view, redraw, metric, max, probability);
+    else if (term && !term.unmatched) runningCurve(panel, panelProps, view, redraw);
+    else panel.append(tag('p', 'ep-caption', 'This pathway was not tested in this run.'));
+  }
+  container.append(grid);
+  if (selected.length < 2) {
+    container.append(tag('p', 'ep-caption', props.records.length < 2
+      ? 'A second GSEA run is needed to compare panels.' : 'Choose another run to compare panels.'));
+    if (props.records.length < 2 && props.onSetUpContrast)
+      container.append(action('Set up another contrast', props.onSetUpContrast, 'set-up-contrast'));
+  }
+}
 export function setEnrichmentPlotType(container, name) {
   const mode = { bar: 'bars', dot: 'dots', heatmap: 'heatmap', curve: 'curve' }[name];
   if (!container || !mode) return;
@@ -885,10 +1148,11 @@ export function renderEnrichmentPlot(container, props) {
       mode: preferredMode.get(container) || 'bars',
       group: 'record',
       ids: new Set(),
+      curves: new Map(),
       cache: new Map(),
       pending: new Set(),
       errors: new Map(),
-      hasComparison: false,
+      heatRecord: null,
       open: false,
       probability: 'fdr'
     };
@@ -907,9 +1171,11 @@ export function renderEnrichmentPlot(container, props) {
     if (views.get(container) !== view) return;
     // Read current props after an async comparative record load. Its completion
     // cannot restore an older active pathway, page or source study.
+    const focusedPanel = document.activeElement.closest('[data-ep-panel]')?.dataset.epPanel;
     const current = view.props,
       focus = container.contains(document.activeElement) ? document.activeElement.dataset.epControl : null;
     const scroll = container.querySelector('.ep-heat-scroll')?.scrollLeft || 0;
+    const panelScroll = container.querySelector('.ep-side-panels')?.scrollLeft || 0;
     const root = tag('div', 'ep-plot');
     const summary = container.closest('#resultProjection');
     const metricLabel = summary?.querySelector('.rp-scale-name');
@@ -921,19 +1187,26 @@ export function renderEnrichmentPlot(container, props) {
     if (metricLabel) metricLabel.textContent = plotName;
     container.setAttribute('aria-label', showingCurve ? 'Running enrichment score' : 'Enrichment scores');
     root.append(toolbar(view, redraw, metric));
+    view.visibleCurves = new Set();
     if (!keepPathway(root, current, view, redraw)) {
+      plotContrast(root, view, current);
+      plotLayout(root, current, view, redraw);
       if (!current.rows?.length) root.append(tag('p', 'ep-caption', 'No pathways on this page.'));
-      else if (view.mode === 'curve') runningCurve(root, current, view, redraw);
       else if (view.mode === 'heatmap') heatmap(root, current, view, redraw, metric);
+      else if (view.sideBySide) sideBySidePlots(root, current, view, redraw, metric);
+      else if (view.mode === 'curve') runningCurve(root, current, view, redraw);
       else series(root, current, view, redraw, metric);
     }
+    for (const key of view.curves.keys()) if (!view.visibleCurves.has(key)) view.curves.delete(key);
     container.replaceChildren(root);
     if (focus)
       Array.from(root.querySelectorAll('[data-ep-control]'))
-        .find((e) => e.dataset.epControl === focus)
+        .find((e) => e.dataset.epControl === focus && (!focusedPanel || e.closest('[data-ep-panel]')?.dataset.epPanel === focusedPanel))
         ?.focus({ preventScroll: true });
     const sw = root.querySelector('.ep-heat-scroll');
     if (sw) sw.scrollLeft = scroll;
+    const panels = root.querySelector('.ep-side-panels');
+    if (panels) panels.scrollLeft = panelScroll;
   }
   view.redraw = redraw;
   redraw();

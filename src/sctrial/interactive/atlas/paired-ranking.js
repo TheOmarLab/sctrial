@@ -107,7 +107,9 @@ export async function pairedGeneRanking(reader, config, cells, variables, unit, 
   const k = names.length;
   const expressed = new Uint8Array(k);
   const means = Array.from({ length: 2 * p.participants }, () => new Float64Array(k));
-  let previous = -1;
+  let previous = 0;
+  const entries = p.rows.length * k;
+  if (entries) report('Reading expression for complete participant pairs · 0 / ' + entries + ' matrix entries');
   await reader.readAllGenes({
     layer: config.layer,
     scale: config.normalization === 'counts' ? 'counts' : 'stored',
@@ -133,11 +135,12 @@ export async function pairedGeneRanking(reader, config, cells, variables, unit, 
     onProgress(done, total) {
       const percent = Math.floor((100 * done) / total);
       if (percent !== previous) {
-        report('Reading expression for complete participant pairs · ' + percent + '%');
+        report('Reading expression for complete participant pairs · ' + done + ' / ' + total + ' matrix entries');
         previous = percent;
       }
     }
   });
+  report('Ranking genes by paired expression change…');
   const genes = [],
     excluded = { missingOrAmbiguous: 0, unexpressed: 0, artifacts: 0 };
   for (let g = 0; g < k; g++) {

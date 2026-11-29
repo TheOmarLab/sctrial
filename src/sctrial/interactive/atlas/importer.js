@@ -134,7 +134,8 @@ const dialogHTML = `
       <div class="im-grid">
         <label>Reference visit<select data-im="baseline" required></select></label>
         <label>Comparison visit<select data-im="followup" required></select></label>
-      </div><small data-im="visitHint" hidden>Choose the order of the two observed visits.</small>
+      </div><button type="button" class="im-link" data-im="reverseVisits">Swap reference and comparison</button>
+      <small data-im="visitHint" hidden>Choose the order of the two observed visits.</small>
     </fieldset>
     <fieldset class="im-primary im-explore"><legend>Explore in the atlas</legend>
       <div class="im-grid">
@@ -354,6 +355,8 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
   }
   function setReady() {
     ui.rankOptions.hidden = ui.geneCatalog.value !== 'top4000';
+    ui.reverseVisits.disabled = loadingVisits || !ui.baseline.value || !ui.followup.value ||
+      ui.baseline.value === ui.followup.value;
     ui.visitHint.hidden =
       !ui.visit.value ||
       loadingVisits ||
@@ -895,6 +898,11 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
               readMapFacet: (column) => current.request('mapFacet', { column }),
               allGenes: geneNames,
               sameFile: last?.file === file,
+              visitsSwapped: last?.file === file && config.baseline === last.config.followup &&
+                config.followup === last.config.baseline && choice === last.config.catalog &&
+                (choice !== 'gmt' || (gmtText === last.config.gmtText && selectedGMT === last.config.gmtFile)) &&
+                Object.keys(config).every(k => ['baseline', 'followup'].includes(k) ||
+                  JSON.stringify(config[k]) === JSON.stringify(last.config[k])),
               genes: ranked,
               ranking: result.ranking,
               pathways: catalog
@@ -941,6 +949,13 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
   });
   ui.visit.onchange = () => void loadLevels();
   ui.baseline.onchange = ui.followup.onchange = setReady;
+  ui.reverseVisits.onclick = () => {
+    const reference = ui.baseline.value, comparison = ui.followup.value;
+    if (!reference || !comparison || reference === comparison) return;
+    ui.baseline.value = comparison;
+    ui.followup.value = reference;
+    setReady();
+  };
   ui.population.onchange =
     ui.participant.onchange =
     ui.arm.onchange =

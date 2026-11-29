@@ -1,12 +1,12 @@
 // The ring follows the current worker stage. Stages without a denominator
 // display a scan indicator and leave the native progress element indeterminate.
-export function createImportProgress(cancel) {
+function progressCard(label, tag, footer = '') {
   const panel = document.createElement('section');
   panel.className = 'im-progress';
   panel.hidden = true;
-  panel.setAttribute('aria-label', 'Study import progress');
+  panel.setAttribute('aria-label', label);
   panel.innerHTML = `
-    <div class="im-scan-head"><span class="im-scan-tag">Study import</span><span data-scan="file"></span></div>
+    <div class="im-scan-head"><span class="im-scan-tag"></span><span data-scan="file"></span></div>
     <div class="im-scan-hero">
       <div class="im-dial" aria-hidden="true"><div class="im-dial-face"><strong data-scan="number"></strong><span data-scan="unit"></span></div></div>
       <div class="im-scan-readout"><span class="im-scan-eyebrow">Current operation</span><h2 data-scan="stage"></h2><p data-scan="detail"></p></div>
@@ -14,17 +14,48 @@ export function createImportProgress(cancel) {
     <div class="im-scan-rail" aria-hidden="true"><span></span></div>
     <progress class="im-scan-native" data-scan="progress" max="100"></progress>
     <span class="im-scan-native" role="status" aria-live="polite" aria-atomic="true" data-scan="live"></span>
-    <div class="im-scan-observed"><div><strong data-scan="cells"></strong><span data-scan="cellScope"></span></div><div><strong data-scan="genes"></strong><span>matrix features</span></div><div><strong data-scan="visits"></strong><span>selected visits</span></div></div>
-    <div class="im-scan-foot"><span data-scan="matrix"></span><button type="button">Cancel</button></div>`;
+    ${footer}`;
   const ui = Object.fromEntries(
     [...panel.querySelectorAll('[data-scan]')].map((el) => [el.dataset.scan, el])
   );
+  panel.querySelector('.im-scan-tag').textContent = tag;
+  let prior, bucket;
+  function reset() {
+    prior = bucket = null;
+    ui.live.textContent = '';
+  }
+  function paint(stage, detail, percent, scopeLabel = '') {
+    const measured = percent !== null;
+    panel.classList.toggle('im-determinate', measured);
+    ui.number.textContent = measured ? percent + '%' : '';
+    ui.unit.textContent = measured ? 'of stage' : '';
+    panel.style.setProperty('--im-progress', measured ? percent + '%' : '0%');
+    ui.progress.setAttribute('aria-label', stage);
+    if (measured) ui.progress.value = percent;
+    else ui.progress.removeAttribute('value');
+    ui.stage.textContent = stage;
+    ui.detail.textContent = detail;
+    const currentBucket = measured ? Math.floor(percent / 10) : null;
+    const announce = prior !== stage || bucket !== currentBucket;
+    if (announce) ui.live.textContent = (scopeLabel ? scopeLabel + '. ' : '') +
+      (measured ? stage + ', ' + percent + ' percent.' : stage + '.');
+    prior = stage;
+    bucket = currentBucket;
+    return announce;
+  }
+  return { panel, ui, paint, reset };
+}
+
+export function createImportProgress(cancel) {
+  const { panel, ui, paint, reset } = progressCard('Study import progress', 'Study import', `
+    <div class="im-scan-observed"><div><strong data-scan="cells"></strong><span data-scan="cellScope"></span></div><div><strong data-scan="genes"></strong><span>matrix features</span></div><div><strong data-scan="visits"></strong><span>selected visits</span></div></div>
+    <div class="im-scan-foot"><span data-scan="matrix"></span><button type="button">Cancel</button></div>`);
   panel.querySelector('button').onclick = cancel;
-  let context, prior, bucket;
+  let context;
   const format = new Intl.NumberFormat('en-US');
   function start(metadata) {
     context = metadata;
-    prior = bucket = null;
+    reset();
     panel.hidden = false;
     ui.file.textContent = context.name;
     ui.cells.textContent = format.format(context.cells);
@@ -67,22 +98,7 @@ export function createImportProgress(cancel) {
       stage = 'Preparing the atlas';
       detail = text.replace(/…$/, '.');
     }
-    const measured = percent !== null;
-    panel.classList.toggle('im-determinate', measured);
-    ui.number.textContent = measured ? percent + '%' : '';
-    ui.unit.textContent = measured ? 'of stage' : '';
-    panel.style.setProperty('--im-progress', measured ? percent + '%' : '0%');
-    ui.progress.setAttribute('aria-label', stage);
-    if (measured) ui.progress.value = percent;
-    else ui.progress.removeAttribute('value');
-    ui.stage.textContent = stage;
-    ui.detail.textContent = detail;
-    const currentBucket = measured ? Math.floor(percent / 10) : null;
-    const announce = prior !== stage || bucket !== currentBucket;
-    if (announce) ui.live.textContent = measured ? stage + ', ' + percent + ' percent.' : stage + '.';
-    prior = stage;
-    bucket = currentBucket;
-    return announce;
+    return paint(stage, detail, percent);
   }
   return {
     panel,
@@ -90,6 +106,64 @@ export function createImportProgress(cancel) {
     update,
     stop() {
       panel.hidden = true;
+    }
+  };
+}
+
+const gseaStages = [
+  ['Reading gene set definitions', 'Opening gene sets', 'Reading the selected collection.'],
+  ['Computing paired gene ranks', 'Preparing paired analysis', 'Selecting the cells and visits for this analysis.'],
+  ['Preparing gene ranks', 'Identifying paired participants', 'Finding participants represented at both visits.'],
+  ['Reading expression', 'Reading expression', 'Reading the expression matrix for complete participant pairs.'],
+  ['Ranking genes by paired', 'Ranking genes', 'Ordering genes by mean within-participant expression change.'],
+  ['Using cached paired', 'Loading paired ranks', 'Reusing the ranking for this population and contrast.'],
+  ['Matching gene sets', 'Matching gene sets', 'Checking pathway membership against the ranked genes.'],
+  ['Swapping visits', 'Swapping paired visits', 'Swapping visit labels within participants.'],
+  ['Permuting size-matched', 'Permuting gene sets', 'Drawing gene sets matched by overlap size.'],
+  ['Calculating normalized', 'Calculating NES and FDR', 'Normalizing enrichment scores and estimating FDR across this collection.'],
+  ['Preparing completed', 'Preparing results', 'Adding the tested pathways to this run.']
+];
+
+export function createGseaProgress(host) {
+  const { panel, ui, paint, reset } = progressCard('GSEA progress', 'Gene set enrichment',
+    '<div class="im-run-count" data-scan="scopeIndex"></div>');
+  host.replaceChildren(panel);
+  const numbers = new Intl.NumberFormat('en-US');
+  let totalScopes = 0;
+  function update(message) {
+    if (panel.hidden || !message) return;
+    const [, title, explanation] = gseaStages.find(([prefix]) => message.startsWith(prefix)) ||
+      ['', 'Running GSEA', message];
+    const counts = message.match(/·\s*(\d+)\s*\/\s*(\d+)\s+(.+)$/);
+    let percent = null, detail = explanation;
+    if (counts) {
+      const done = Number(counts[1]), total = Number(counts[2]);
+      if (Number.isSafeInteger(total) && total > 0 && done <= total) {
+        percent = Math.floor(100 * done / total);
+        detail = numbers.format(done) + ' of ' + numbers.format(total) + ' ' + counts[3] + ' processed.';
+      }
+    }
+    paint(title, detail, percent, ui.file.textContent);
+  }
+  return {
+    start(total) {
+      totalScopes = total;
+      reset();
+      panel.hidden = false;
+      ui.file.textContent = '';
+      ui.scopeIndex.textContent = '';
+      update('Reading gene set definitions…');
+    },
+    scope(index, label) {
+      reset();
+      ui.file.textContent = label;
+      ui.scopeIndex.textContent = 'Analysis ' + index + ' of ' + totalScopes;
+      update('Computing paired gene ranks…');
+    },
+    update,
+    finish() {
+      panel.hidden = true;
+      reset();
     }
   };
 }

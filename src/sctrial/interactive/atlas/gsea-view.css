@@ -53,6 +53,15 @@
 .gs-result-head h3 {
   margin: 0;
 }
+.gs-contrast {
+  grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center;
+  gap: 8px 18px; padding-bottom: 10px; border-bottom: 1px solid #344952;
+}
+.gs-contrast > div { min-width: 0; display: grid; gap: 3px; overflow-wrap: anywhere; }
+.gs-contrast > div span { font-size: 12px; color: #aec3c7; }
+.gs-contrast > button { padding: 5px 10px; border: 1px solid #4e6a70; border-radius: 5px; color: #96e9d0; }
+.gs-contrast > label { max-width: 100%; min-width: 0; margin-left: auto; }
+.gs-contrast select { max-width: 100%; }
 .gs-head p,
 .gs-result-head p {
   margin: 3px 0 0;
@@ -127,6 +136,22 @@
 }
 .gs-status:empty {
   display: none;
+}
+.gs-running :is([data-gs='stored'], .gs-method-hint, .gs-remap),
+.gs-running .gs-form > :not([data-gs='run']) {
+  display: none;
+}
+.gs-running .gs-form {
+  display: flex;
+  justify-content: flex-end;
+  margin: 10px 0 14px;
+}
+.gs-running .gs-form [data-gs='run'] {
+  width: auto;
+  min-height: 40px;
+  background: #192b32;
+  color: #e5efec;
+  border-color: #557078;
 }
 .gs-result {
   margin-top: 22px;

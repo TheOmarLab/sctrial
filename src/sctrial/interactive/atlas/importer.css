@@ -525,14 +525,14 @@
   color: #99b8aa;
   text-transform: uppercase;
 }
-.im-dialog .im-scan-readout h2 {
+.im-progress .im-scan-readout h2 {
   color: #f2f7e9;
   font-size: clamp(24px, 3.6vw, 34px);
   line-height: 1.04;
   letter-spacing: -0.045em;
   margin: 7px 0 8px;
 }
-.im-dialog .im-scan-readout p {
+.im-progress .im-scan-readout p {
   color: #afc0bb;
   font-size: 13px;
   line-height: 1.45;
@@ -669,3 +669,28 @@
 }
 .im-record-plot { min-width: 0; }
 .im-records .im-pages { align-items: center; }
+
+.gsea-view .im-progress {
+  border: 1px solid #4c645c;
+  border-radius: 12px;
+}
+.im-run-count {
+  margin-top: 14px;
+  color: #c0d6c8;
+  font: 12px var(--mono, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.gsea-view .im-scan-head [data-scan="file"] {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: right;
+  color: #dce8e2;
+}
+.im-dialog .im-link {
+  margin-top: 7px;
+  padding: 4px 0;
+  color: #a2ebd2;
+  font: 550 12px/1.4 var(--sans, sans-serif);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

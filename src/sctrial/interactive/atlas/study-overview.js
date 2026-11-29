@@ -1,3 +1,4 @@
+import { inspectorPopulation, populationGroup } from './population-scope.js';
 const number = new Intl.NumberFormat('en-US');
 const units = {
   counts: 'log1p(CP10K)',
@@ -61,7 +62,7 @@ function fileIdentity(meta, info) {
 function visitPanel(state, source, panel) {
   const study = state.study;
   const arm = study.arms.find((a) => a.id === (panel?.arm ?? state.arm)) || study.arms[0];
-  const focus = study.populations.find((p) => p.id === state.pop);
+  const focus = inspectorPopulation(study, state.pop);
   const sl = section('Mapped visits');
   const scope = el('p', null, 'so-scope');
   scope.append('Study group · ', keyed('b', 'arm', arm.label));
@@ -78,7 +79,7 @@ function visitPanel(state, source, panel) {
     }
     const groups = study.groups.filter((g) => g.arm === arm.id && g.visit === visit.id);
     const first = groups[0],
-      selected = groups.find((g) => g.population === focus?.id);
+      selected = populationGroup(study, arm.id, visit.id, state.pop);
     const total = first?.totalCells;
     const visible = state.visiblePopulations
       ? groups.reduce((sum, g) => sum + (state.visiblePopulations.has(g.population) ? g.cells : 0), 0)

@@ -1,3 +1,4 @@
+import { inspectorPopulation } from './population-scope.js';
 const svgNS = 'http://www.w3.org/2000/svg';
 const nf = new Intl.NumberFormat('en-US');
 function node(tag, text, cls) {
@@ -28,9 +29,11 @@ function tint(n, max) {
   return 'rgb(' + start.map((v, i) => Math.round(v + (end[i] - v) * t)).join(',') + ')';
 }
 
-export function createMemberPlots(root, { onChoose, onChartChange }) {
+export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChange, readSplit }) {
+  const layout = node('div', null, 'pw-member-content');
+  root.append(layout);
   const tool = node('div', null, 'pw-plot-controls');
-  root.append(tool);
+  layout.append(tool);
   const inputs = (text, label, options) => {
     const l = node('label', text),
       s = node('select');
@@ -46,13 +49,15 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
     ['radial', 'Radial plot']
   ]);
   const split = inputs('Split by', 'Split pathway members by', [
-    ['visit', 'Visit'],
-    ['arm', 'Study group'],
-    ['armVisit', 'Study group × visit']
+    ['single', 'Single view'], ['visit', 'Visit'], ['arm', 'Study group'], ['armVisit', 'Study group × visit'],
+    ['participant', 'Participant'], ['participantVisit', 'Participant × visit'],
+    ['obs', 'Study field'], ['obsVisit', 'Study field × visit']
   ]);
+  const field = inputs('Field', 'Pathway member study field', []);
+  field.parentElement.hidden = true;
   const host = node('section', null, 'pw-matrix');
   host.setAttribute('aria-label', 'Mapped pathway member measurements');
-  root.append(host);
+  layout.append(host);
   const title = node('h3'),
     scope = node('div', null, 'pw-matrix-scope'),
     legend = node('div', null, 'pw-matrix-key');
@@ -103,7 +108,7 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
     setSelected(inspect.value);
   };
   let drawnColumns = [];
-  const radial = () => chart.value === 'radial' && split.value === 'visit';
+  const radial = () => chart.value === 'radial' && split.value === 'single';
   let state,
     model,
     genePage = 0,
@@ -111,13 +116,23 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
     selected = '',
     key = '',
     previousModel;
+  let splitRead = null;
+  function measuredDimension(mode) {
+    if (mode.startsWith('participant')) return 'participant';
+    if (mode.startsWith('obs')) return 'obs';
+    return null;
+  }
+  function scaleMaximum() {
+    return Math.max(model.max, splitRead?.result?.maximum || 0);
+  }
   function groups() {
+    if (measuredDimension(split.value)) return splitRead?.result?.groups || [];
     const arms = state.study.arms,
       active = arms.find((a) => a.id === state.arm) || arms[0];
-    return split.value === 'visit' || active !== arms[0] || arms.length === 1 ? [active] : arms.slice(1);
+    return ['single', 'visit'].includes(split.value) || active !== arms[0] || arms.length === 1 ? [active] : arms.slice(1);
   }
   function readValues(arm, visit) {
-    return model.valuesFor(arm.id, visit.id);
+    return arm.values ? arm.values[visit.id] : model.valuesFor(arm.id, visit.id);
   }
   function setSelected(gene) {
     selected = gene || '';
@@ -141,7 +156,8 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       c = node('td');
     c.dataset.pwValue = Number.isFinite(n) ? String(n) : '';
     c.dataset.visit = col.visit.id;
-    c.dataset.arm = col.arm.id;
+    c.dataset.arm = col.arm.armId ?? col.arm.id;
+    c.dataset.pwGroup = col.arm.id;
     if (Number.isFinite(n)) {
       c.style.background = tint(n, max);
       if (n / max > 0.56) c.style.color = '#08201b';
@@ -183,7 +199,8 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       const measure = node('span', d.visit.label + ' ' + value(d.n), 'sr');
       measure.dataset.pwValue = Number.isFinite(d.n) ? String(d.n) : '';
       measure.dataset.visit = d.visit.id;
-      measure.dataset.arm = d.arm.id;
+      measure.dataset.arm = d.arm.armId ?? d.arm.id;
+      measure.dataset.pwGroup = d.arm.id;
       c.append(measure);
       if (!Number.isFinite(d.n)) continue;
       shape('circle', svg, {
@@ -219,7 +236,8 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       const tile = node('figure', null, 'pw-mini-wheel');
       const label = node('figcaption', col.arm.label + ' · ' + col.visit.label);
       tile.append(label);
-      tile.dataset.arm = col.arm.id;
+      tile.dataset.arm = col.arm.armId ?? col.arm.id;
+      tile.dataset.pwGroup = col.arm.id;
       tile.dataset.visit = col.visit.id;
       if (!col.values?.some(Number.isFinite)) {
         tile.append(node('p', 'No measured mean at this visit.'));
@@ -246,7 +264,7 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
         const angle = (i * Math.PI * 2) / entries.length - Math.PI / 2,
           x = Math.cos(angle),
           y = Math.sin(angle),
-          r = 24 + (42 * n) / model.max;
+          r = 24 + (42 * n) / scaleMaximum();
         path.push(
           'M' +
             (85 + 24 * x).toFixed(2) +
@@ -287,7 +305,8 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
           datum = node('span', col.visit.label + ' ' + value(n));
         datum.dataset.pwValue = Number.isFinite(n) ? String(n) : '';
         datum.dataset.visit = col.visit.id;
-        datum.dataset.arm = col.arm.id;
+        datum.dataset.arm = col.arm.armId ?? col.arm.id;
+        datum.dataset.pwGroup = col.arm.id;
         group.append(datum);
       });
       readout.append(group);
@@ -302,13 +321,23 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
     root.dataset.pwMeasured = String(Boolean(model));
     host.hidden = radial() || !model;
     if (host.hidden || !state) return;
+    if (measuredDimension(split.value) && !splitRead?.result) {
+      title.textContent = model.feature.label;
+      scope.textContent = '';
+      drawnColumns = [];
+      legend.replaceChildren();
+      caption.textContent = '';
+      grid.replaceChildren(node('p', splitRead?.error || 'Reading grouped member expression…'));
+      readout.hidden = groupPages.hidden = pages.hidden = true;
+      return;
+    }
     const allGroups = groups(),
       size = 2,
       totalGroupPages = Math.max(1, Math.ceil(allGroups.length / size));
     groupPage = Math.max(0, Math.min(groupPage, totalGroupPages - 1));
     const pageGroups = allGroups.slice(groupPage * size, (groupPage + 1) * size);
     const visits =
-      split.value === 'arm' ? state.study.visits.filter((v) => v.id === state.visit) : state.study.visits;
+      ['arm', 'participant', 'obs'].includes(split.value) ? state.study.visits.filter((v) => v.id === state.visit) : state.study.visits;
     const byArm = pageGroups.map((arm) =>
       visits.map((visit) => ({ arm, visit, values: readValues(arm, visit) }))
     );
@@ -338,7 +367,7 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       ' / ' +
       allGroups.length;
     title.textContent = model.feature.label;
-    const pop = state.study.populations.find((p) => p.id === state.pop)?.label;
+    const pop = inspectorPopulation(state.study, state.pop)?.label;
     scope.textContent = [pop, model.focus, nf.format(model.entries.length) + ' measured genes']
       .filter(Boolean)
       .join(' · ');
@@ -349,18 +378,19 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
         node('span', 'Mean expression'),
         node('span', '0'),
         node('i', null, 'pw-heat-ramp'),
-        node('span', value(model.max) + ' ' + model.unit)
+        node('span', value(scaleMaximum()) + ' ' + model.unit)
       );
     } else {
       for (const visit of visits) {
         const item = node('span', visit.label, 'pw-dot-key pw-key-' + visit.id);
         legend.append(item);
       }
-      legend.append(node('span', '0 to ' + value(model.max) + ' ' + model.unit));
+      legend.append(node('span', '0 to ' + value(scaleMaximum()) + ' ' + model.unit));
     }
+    const byVisit = split.value === 'visit' || split.value.endsWith('Visit');
     caption.textContent = isHeat
-      ? 'Each value is the cell-type mean across captured cells. All columns share one expression scale.'
-      : (visits.length === 2 ? 'Lines connect cell-type means at the two visits. ' : '') +
+      ? 'Each value is the mean across captured cells in that group and visit. All columns share one expression scale.'
+      : (visits.length === 2 && !byVisit ? 'Lines connect the group means at the two visits. ' : '') +
         'All dot plots share one linear expression scale.';
     if (chart.value === 'radial') {
       // Preserve fixed gene angles when the selected study group or visit changes.
@@ -382,15 +412,15 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
     const geneHeading = node('th', 'Gene');
     geneHeading.scope = 'col';
     r.append(geneHeading);
-    const columns = isHeat ? byArm.flat().map((col) => [col]) : byArm;
+    const columns = isHeat || byVisit ? byArm.flat().map(col => [col]) : byArm;
     for (const cols of columns) {
       const c = node('th');
       c.scope = 'col';
-      if (split.value !== 'visit' || !isHeat) c.append(node('span', cols[0].arm.label));
+      if (!['single', 'visit'].includes(split.value) || !isHeat) c.append(node('span', cols[0].arm.label));
       if (isHeat || cols.length === 1) c.append(node('small', cols[0].visit.label));
       if (!isHeat) {
         const line = node('div', null, 'pw-dot-scale');
-        line.append(node('small', '0'), node('small', value(model.max)));
+        line.append(node('small', '0'), node('small', value(scaleMaximum())));
         c.append(line);
       }
       r.append(c);
@@ -408,7 +438,7 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       row.append(geneCell);
       for (const cols of columns)
         row.append(
-          isHeat ? heatCell(cols[0].values, cols[0], entry, model.max) : dots(cols, entry, model.max)
+          isHeat ? heatCell(cols[0].values, cols[0], entry, scaleMaximum()) : dots(cols, entry, scaleMaximum())
         );
       body.append(row);
     }
@@ -418,11 +448,44 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
     paint();
     onChartChange(chart.value);
   };
-  split.onchange = () => {
-    groupPage = 0;
+  function refreshLayout() {
+    const dimension = measuredDimension(split.value);
+    field.parentElement.hidden = dimension !== 'obs';
+    if (!dimension || !state || !model) {
+      splitRead = null;
+      paint();
+      return Promise.resolve();
+    }
+    const key = JSON.stringify([dimension, dimension === 'obs' ? field.value : '',
+      state.arm, state.pop, model.feature.id, model.scopeKey]);
+    if (splitRead?.key === key && splitRead.study === state.study) {
+      paint();
+      return splitRead.task;
+    }
+    const read = {key, study: state.study};
+    splitRead = read;
     paint();
+    read.task = readSplit(state, model.feature, dimension, field.value).then(result => {
+      if (splitRead === read) { read.result = result; paint(); }
+    }).catch(error => {
+      if (splitRead === read) { read.error = error.message || 'Could not read the grouped expression.'; paint(); }
+    });
+    return read.task;
+  }
+  async function setLayout(mode, name = '') {
+    const option = [...split.options].find(o => o.value === mode && !o.disabled);
+    if (!option) throw Error('This grouping is unavailable in the current study.');
+    if (mode.startsWith('obs') && name && ![...field.options].some(o => o.value === name))
+      throw Error('This study field is unavailable.');
+    split.value = mode;
+    if (mode.startsWith('obs') && name) field.value = name;
+    groupPage = 0;
+    const task = refreshLayout();
     onChartChange(chart.value);
-  };
+    onLayoutChange?.();
+    await task;
+  }
+  split.onchange = field.onchange = () => void setLayout(split.value, field.value);
   input.oninput = () => {
     genePage = 0;
     paint();
@@ -433,9 +496,20 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       state = s;
       model = m;
       if (changedStudy) {
-        chart.value = 'heatmap';
-        split.value = 'visit';
-        selected = '';
+        const previousField = field.value;
+        field.replaceChildren(...(s.mapFacetColumns || []).map(name => new Option(name, name)));
+        if (s.visitsSwapped && s.mapFacetColumns?.includes(previousField)) field.value = previousField;
+        for (const option of split.options) {
+          const dim = measuredDimension(option.value);
+          option.disabled = dim === 'participant' ? !s.mapParticipants : dim === 'obs'
+            ? !field.options.length : option.value.startsWith('arm') && s.study.arms.length < 3;
+        }
+        splitRead = null;
+        if (!s.visitsSwapped) {
+          chart.value = 'heatmap';
+          split.value = 'single';
+          selected = '';
+        }
       }
       const next = JSON.stringify([s.arm, s.pop, s.visit, s.pathway]);
       if (key === next && previousModel === m) return;
@@ -446,8 +520,10 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       }
       key = next;
       previousModel = m;
-      paint();
+      void refreshLayout();
     },
+    getLayout: () => ({mode: split.value, field: split.value.startsWith('obs') ? field.value : ''}),
+    setLayout,
     setSelected,
     get radial() {
       return radial();

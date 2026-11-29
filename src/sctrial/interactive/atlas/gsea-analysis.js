@@ -21,7 +21,7 @@ export function analysisWorker() {
         onProgress
       );
       cachedKey = key;
-    }
+    } else onProgress('Using cached paired gene ranks…');
     const { genes, deltas, ...contrast } = ranking;
     contrast.rankedGenes = genes.length;
     contrast.unpairedParticipants =
@@ -37,6 +37,7 @@ export function analysisWorker() {
     let result;
     if (nullModel === 'paired') result = runVisitSwapGsea(ranking, sets, options);
     else result = await runPrerankedGSEA(genes, sets, options);
+    onProgress('Preparing completed pathway results…');
     result.parameters = {
       ...result.parameters, nullModel, requestedPermutations: options.permutations,
       fdrFamily: 'Tested gene sets within this scope and contrast, separately by NES sign.'

@@ -8,6 +8,7 @@ import tempfile
 import threading
 from collections.abc import Iterator
 from dataclasses import dataclass
+from io import BufferedIOBase
 from typing import BinaryIO
 
 _HEADER = struct.Struct(">8sQQ")
@@ -23,7 +24,7 @@ class StudyDownload:
     patches: BinaryIO
 
     @classmethod
-    def read(cls, body: BinaryIO, length: int, source_size: int) -> StudyDownload:
+    def read(cls, body: BinaryIO | BufferedIOBase, length: int, source_size: int) -> StudyDownload:
         def read_exact(count: int) -> bytes:
             nonlocal length
             if count > length:

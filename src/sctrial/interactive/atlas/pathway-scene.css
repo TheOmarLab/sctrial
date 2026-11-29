@@ -395,12 +395,18 @@
 .pw-scene:not(.pw-wide) .pw-scale {
   font-size: 8px;
 }
-.pw-plot-controls {
+.pw-member-content {
   position: absolute;
-  top: 46px;
-  left: 14px;
-  right: 12px;
+  inset: 46px 13px 8px;
   display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.pw-plot-controls {
+  flex: none;
+  display: flex;
+  pointer-events: auto;
   flex-wrap: wrap;
   align-items: center;
   gap: 5px 12px;
@@ -435,8 +441,8 @@
   top: 86px;
 }
 .pw-matrix {
-  position: absolute;
-  inset: 85px 13px 8px;
+  flex: 1;
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -607,10 +613,11 @@
   font-size: 12px;
 }
 @media (max-width: 570px) {
+  .pw-member-content {
+    inset: 42px 8px 6px;
+    gap: 5px;
+  }
   .pw-plot-controls {
-    top: 42px;
-    left: 9px;
-    right: 8px;
     gap: 3px 7px;
   }
   .pw-plot-controls label {
@@ -623,7 +630,6 @@
     padding: 4px 2px;
   }
   .pw-matrix {
-    inset: 74px 8px 6px;
     gap: 3px;
   }
   .pw-matrix-tools input {

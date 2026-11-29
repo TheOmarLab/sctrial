@@ -1,12 +1,15 @@
 // Within each participant, a visit-label swap changes the sign of every gene's paired difference.
-import { weightedES, finishGsea } from './preranked-gsea.js';
+import { weightedES, finishGsea, stageCounter } from './preranked-gsea.js';
 
-function geneSetIndex(genes, sets, minSize, maxSize, weight) {
+function geneSetIndex(genes, sets, minSize, maxSize, weight, onProgress) {
   const index = new Map(genes.map((g, i) => [g.gene, i]));
   const eligible = [];
   const audit = { supplied: sets.length, belowMinSize: 0, aboveMaxSize: 0, fullUniverse: 0, zeroWeight: 0 };
   const weights = Float64Array.from(genes, (g) => Math.abs(g.score) ** weight);
-  for (const set of sets) {
+  const reportSets = stageCounter(onProgress, 'Matching gene sets', 'sets', sets.length);
+  for (let i = 0; i < sets.length; i++) {
+    reportSets(i);
+    const set = sets[i];
     const members = new Set(set.members);
     const positions = Int32Array.from(
       [...members].filter((g) => index.has(g)).map((g) => index.get(g))
@@ -40,6 +43,7 @@ function geneSetIndex(genes, sets, minSize, maxSize, weight) {
     };
     eligible.push({ row, positions });
   }
+  reportSets(sets.length);
   audit.tested = eligible.length;
   return { eligible, audit };
 }
@@ -109,7 +113,7 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
     throw Error(
       'Paired GSEA requires genome-wide measurements and at least two participants with this cell population at both visits.'
     );
-  const { eligible, audit } = geneSetIndex(genes, sets, minSize, maxSize, exponent);
+  const { eligible, audit } = geneSetIndex(genes, sets, minSize, maxSize, exponent, onProgress);
   const exact = 2 ** participants <= budget;
   const permutations = exact ? 2 ** participants : budget;
   const parameters = {
@@ -123,6 +127,8 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
     weight: exponent
   };
   if (!eligible.length) return { rows: [], audit, parameters };
+  const reportAssignments = stageCounter(onProgress, 'Swapping visits within participants', 'assignments', permutations);
+  reportAssignments(1); // The observed assignment already has its score for every eligible set.
   const nulls = new Map();
   const rows = eligible.map(({ row }, i) => {
     row.nullKey = i;
@@ -144,7 +150,6 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
   const random = signGenerator(seed),
     signs = new Int8Array(participants);
   const drawn = new Set();
-  let reported = -1;
   for (let draw = 1; draw < permutations; draw++) {
     if (exact) {
       for (let p = 0; p < participants; p++) signs[p] = (draw >>> p) & 1 ? -1 : 1;
@@ -171,13 +176,7 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
     for (let i = 0; i < n; i++) weight[i] = Math.abs(signed[order[i]]) ** exponent;
     const positions = hitsAt(order);
     for (let j = 0; j < rows.length; j++) nullArrays[j][draw] = weightedES(positions[j], weight);
-    const progress = Math.floor(((draw + 1) * 100) / permutations);
-    if (progress !== reported) {
-      reported = progress;
-      onProgress(
-        'Swapping visits within participants · ' + (draw + 1) + ' / ' + permutations + ' assignments'
-      );
-    }
+    reportAssignments(draw + 1);
   }
   onProgress('Calculating normalized enrichment scores and pooled FDR…');
   finishGsea(rows, nulls);

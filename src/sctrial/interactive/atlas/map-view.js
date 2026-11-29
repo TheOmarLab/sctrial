@@ -1,3 +1,4 @@
+import { ALL_CELL_TYPES, inspectorPopulation } from './population-scope.js';
 import { collectPanelEvidence } from './panel-evidence.js';
 // Each panel draws all recorded coordinates in its displayed stratum.
 const modes = {
@@ -234,7 +235,7 @@ function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex,
     }
     const visit = data.visit[row];
     group.totals[visit]++;
-    if (data.pop[row] !== focusIndex) continue;
+    if (focusIndex >= 0 && data.pop[row] !== focusIndex) continue;
     const x = layout.xDomain[0] + (data.x[row] / 65535) * xspan,
       y = layout.yDomain[0] + (data.y[row] / 65535) * yspan;
     const bx = Math.max(0, Math.min(width - 1, Math.floor((x - x0) / side)));
@@ -515,65 +516,73 @@ export function createMapViews({
       now = p.visit ? summary.post : summary.pre;
     const other = p.visit ? summary.pre : summary.post,
       section = tag('div', null, 'mv-panel-evidence');
-    const focus = state.study.populations.find((q) => q.id === state.pop);
+    const focus = inspectorPopulation(state.study, state.pop);
     section.style.setProperty('--mv-accent', focus?.color || '#8be1c7');
     const top = tag('div', null, 'mv-summary-line');
-    const fraction = Number.isFinite(now.fraction) ? tick(100 * now.fraction) + '%' : 'Unavailable';
-    const measured = panelStat('fraction', now.fraction, fraction);
-    measured.className = 'mv-fraction';
-    const numer = panelStat('cells', now.cells, count.format(now.cells)),
-      denom = panelStat('totalCells', now.totalCells, count.format(now.totalCells));
-    const descriptor = tag('span', null, 'mv-cell-ratio');
-    descriptor.append(numer, ' / ', denom, ' cells');
-    top.append(measured, descriptor);
-    section.append(top);
-    const bar = tag('div', null, 'mv-share-bar');
-    bar.setAttribute('aria-hidden', 'true');
-    const fill = tag('i');
-    fill.style.width = 100 * (now.fraction ?? 0) + '%';
-    bar.append(fill);
-    if (p.visit && Number.isFinite(other.fraction)) {
-      const marker = tag('b');
-      marker.style.left = other.fraction * 100 + '%';
-      bar.append(marker);
+    if (state.pop === ALL_CELL_TYPES) {
+      const countAt = v => panelStat('cells', summary[v.id].cells, count.format(summary[v.id].cells));
+      if (displayedMode() === 'change') {
+        for (const v of state.study.visits) top.append(tag('span', v.label), countAt(v));
+      } else top.append(countAt(state.study.visits[p.visit]), tag('span', 'captured cells'));
+      section.append(top);
+    } else {
+      const fraction = Number.isFinite(now.fraction) ? tick(100 * now.fraction) + '%' : 'Unavailable';
+      const measured = panelStat('fraction', now.fraction, fraction);
+      measured.className = 'mv-fraction';
+      const numer = panelStat('cells', now.cells, count.format(now.cells)),
+        denom = panelStat('totalCells', now.totalCells, count.format(now.totalCells));
+      const descriptor = tag('span', null, 'mv-cell-ratio');
+      descriptor.append(numer, ' / ', denom, ' cells');
+      top.append(measured, descriptor);
+      section.append(top);
+      const bar = tag('div', null, 'mv-share-bar');
+      bar.setAttribute('aria-hidden', 'true');
+      const fill = tag('i');
+      fill.style.width = 100 * (now.fraction ?? 0) + '%';
+      bar.append(fill);
+      if (p.visit && Number.isFinite(other.fraction)) {
+        const marker = tag('b');
+        marker.style.left = other.fraction * 100 + '%';
+        bar.append(marker);
+      }
+      section.append(bar);
+      const diff =
+        Number.isFinite(summary.pre.fraction) && Number.isFinite(summary.post.fraction)
+          ? 100 * (summary.post.fraction - summary.pre.fraction)
+          : null;
+      const delta = panelStat(
+        'delta',
+        diff,
+        p.visit || displayedMode() === 'change'
+          ? diff === null
+            ? 'Change unavailable'
+            : signed(diff) + ' pp'
+          : 'Reference'
+      );
+      delta.title =
+        state.study.visits[1].label +
+        ' minus ' +
+        state.study.visits[0].label +
+        ' · ' +
+        (diff === null ? 'unavailable' : signed(diff) + ' percentage points');
+      const bottom = tag('div', null, 'mv-change-line');
+      if (displayedMode() === 'change') {
+        const peer = tag(
+          'span',
+          Number.isFinite(other.fraction) ? tick(100 * other.fraction) + '%' : 'Unavailable',
+          'mv-fraction'
+        );
+        const endpoints = tag('div', null, 'mv-endpoints');
+        const arrow = tag('span', '→');
+        endpoints.append(p.visit ? peer : measured, arrow, p.visit ? measured : peer);
+        top.replaceChildren(endpoints, delta);
+        bottom.append(
+          tag('span', state.study.visits[p.visit].label + ' · ' + (focus?.label || 'Selected population')),
+          descriptor
+        );
+      } else bottom.append(tag('span', focus?.label || 'Selected population'), delta);
+      section.append(bottom);
     }
-    section.append(bar);
-    const diff =
-      Number.isFinite(summary.pre.fraction) && Number.isFinite(summary.post.fraction)
-        ? 100 * (summary.post.fraction - summary.pre.fraction)
-        : null;
-    const delta = panelStat(
-      'delta',
-      diff,
-      p.visit || displayedMode() === 'change'
-        ? diff === null
-          ? 'Change unavailable'
-          : signed(diff) + ' pp'
-        : 'Reference'
-    );
-    delta.title =
-      state.study.visits[1].label +
-      ' minus ' +
-      state.study.visits[0].label +
-      ' · ' +
-      (diff === null ? 'unavailable' : signed(diff) + ' percentage points');
-    const bottom = tag('div', null, 'mv-change-line');
-    if (displayedMode() === 'change') {
-      const peer = tag(
-        'span',
-        Number.isFinite(other.fraction) ? tick(100 * other.fraction) + '%' : 'Unavailable',
-        'mv-fraction'
-      );
-      const endpoints = tag('div', null, 'mv-endpoints');
-      const arrow = tag('span', '→');
-      endpoints.append(p.visit ? peer : measured, arrow, p.visit ? measured : peer);
-      top.replaceChildren(endpoints, delta);
-      bottom.append(
-        tag('span', state.study.visits[p.visit].label + ' · ' + (focus?.label || 'Selected population')),
-        descriptor
-      );
-    } else bottom.append(tag('span', focus?.label || 'Selected population'), delta);
-    section.append(bottom);
     if (summary.signal) {
       const val = now.mean,
         deltaVal =
@@ -715,7 +724,7 @@ export function createMapViews({
       if (p) p.rows.push(r);
       if (
         refit &&
-        (display === 'cells' || d.pop[r] === focusIndex) &&
+        (display === 'cells' || state.pop === ALL_CELL_TYPES || d.pop[r] === focusIndex) &&
         (!facetCodes || facetCodes.has(code))
       ) {
         xmin = Math.min(xmin, d.x[r]);
@@ -780,7 +789,7 @@ export function createMapViews({
       button.setAttribute('aria-pressed', String(button.dataset.mvDisplay === display));
     ui.displays.hidden = state.layer !== 'composition';
     const focusLabel =
-      state.study.populations.find((q) => q.id === state.pop)?.label || 'Selected population';
+      inspectorPopulation(state.study, state.pop)?.label || 'Selected population';
     ui.plotKey.replaceChildren();
     if (display !== 'cells') {
       const change = display === 'change',
@@ -1211,17 +1220,21 @@ export function createMapViews({
       if (counterpart) selectPanel(counterpart, false);
     }
   }
-  function reset() {
+  function reset(keepLayout = false) {
     close();
     source = data = state = null;
-    config = initial();
-    browse = null;
-    populationDisplay = 'density';
-    selectedPanel = selectedFacet = exactCache = densityModel = null;
+    // Reversing the identical visit pair retains the same source rows in the same order.
+    if (!keepLayout) {
+      config = initial();
+      browse = null;
+      populationDisplay = 'density';
+      selectedFacet = null;
+      page = 0;
+    }
+    selectedPanel = exactCache = densityModel = null;
     sliderLevels = [];
     densityKey = lastVisit = '';
     fitBounds = fitArm = null;
-    page = 0;
     panels = [];
     drag = null;
     viewKey = '';
@@ -1232,8 +1245,10 @@ export function createMapViews({
     ui.grid.replaceChildren();
     ui.legend.replaceChildren();
     ui.hit.textContent = '';
-    trigger.setAttribute('aria-pressed', 'false');
-    trigger.title = 'Choose map views and visible cell types';
+    if (!keepLayout) {
+      trigger.setAttribute('aria-pressed', 'false');
+      trigger.title = 'Choose map views and visible cell types';
+    }
   }
   ui.form.onsubmit = (e) => {
     e.preventDefault();
@@ -1284,14 +1299,20 @@ export function createMapViews({
     applyConfig(true);
     return true;
   }
-  for (const button of ui.displays.querySelectorAll('button')) {
-    button.onclick = () => {
-      populationDisplay = button.dataset.mvDisplay;
-      page = 0;
-      viewKey = '';
-      setState(state);
-    };
+  function setPopulationDisplay(display) {
+    if (!state || state.layer !== 'composition') return;
+    populationDisplay = display;
+    if (config.mode === 'single' && display === 'change') {
+      config = { ...config, mode: 'visit' };
+      applyConfig(false);
+      return;
+    }
+    page = 0;
+    viewKey = '';
+    setState(state);
   }
+  for (const button of ui.displays.querySelectorAll('button'))
+    button.onclick = () => setPopulationDisplay(button.dataset.mvDisplay);
   ui.mode.onchange = ui.column.onchange = () => void optionsChanged();
   trigger.onclick = open;
   ui.cancel.onclick = ui.close.onclick = close;
@@ -1339,9 +1360,53 @@ export function createMapViews({
     const id = kind === 'participants' ? 'participant' : kind === 'fieldValues' ? 'obs:' + config.field : 'arm';
     return { id, items: sliderLevels, value: selectedFacet, focused: false };
   }
+  let layoutRequest = 0;
+  async function setLayout(mode, field = '') {
+    const request = ++layoutRequest;
+    if (!state || !Object.hasOwn(modes, mode)) return;
+    const kind = dimension(mode);
+    field = kind === 'fieldValues' ? field : '';
+    if (config.mode === mode && config.field === field) return;
+    const prior = config, study = state.study;
+    let fieldData = null;
+    if (kind === 'fieldValues') {
+      fieldData = field === prior.field && prior.fieldData ? prior.fieldData : await state.readMapFacet(field);
+      if (request !== layoutRequest || state?.study !== study || prior !== config) return;
+      if (fieldData?.codes.length !== study.map.rows) throw Error('Study field values are unavailable for this map.');
+    }
+    const oldKind = dimension(prior.mode);
+    const sameDimension = kind === oldKind && (kind !== 'fieldValues' || field === prior.field);
+    // Preserve the inspected participant/annotation as a filter when its panels become a different layout.
+    if (!browse && !sameDimension && ['participants', 'fieldValues'].includes(oldKind) && selectedFacet !== null) {
+      const previous = oldKind === 'participants' ? state.mapParticipants : prior.fieldData;
+      const items = categories(previous), item = items.find(row => row.id === selectedFacet);
+      if (item) {
+        const participant = oldKind === 'participants', label = item.label;
+        browse = { id: participant ? 'participant' : 'obs:' + prior.field, kind: oldKind, field: prior.field,
+          items, codes: previous.codes, code: Number(item.id), label, scopeLabel: (participant ? 'Participant' : prior.field) + ' · ' + label };
+      }
+    }
+    let focus = null;
+    if (browse && browse.kind === kind && (kind !== 'fieldValues' || browse.field === field)) {
+      focus = String(browse.code);
+      browse = null;
+    } else if (sameDimension) focus = selectedFacet;
+    config = { ...prior, mode, field, fieldData, facets: sameDimension ? prior.facets : null };
+    selectedFacet = focus;
+    if (mode === 'single' || prior.mode === 'single') populationDisplay = 'cells';
+    applyConfig(false);
+    if (focus !== null) selectPanelGroup(focus);
+  }
   return {
     open,
     showArmChanges,
+    showAllPopulations() {
+      config = { ...config, populationIds: null };
+      applyConfig(false);
+    },
+    setPopulationDisplay,
+    setLayout,
+    getLayout() { return { mode: config.mode, field: config.field }; },
     get showingChange() {
       return config.mode !== 'single' && displayedMode() === 'change';
     },

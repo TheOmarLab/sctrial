@@ -73,6 +73,10 @@ def test_member_charts_follow_participants_and_other_observations(chromium_brows
         jump = page.get_by_label("Choose value", exact=True)
         for person in people[:2]:
             jump.select_option(label=person)
+            expect(page.locator("#contrastContext")).to_contain_text("Participant · " + person)
+            page.get_by_role("button", name="Comparison visit, Post").click()
+            expect(axis).to_have_value("participant")
+            expect(page.locator("#contrastContextTitle")).to_have_text("Inspected group")
             expect(scene.locator(".pw-matrix-scope")).to_contain_text(person, timeout=90_000)
             scene.get_by_role("searchbox", name="Find a pathway member").fill(gene)
             observed(

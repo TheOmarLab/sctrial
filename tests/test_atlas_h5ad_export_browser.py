@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import test_interactive_atlas as atlas
+from test_atlas_feature_library_browser import choose_library_result
 from test_stored_pathway_plots import COLUMNS, RECORDED
 
 chromium_browser = atlas.browser
@@ -227,6 +228,10 @@ def test_all_runs_survive_download_reopen_and_redo(chromium_browser, tmp_path):
         reactome = run_gsea(page, "active")
         assert 0 < len(reactome) <= 3
         expected = {"Hs:h.all": (50, hallmark), "active": (3, reactome)}
+        computed = menu_results(page)
+        measured = next(iter(hallmark))
+        computed_id = next(run for run, terms in computed.items() if measured in terms)
+        choose_library_result(page, computed_id, measured, hallmark[measured]["pathway"])
         saved = save_study(page, tmp_path / "first")
         assert saved.name == source.stem + "_with_gsea.h5ad"
         check_study_objects(source, saved)
@@ -324,6 +329,8 @@ def test_all_runs_survive_download_reopen_and_redo(chromium_browser, tmp_path):
         page.reload()
         open_study(page, second)
         assert menu_results(page) == {**expected_menu, new_id: expected_menu[other_id]}
+        for run_id in (other_id, new_id):
+            choose_library_result(page, run_id, term, reactome[term]["pathway"])
         assert not errors
 
 

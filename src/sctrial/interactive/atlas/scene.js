@@ -1,3 +1,4 @@
+import { ALL_CELL_TYPES, inspectorPopulation } from './population-scope.js';
 // The display uses every eligible observation at the two recorded coordinates.
 // Visits are independent point layers. Mixing changes opacity only.
 const ramp = ['#29394b', '#694d91', '#cb648e', '#fb9b64', '#fff0ad'];
@@ -492,7 +493,7 @@ export function createScene(
       ids.forEach((r, j) => {
         const i = j * 6,
           p = pops[r],
-          focus = p === selected;
+          focus = p === selected || (state.pop === ALL_CELL_TYPES && state.layer !== 'composition');
         let color = palette[p];
         if (signal || f >= 0)
           color =
@@ -582,7 +583,7 @@ export function createScene(
     ) {
       clearHover();
       const population =
-        state.study.populations.find((p) => p.id === state.pop)?.label || 'all populations';
+        inspectorPopulation(state.study, state.pop)?.label || 'All cell types';
       const timestep = state.study.visits.find((v) => v.id === state.visit)?.label || '';
       if (!state.compare) {
         delete canvas.dataset.lensInside;

@@ -184,8 +184,11 @@ body.show-result-plot #resultProjection {
   scrollbar-width: thin;
   scrollbar-color: #44606a transparent;
 }
-body.show-result-plot .playback {
-  flex-shrink: 0;
+body.show-result-plot :is(.contrast-nav, #footerScene, #mapViews, #armPicker) {
+  display: none;
+}
+body.show-result-plot .study-footer {
+  justify-content: flex-end;
 }
 body.show-result-plot #resultProjection > * {
   flex-shrink: 0;
@@ -249,7 +252,7 @@ body.has-result-terms #firstPathwayWrap {
 }
 body.show-result-plot .console:has(.ep-curve) { height: auto; }
 body.show-result-plot #resultProjection:has(.ep-curve) {
-  flex: 0 0 auto;
+  flex: 1 0 auto;
   overflow: visible;
   gap: 7px;
   padding: clamp(12px, 1.6vw, 24px);

@@ -11,6 +11,173 @@ import pytest
 import test_interactive_atlas as atlas
 
 chromium_browser = atlas.browser
+public_h5ad = atlas.public_h5ad
+
+
+def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chromium_browser):
+    import anndata as ad
+    from playwright.sync_api import expect
+
+    filename = os.environ.get("SCTRIAL_TEST_TNBC_H5AD")
+    if not filename:
+        pytest.skip("Set SCTRIAL_TEST_TNBC_H5AD to the complete GSE169246 H5AD.")
+    path = Path(filename)
+    with h5py.File(path) as h5:
+        obs = ad.io.read_elem(h5["obs"])
+    person = obs[obs.participant_id.eq("P005")]
+    counts = person.groupby("visit", observed=True).size().to_dict()
+    assert counts == {"Pre": 4432, "Post": 3742}
+    with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as ctx:
+        page = ctx.new_page()
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.goto(server.origin)
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(str(path))
+        settings = page.get_by_role("dialog", name="Review your study")
+        settings.locator("[data-im=geneCatalog]").select_option("manual")
+        settings.locator("[data-im=catalog]").select_option("reactome")
+        settings.locator("[data-im=signalOptions] summary").click()
+        settings.get_by_label("Find a gene", exact=True).fill("GZMB")
+        settings.get_by_role("button", name="Add gene").click()
+        settings.get_by_role("button", name="Explore study").click()
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        nav = page.get_by_role("group", name="Browse study contrasts")
+        browse = nav.get_by_label("Browse by")
+        browse.select_option("participant")
+        participant = nav.get_by_role("combobox", name="Choose value")
+        participant.select_option(label="P005")
+        expect(page.locator("#cohortCells")).to_have_text("4,432")
+        single = nav.get_by_role("button", name="Single", exact=True)
+        side = nav.get_by_role("button", name="Side by side", exact=True)
+        arm = nav.get_by_role("combobox", name="Arm filter")
+        split = nav.get_by_role("combobox", name="Split by")
+        all_arms = arm.input_value()
+        side.click()
+        expect(split).to_have_value("visit")
+        panels = page.locator(".mv-panel")
+
+        def check_both(pre, post):
+            expect(panels).to_have_count(2)
+            for visit, cells in [("pre", pre), ("post", post)]:
+                expect(page.locator(f".mv-panel[data-visit={visit}] .mv-panel-count")).to_have_text(
+                    f"{cells:,} cells"
+                )
+            expect(participant.locator("option:checked")).to_have_text("P005")
+            expect(page.locator("#contrastContext")).to_contain_text("Participant · P005")
+
+        check_both(counts["Pre"], counts["Post"])
+        page.set_viewport_size({"width": 390, "height": 844})
+        left, right = (panel.bounding_box() for panel in panels.all())
+        assert left["x"] + left["width"] <= right["x"] + 1
+        assert abs(left["y"] - right["y"]) < 2
+        assert page.locator("#facetMaps").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
+        page.set_viewport_size({"width": 1280, "height": 720})
+        arm.select_option(label="Chemo")
+        check_both(0, 0)
+        arm.select_option(all_arms)
+        check_both(counts["Pre"], counts["Post"])
+        nav.get_by_role("button", name="Comparison visit, Post").click()
+        expect(page.locator(".mv-panel[data-active=true]")).to_have_attribute("data-visit", "post")
+        page.get_by_role("button", name="Gene expression", exact=True).click()
+        check_both(counts["Pre"], counts["Post"])
+        page.get_by_role("button", name="Pathways", exact=True).click()
+        page.locator("#firstPathway").select_option(index=1)
+        expect(page.locator(".mv-panel .mv-plot-box canvas").first).to_be_visible(timeout=90_000)
+        expect(page.locator("#facetMaps [data-mv=legend]")).to_contain_text(
+            "Interferon", timeout=90_000
+        )
+        check_both(counts["Pre"], counts["Post"])
+        split.select_option("armVisit")
+        expect(panels).to_have_count(4)
+        for panel in panels.all():
+            arm_label, visit = panel.locator(".mv-select strong").inner_text().split(" · ")
+            expected = len(person[person.arm.eq(arm_label) & person.visit.eq(visit)])
+            expect(panel.locator(".mv-panel-count")).to_have_text(f"{expected:,} cells")
+        split.select_option("obsVisit")
+        nav.get_by_role("combobox", name="Study field").select_option("response")
+        expect(page.locator(".mv-panel[data-field=response]").first).to_be_visible(timeout=30_000)
+        split.select_option("visit")
+        nav.get_by_role("button", name="Gene profile").click()
+        expect(page.locator("#facetMaps")).to_be_hidden()
+        expect(page.locator(".pw-matrix-scope")).to_contain_text("P005", timeout=90_000)
+        expect(split).to_have_value("visit")
+        single.click()
+        expect(page.locator("#pathwayStage")).to_be_visible()
+        expect(single).to_have_attribute("aria-pressed", "true")
+        side.click()
+        expect(split).to_have_value("visit")
+        page.get_by_role("button", name="Cell map", exact=True).click()
+        check_both(counts["Pre"], counts["Post"])
+        single.click()
+        expect(page.locator("#facetMaps")).to_be_hidden()
+        expect(page.locator("#map")).to_be_visible()
+        expect(participant.locator("option:checked")).to_have_text("P005")
+        expect(page.locator("#cohortCells")).to_have_text("3,742")
+        assert not errors
+
+
+def test_reverse_visit_contrast_for_one_arm_recomputes_signed_density(
+    chromium_browser, public_h5ad
+):
+    import anndata as ad
+    from playwright.sync_api import expect
+
+    path, _ = public_h5ad
+    arm = "Paclitaxel"
+    with h5py.File(path) as h5:
+        obs = ad.io.read_elem(h5["obs"])
+    selected = obs[obs.arm == arm]
+    fractions = (selected.cell_type == "CD8 T cell").groupby(selected.visit, observed=True).mean()
+    delta = 100 * (fractions["Follow-up"] - fractions["Pre-treatment"])
+    assert abs(delta) > 0
+    with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as ctx:
+        page = ctx.new_page()
+        page.goto(server.origin)
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(str(path))
+        page.locator("[data-im=geneCatalog]").select_option("manual")
+        page.locator("[data-im=build]").click()
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=90_000)
+        page.locator("#choosePop").click()
+        page.locator("#popList button").filter(
+            has=page.get_by_text("CD8 T cell", exact=True)
+        ).click()
+        page.get_by_label("Browse by").select_option("arm")
+        nav = page.get_by_role("group", name="Browse study contrasts")
+        choice = nav.get_by_role("combobox", name="Choose value")
+        if choice.is_visible():
+            choice.select_option(label=arm)
+        else:
+            nav.get_by_role("button", name=arm, exact=True).click()
+        expect(page.locator("#contrastContext")).to_contain_text(arm)
+        nav.get_by_role("button", name="Comparison visit, Follow-up").click()
+        expect(nav.get_by_role("button", name="Comparison visit, Follow-up")).to_have_attribute(
+            "aria-pressed", "true"
+        )
+        nav.get_by_role("button", name="Visit change", exact=True).click()
+
+        def check_change(reference, comparison, target):
+            expect(page.locator("#contrastContext")).to_contain_text(
+                f"{arm} · {comparison} − {reference} (percentage points per bin)"
+            )
+            canvas = page.locator(".mv-panel[data-active=true] canvas[data-binned-change]")
+            expect(canvas).to_be_visible()
+            assert float(canvas.get_attribute("data-binned-change")) == pytest.approx(target)
+
+        check_change("Pre-treatment", "Follow-up", delta)
+        nav.get_by_role("button", name="Reference visit, Pre-treatment").click()
+        expect(page.locator("#facetMaps")).to_have_attribute("data-display", "density")
+        nav.get_by_role("button", name="Change visit pair").click()
+        dialog = page.get_by_role("dialog", name="Study settings")
+        dialog.get_by_role("button", name="Swap reference and comparison").click()
+        expect(dialog.get_by_label("Reference visit")).to_have_value("Follow-up")
+        expect(dialog.get_by_label("Comparison visit")).to_have_value("Pre-treatment")
+        dialog.get_by_role("button", name="Apply changes").click()
+        expect(dialog).to_be_hidden(timeout=90_000)
+        page.get_by_role("button", name="Visit change", exact=True).click()
+        check_change("Follow-up", "Pre-treatment", -delta)
 
 
 def test_arm_and_visit_navigation_keeps_split_panels_and_exact_counts(chromium_browser):
@@ -37,6 +204,22 @@ def test_arm_and_visit_navigation_keeps_split_panels_and_exact_counts(chromium_b
         expect(axis).to_have_value("change")
         expect(track).to_be_hidden()
         expect(page.locator("#contrastStops")).to_contain_text("Follow-up minus Pre-treatment")
+        canvas = active.locator("canvas")
+        original_change = float(canvas.get_attribute("data-binned-change"))
+        original_arm = active.get_attribute("data-arm")
+        pairs = page.locator("#evidence .ev-pair")
+        coordinates = "(rows) => rows.map(r => [r.dataset.yPre, r.dataset.yPost])"
+        forward_pairs = pairs.evaluate_all(coordinates)
+        assert forward_pairs
+        reverse = page.get_by_role("button", name="Reverse visit pair")
+        reverse.tap()
+        expect(active).to_have_attribute("data-arm", original_arm)
+        expect(page.locator("#contrastContext")).to_contain_text("Pre-treatment − Follow-up")
+        assert float(canvas.get_attribute("data-binned-change")) == pytest.approx(-original_change)
+        assert pairs.evaluate_all(coordinates) == [[right, left] for left, right in forward_pairs]
+        reverse.tap()
+        expect(active).to_have_attribute("data-arm", original_arm)
+        assert float(canvas.get_attribute("data-binned-change")) == pytest.approx(original_change)
         axis.select_option("arm")
         expect(track).to_have_attribute("aria-valuetext", "Atezolizumab + paclitaxel")
         track.press("Home")

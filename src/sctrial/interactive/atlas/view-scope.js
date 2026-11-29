@@ -1,3 +1,4 @@
+import { populationGroup } from './population-scope.js';
 // The full cohort remains available in Study overview. These counts describe
 // the active map, including cells with missing participant annotations.
 let previous;
@@ -50,7 +51,7 @@ export function viewSummary(state, panel) {
   const label = parts.filter(Boolean).join(' · ');
   const subtitle = state.study.visits.find((v) => v.id === visit).label;
   const groups = state.study.groups.filter((g) => g.arm === arm && g.visit === visit);
-  const selected = groups.find((g) => g.population === state.pop);
+  const selected = populationGroup(state.study, arm, visit, state.pop);
   if (panel) return { visit, arm, label, subtitle, ...panel[visit] };
   const visibleCells = state.visiblePopulations
     ? groups.reduce((n, g) => n + (state.visiblePopulations.has(g.population) ? g.cells : 0), 0)

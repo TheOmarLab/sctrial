@@ -55,7 +55,12 @@ RECORDED = [
 ]
 
 
-def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad, tmp_path):
+@pytest.mark.parametrize(
+    "viewport", [{"width": 1440, "height": 900}, {"width": 390, "height": 844}]
+)
+def test_saved_enrichment_tables_and_cross_arm_plots(
+    atlas_browser, public_h5ad, tmp_path, viewport
+):
     from playwright.sync_api import expect
 
     source, _ = public_h5ad
@@ -75,7 +80,10 @@ def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad,
     }
     path = tmp_path / "recorded_enrichment.h5ad"
     study.write_h5ad(path)
-    with atlas.serve() as (server, _), atlas_browser.new_context(reduced_motion="reduce") as ctx:
+    with (
+        atlas.serve() as (server, _),
+        atlas_browser.new_context(reduced_motion="reduce", viewport=viewport) as ctx,
+    ):
         page = ctx.new_page()
         page.goto(server.origin)
         page.get_by_role("button", name="Open H5AD").click()
@@ -86,6 +94,9 @@ def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad,
         expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=60_000)
         enrichment = page.get_by_role("button", name="Paired GSEA", exact=True)
         expect(enrichment).to_be_hidden()
+        browse = page.get_by_role("combobox", name="Browse by", exact=True)
+        navigation = page.get_by_role("group", name="Browse study contrasts", exact=True)
+        expect(browse).to_be_visible()
         page.locator("[data-layer=pathway]").click()
         expect(enrichment).to_be_visible()
         selector = page.locator("#resultSet")
@@ -94,12 +105,26 @@ def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad,
         chart = page.locator("#resultBars")
         bars = chart.locator("[data-ep-plot=bars]")
         expect(bars.locator("[data-ep-term]")).to_have_count(2)
+        inspector = page.get_by_role("region", name="Pathway results")
+        result_table = inspector.get_by_role("combobox", name="Result table", exact=True)
+        pathway = inspector.get_by_role("combobox", name="Pathway", exact=True)
+        selected_pathway = pathway.input_value()
+        assert selected_pathway
+        expect(result_table).to_have_value(active)
+        expect(result_table).to_be_visible()
+        expect(pathway).to_be_visible()
+        expect(page.locator(".contrast-nav")).to_be_hidden()
+        expect(page.locator("#contrastAxis option")).to_have_count(0)
+        expect(navigation).to_have_count(0)
+        expect(browse).to_have_count(0)
         for row in both.itertuples(index=False):
             bar = bars.get_by_role("button", name=re.compile(re.escape(row.Term) + ", NES"))
             assert float(bar.get_attribute("data-ep-nes")) == pytest.approx(row.NES, abs=1e-12)
         chart.get_by_role("button", name="Dot plot").click()
         expect(chart.locator(".ep-dot-key")).to_contain_text("FDR")
         expect(chart.locator(".ep-score-dot")).to_have_count(2)
+        expect(browse).to_have_count(0)
+        expect(pathway).to_have_value(selected_pathway)
         chart.get_by_role("button", name="Heatmap").click()
         chart.locator('[data-ep-control="group"]').select_option("arm")
         table = chart.get_by_role("table")
@@ -108,6 +133,9 @@ def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad,
         )
         cols = [c.inner_text() for c in table.locator("thead th").all()][1:]
         expect(alpha.locator("button")).to_have_count(2)
+        expect(browse).to_have_count(0)
+        expect(result_table).to_have_value(active)
+        expect(pathway).to_have_value(selected_pathway)
         alpha_expected = (
             frame[frame.Term == "HALLMARK_INTERFERON_ALPHA_RESPONSE"].set_index("arm").NES
         )
@@ -130,6 +158,14 @@ def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad,
         expect(page.locator("#resultRecordScope")).to_contain_text("unspecified")
         page.get_by_role("button", name="Populations", exact=True).click()
         expect(enrichment).to_be_hidden()
+        expect(chart).to_be_hidden()
+        expect(navigation).to_be_visible()
+        expect(browse).to_be_visible()
+        browse.select_option("visit")
+        track = navigation.get_by_role("slider")
+        track.press("End")
+        expect(track).to_have_attribute("aria-valuetext", "Follow-up")
+        expect(page.locator("#map")).to_be_visible()
 
 
 def test_open_recorded_results_without_cell_mapping(atlas_browser, tmp_path):
@@ -151,11 +187,15 @@ def test_open_recorded_results_without_cell_mapping(atlas_browser, tmp_path):
         select = viewer.get_by_role("combobox", name="Pathway", exact=True)
         expect(select.locator("option")).to_have_count(4)
         for arm, name, nes, *_ in RECORDED:
-            option = select.locator("optgroup").filter(
-                has=page.get_by_role("option", name=name, exact=True)
-            ).all()
+            option = (
+                select.locator("optgroup")
+                .filter(has=page.get_by_role("option", name=name, exact=True))
+                .all()
+            )
             group = next(g for g in option if arm in g.get_attribute("label"))
-            select.select_option(group.get_by_role("option", name=name, exact=True).get_attribute("value"))
+            select.select_option(
+                group.get_by_role("option", name=name, exact=True).get_attribute("value")
+            )
             button = viewer.get_by_role("button", name=re.compile(re.escape(name) + ", NES"))
             expect(button).to_have_attribute("aria-pressed", "true")
             expect(button).to_have_attribute("data-ep-nes", str(nes))

@@ -199,6 +199,11 @@ export function createPathwayResults({
       selectedPopulation: getStudy()?.study?.populations.find(p => p.id === getStudy()?.pop)?.label,
       onRunPopulation: active.mapping?.participant && getStudy()?.study?.study?.mapping?.participant
         ? (label, analysisScope) => onRedo(active, label, analysisScope) : null,
+      onSetUpContrast: active.mapping?.participant && session?.analysis
+        ? () => onRedo(active, null, analysisScope(active)) : null,
+      onRunReverse: active.mapping?.participant && active.mapping?.layer &&
+        (active.origin === 'computed' || active.atlasArchive) && session?.analysis
+        ? () => onRedo(active, null, analysisScope(active), true) : null,
       record: active,
       scopeRevision,
       onScopeChange(scope, populationLabel, pendingOrMissing) {
@@ -365,8 +370,6 @@ export function createPathwayResults({
     choices,
     active: () => active,
     selectedTerm: () => term?.id,
-    terms: () => visible,
-    pickTerm,
     selectPopulation(label) {
       return Boolean(active && inPlot && selectPlotPopulation($('resultBars'), label));
     },

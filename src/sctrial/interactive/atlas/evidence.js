@@ -1,3 +1,4 @@
+import { ALL_CELL_TYPES, populationGroup } from './population-scope.js';
 const fmtCount = new Intl.NumberFormat('en-US');
 const visits = ['pre', 'post'];
 const cache = new WeakMap();
@@ -668,16 +669,18 @@ export function renderEvidence(element, state, onChange) {
     previous.arm === arm;
   cache.set(element, { study, key, pathwayId, pop, arm });
   element.dataset.evVisit = visit;
-  const groups = visits.map((v) =>
-    study.groups.find((g) => g.arm === arm && g.visit === v && g.population === pop)
-  );
+  const groups = visits.map(v => populationGroup(study, arm, v, pop, layer === 'pathway' ? pathwayId : gene));
   const kind = layer === 'pathway' ? 'pathway' : 'gene';
   const options = study.features.filter((f) => f.kind === kind);
   const feature = options.find((f) => f.id === (kind === 'gene' ? gene : pathwayId)) || options[0];
   let content = '';
   if (layer === 'expression') content = expression(state, groups, feature, options);
   else if (layer === 'pathway') content = pathway(state, groups, feature, options);
-  else content = fractions(state, groups);
+  else if (pop === ALL_CELL_TYPES) {
+    content = '<h3>Captured cells</h3>' + groupCounts(groups, study,
+      g => fmtCount.format(g.cells),
+      g => Number.isInteger(g.participants) ? fmtCount.format(g.participants) + ' participants' : '');
+  } else content = fractions(state, groups);
   memberViews.delete(element);
   element.classList.add('ev-panel');
   element.innerHTML = content;
@@ -689,7 +692,7 @@ export function renderEvidence(element, state, onChange) {
     if (!state.selectedFeatures) control.onchange = () => pick(kind, control.value);
     if (kind === active) control.focus({ preventScroll: true });
   });
-  if (layer === 'composition') bindPairs(element, groups, study, samePopulation ? lastPair : -1);
+  if (layer === 'composition' && pop !== ALL_CELL_TYPES) bindPairs(element, groups, study, samePopulation ? lastPair : -1);
   if (layer === 'expression' && feature) bindHistogram(element, groups, feature, study);
   if (layer === 'pathway') {
     bindMembers(element, state.member || (keepMember ? lastGene : null), keepMember && hadFocus, onChange);

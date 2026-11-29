@@ -1,3 +1,4 @@
+import { inspectorPopulation, populationGroup } from './population-scope.js';
 import { createMemberPlots } from './pathway-member-plots.js';
 // The two marks at each gene's angle are observed means for the two visits.
 const svgNS = 'http://www.w3.org/2000/svg';
@@ -55,7 +56,7 @@ function circle(parent, p, r, className) {
   return shape('circle', parent, { cx: p.x, cy: p.y, r, class: className });
 }
 
-export function createPathwayScene(container, { onInspect } = {}) {
+export function createPathwayScene(container, { onInspect, onLayoutChange } = {}) {
   const root = element('section', 'pw-scene', container);
   root.setAttribute('aria-label', 'Pathway member expression');
   const svg = shape('svg', root, { class: 'pw-dial', 'aria-hidden': 'true' });
@@ -99,7 +100,33 @@ export function createPathwayScene(container, { onInspect } = {}) {
   const abort = new AbortController();
   const options = { signal: abort.signal };
   let timer, lastProgress, lastCompare;
+  let activeFilter = null;
   const plots = createMemberPlots(root, {
+    onLayoutChange,
+    async readSplit(studyState, feature, dimension, field) {
+      const library = cachedSession;
+      const filter = activeFilter;
+      const data = dimension === 'participant' ? studyState.mapParticipants : await studyState.readMapFacet(field);
+      if (!data?.codes || !library?.request) throw Error('No measurements are available for this grouping.');
+      const rows = await library.request('scopedMembers', { members: feature.members, population: studyState.pop,
+        arm: studyState.arm, codes: data.codes, split: true,
+        filter: filter ? {codes: filter.codes, code: filter.code} : null });
+      const byCode = new Map();
+      let maximum = 0;
+      for (const row of rows) {
+        let group = byCode.get(row.code);
+        if (!group) {
+          const missing = dimension === 'participant' ? 'Missing participant ID' : 'Missing value';
+          group = { id: String(row.code), label: row.code < 0 ? missing : data.labels[row.code],
+            armId: studyState.arm, values: {} };
+          byCode.set(row.code, group);
+        }
+        group.values[row.visit] = row.memberMeans;
+        for (const value of row.memberMeans || []) maximum = Math.max(maximum, value);
+      }
+      const groups = [...byCode.values()].sort((a, b) => a.label.localeCompare(b.label, undefined, {numeric: true}));
+      return {groups, maximum};
+    },
     onChoose(symbol) {
       const idx = model?.entries.findIndex((e) => e.gene === symbol) ?? -1;
       if (idx >= 0) select(idx, true);
@@ -321,10 +348,15 @@ export function createPathwayScene(container, { onInspect } = {}) {
       empty.hidden = false;
       return;
     }
+    const means = new Map();
     function valuesFor(arm, visit) {
       if (scopedGroups) return scopedGroups.find(g => g.arm === arm && g.visit === visit)?.memberMeans;
-      const group = state.study.groups.find(g => g.arm === arm && g.population === state.pop && g.visit === visit);
-      return group?.cells ? group.signals?.[feature.id]?.memberMeans : null;
+      const key = arm + '|' + visit;
+      if (!means.has(key)) {
+        const group = populationGroup(state.study, arm, visit, state.pop, feature.id);
+        means.set(key, group?.cells ? group.signals?.[feature.id]?.memberMeans : null);
+      }
+      return means.get(key);
     }
     const values = visits.map(visit => valuesFor(state.arm, visit));
     let limit = limitFor(state.study, feature);
@@ -341,7 +373,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
     model = {
       feature,
       entries,
-      max: limit, valuesFor, focus,
+      max: limit, valuesFor, focus, scopeKey,
       unit: feature.memberUnit || feature.unit?.replace(/^mean member /i, '') || 'expression'
     };
     plots.setState(state, model);
@@ -475,7 +507,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
     if (hit?.feature === request.feature) {
       if (hit.error) showStatus(request, hit.error, true);
       else if (!hit.groups.some(g => g.arm === request.state.arm && g.cells > 0)) {
-        const population = request.state.study.populations.find(p => p.id === request.state.pop)?.label;
+        const population = inspectorPopulation(request.state.study, request.state.pop)?.label;
         showStatus(request, 'No cells of ' + population + ' at either visit in ' + request.label + '.');
       } else {
         lastStatus = '';
@@ -510,6 +542,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
   function setState(s, scope = null, library = null) {
     if (!s?.study || !s.pathway) { suspend(); return; }
     if (cachedSession !== library) { suspend(); readings.clear(); cachedSession = library; }
+    activeFilter = scope;
     const feature = s.study.features.find(f => f.id === s.pathway && f.kind === 'pathway');
     if (!scope || !feature?.members?.length) {
       suspend();
@@ -524,6 +557,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
   }
   return {
     setState, suspend,
+    getLayout: plots.getLayout, setLayout: plots.setLayout,
     selectGene,
     destroy() {
       suspend();

@@ -275,6 +275,17 @@
 .mv-grid.mv-single {
   grid-template-columns: minmax(0, 1fr);
 }
+.console:has(#facetMaps:not([hidden]) .mv-grid.mv-roomy) {
+  height: auto;
+}
+#facetMaps:not([hidden]):has(.mv-grid.mv-roomy) {
+  flex: 1 0 auto;
+  max-height: none;
+  overflow: visible;
+}
+@media (min-width: 761px) {
+  .console:has(#facetMaps:not([hidden]) .mv-grid.mv-roomy) > .inspector { max-height: max(610px, 76svh); }
+}
 .mv-panel {
   min-width: 0;
   display: flex;

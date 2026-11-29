@@ -43,6 +43,8 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
         def curve_digest(tsv):
             chart.get_by_role("button", name="Running ES", exact=True).click()
             expect(chart.locator(".ep-curve h3")).to_have_attribute("title", pathway)
+            expect(page.get_by_role("group", name="Browse study contrasts")).to_have_count(0)
+            expect(page.locator(".contrast-nav")).to_be_hidden()
             line = chart.locator("path[data-ep-points]")
             expect(line).to_have_attribute("data-ep-points", tsv["ranked_genes"])
             rug = chart.locator("path[data-ep-hits]")
