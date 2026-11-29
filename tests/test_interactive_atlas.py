@@ -410,7 +410,9 @@ def test_lens_direction_and_filtered_visit_panels(browser):
         expect(page.locator("#facetMaps")).to_be_hidden()
 
 
-def test_participant_worksheet_opens_from_study_notes_without_replacing_atlas(browser, public_h5ad):
+def test_participant_worksheet_opens_from_study_overview_without_replacing_atlas(
+    browser, public_h5ad
+):
     from playwright.sync_api import expect
 
     path, _ = public_h5ad
@@ -440,8 +442,8 @@ def test_participant_worksheet_opens_from_study_notes_without_replacing_atlas(br
         statistic = page.locator(".ev-metric strong").first.inner_text()
         atlas_document = page.evaluate("performance.timeOrigin")
 
-        page.get_by_role("button", name="Study notes", exact=True).click()
-        notes = page.get_by_role("dialog", name="Study notes")
+        page.get_by_role("button", name="Study overview", exact=True).click()
+        notes = page.get_by_role("dialog", name="Study overview")
         with context.expect_page() as opened:
             notes.get_by_role("link", name="Participant worksheet", exact=True).click()
         worksheet = opened.value
@@ -450,7 +452,7 @@ def test_participant_worksheet_opens_from_study_notes_without_replacing_atlas(br
         assert len(context.pages) == 2
         worksheet.close()
 
-        notes.get_by_role("button", name="Close study notes").click()
+        notes.get_by_role("button", name="Close study overview").click()
         assert page.evaluate("performance.timeOrigin") == atlas_document
         expect(page.locator("#atlasTitle")).to_have_text(path.stem)
         expect(page.locator("#cohortCells")).to_have_text("141,553")
@@ -459,3 +461,139 @@ def test_participant_worksheet_opens_from_study_notes_without_replacing_atlas(br
         expect(page.locator('button[data-visit="post"]')).to_have_attribute("aria-pressed", "true")
         expect(page.locator("#quickFeature option:checked")).to_have_text("NKG7")
         expect(page.locator(".ev-metric strong").first).to_have_text(statistic, use_inner_text=True)
+
+
+def test_study_overview_uses_active_file_selection_visit_mapping_and_provenance(
+    browser, public_h5ad, tmp_path
+):
+    from playwright.sync_api import expect
+
+    path, _ = public_h5ad
+    release = json.loads(
+        files("sctrial.interactive").joinpath("atlas", "data", "study.json").read_text("utf-8")
+    )["study"]
+    first = ad.read_h5ad(path)
+    # Re-encode all released observations, changing only field names and
+    # attaching the actual source accession and citation stored in the release.
+    second = first.copy()
+    second.obs = second.obs.rename(
+        columns={"visit": "timepoint", "arm": "trial_arm", "cell_type": "cell_annotation"}
+    )
+    second.uns.update(
+        {
+            "dataset": release["accession"],
+            "doi": release["doi"].removeprefix("https://doi.org/"),
+            "citation": release["citation"],
+        }
+    )
+    annotated = tmp_path / "public_marker_panel_with_provenance.h5ad"
+    second.write_h5ad(annotated)
+    assert first.shape == second.shape == (141_553, 6)
+
+    with serve() as (server, _), browser.new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(server.origin)
+        overview = page.get_by_role("dialog", name="Study overview", exact=True)
+        close = overview.get_by_role("button", name="Close study overview")
+        header = page.get_by_role("button", name="Study overview", exact=True)
+
+        def fact(key):
+            return overview.locator(f'[data-overview="{key}"]')
+
+        def upload(source):
+            page.get_by_role("button", name="Open H5AD").click()
+            page.get_by_label("Choose an H5AD file").set_input_files(str(source))
+            review = page.get_by_role("dialog", name="Review your study")
+            review.locator('[data-im="geneCatalog"]').select_option("manual")
+            review.get_by_role("button", name="Explore study").click()
+            expect(page.locator("#atlasTitle")).to_have_text(source.stem, timeout=45_000)
+
+        def expect_no_publication():
+            for key in ("citation", "doi", "pmid", "accession"):
+                expect(fact(key)).to_have_count(0)
+            expect(overview.get_by_role("link", name="Participant worksheet")).to_be_visible()
+            assert not any(
+                "doi.org" in link or "ncbi.nlm.nih.gov" in link
+                for link in overview.locator("a").evaluate_all("items => items.map(a => a.href)")
+            )
+            assert release["citation"] not in overview.inner_text()
+
+        header.click()
+        expect(fact("citation")).to_contain_text(release["citation"])
+        expect(fact("doi").get_by_role("link")).to_have_attribute("href", release["doi"])
+        close.click()
+
+        upload(path)
+        page.locator("#arm").select_option(label="Atezolizumab + paclitaxel")
+        page.locator("#choosePop").click()
+        page.locator("#popList button").filter(has=page.get_by_text("B cell", exact=True)).click()
+        page.locator("#mapViews").click()
+        view = page.get_by_role("dialog", name="Map views")
+        view.get_by_role("button", name="Clear cell types", exact=True).click()
+        for label in ("B cell", "CD8 T cell"):
+            view.get_by_role("checkbox", name=label, exact=True).check()
+        view.get_by_role("button", name="Apply views").click()
+        scope = first.obs["arm"] == "Atezolizumab + paclitaxel"
+        b_cells = first.obs["cell_type"] == "B cell"
+        two_types = first.obs["cell_type"].isin(["B cell", "CD8 T cell"])
+
+        def expect_counts(reference, comparison, filtered=False):
+            for visit, label in (("pre", reference), ("post", comparison)):
+                ledger = overview.locator(f'[data-overview-visit="{visit}"]')
+                selected = (first.obs["visit"] == label) & scope
+                expect(ledger.locator('[data-overview="visitName"]')).to_contain_text(label)
+                expect(ledger.locator('[data-overview="totalCells"]')).to_contain_text(
+                    f"{selected.sum():,}"
+                )
+                if filtered:
+                    expect(ledger.locator('[data-overview="visibleCells"]')).to_contain_text(
+                        f"{(selected & two_types).sum():,}"
+                    )
+                expect(ledger.locator('[data-overview="populationCells"]')).to_contain_text(
+                    f"{(selected & b_cells).sum():,}"
+                )
+
+        header.click()
+        expect(fact("fileName")).to_contain_text(path.name)
+        expect(fact("fileCells")).to_contain_text("141,553")
+        expect(fact("fileFeatures")).to_have_text("6")
+        expect(fact("selectedMatrixFeatures")).to_have_text("6")
+        expect(fact("matrix")).to_have_text("X")
+        expect(fact("embedding")).to_have_text("X_umap")
+        expect(fact("participants")).to_have_count(0)
+        expect(fact("participantField")).to_have_count(0)
+        expect(fact("visitField")).to_contain_text("visit")
+        expect(fact("populationField")).to_contain_text("cell_type")
+        expect(fact("arm")).to_contain_text("Atezolizumab + paclitaxel")
+        expect(fact("population")).to_contain_text("B cell")
+        expect_counts("Pre-treatment", "Follow-up", filtered=True)
+        expect_no_publication()
+        close.click()
+
+        page.locator("#editStudyFields").click()
+        settings = page.get_by_role("dialog", name="Study settings")
+        settings.locator('[data-im="baseline"]').select_option("Follow-up")
+        settings.locator('[data-im="followup"]').select_option("Pre-treatment")
+        settings.get_by_role("button", name="Apply changes").click()
+        expect(settings).to_be_hidden(timeout=45_000)
+        page.get_by_role("button", name="About this study", exact=True).click()
+        expect_counts("Follow-up", "Pre-treatment")
+        expect_no_publication()
+        close.click()
+
+        upload(annotated)
+        header.click()
+        expect(fact("fileName")).to_contain_text(annotated.name)
+        expect(fact("populationField")).to_contain_text("cell_annotation")
+        expect(fact("visitField")).to_contain_text("timepoint")
+        expect(fact("armField")).to_contain_text("trial_arm")
+        expect(fact("citation")).to_contain_text(release["citation"])
+        expect(fact("doi").get_by_role("link")).to_have_attribute("href", release["doi"])
+        expect(fact("accession")).to_contain_text(release["accession"])
+        close.click()
+
+        upload(path)
+        header.click()
+        expect(fact("fileName")).to_contain_text(path.name)
+        expect(fact("visitField")).to_contain_text("visit")
+        expect_no_publication()

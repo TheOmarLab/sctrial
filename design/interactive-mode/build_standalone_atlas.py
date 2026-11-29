@@ -62,7 +62,9 @@ const archive = JSON.parse(document.getElementById('atlasArchive').textContent);
 try {
   const worksheet = await makeURL('worksheet.html');
   document.querySelector('[data-worksheet-open]').href = worksheet;
-  document.querySelector('[data-worksheet-download]').href = worksheet;
+  const download = document.querySelector('[data-worksheet-download]');
+  download.href = worksheet;
+  download.hidden = false;
   await import(await makeURL('app.js'));
 } catch (error) {
   document.getElementById('busy').textContent = 'The offline atlas could not open. ' + error.message;
@@ -158,15 +160,10 @@ self.onmessage = event => pending.push(event);
     )
     worksheet_anchor = 'href="./workspace.html" data-worksheet-open'
     if template.count(worksheet_anchor) != 1:
-        raise ValueError("Cannot locate the participant worksheet link in study notes")
+        raise ValueError("Cannot locate the participant worksheet link in the study overview")
     template = template.replace(worksheet_anchor, 'href="#worksheet" data-worksheet-open')
-    template = template.replace(
-        "Participant worksheet</a>",
-        'Participant worksheet</a><a href="#worksheet" data-worksheet-download '
-        'download="sctrial-analysis-worksheet.html">Download worksheet</a>',
-    )
-    if "data-worksheet-download" not in template:
-        raise ValueError("Cannot locate the worksheet download in study notes")
+    if template.count("data-worksheet-download") != 1:
+        raise ValueError("Cannot locate the worksheet download in the study overview")
     notices = []
     for path in sorted([*(ATLAS / "vendor").glob("*.txt"), *(ATLAS / "fonts").glob("*.txt")]):
         notices.append(f"{path.name}\n\n{path.read_text(encoding='utf-8')}")

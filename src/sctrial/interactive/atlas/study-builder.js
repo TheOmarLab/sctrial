@@ -629,6 +629,13 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
   const study = {
     title: String(config.title || reader.schema.name || 'Uploaded H5AD').replace(/\.h5ad$/i, ''),
     uploaded: true,
+    overview: {
+      ...reader.studyMetadata?.(),
+      fileName: reader.schema.name,
+      fileCells: reader.schema.nObs,
+      fileFeatures: reader.schema.nVars ?? null,
+      selectedMatrixFeatures: reader.schema.layers.find(layer => layer.id === config.layer)?.shape[1] ?? null
+    },
     cells: n,
     sourceRows: reader.schema.nObs,
     participants: cells.people ? cells.participantIds.size : null,

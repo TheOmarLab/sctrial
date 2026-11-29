@@ -23,7 +23,7 @@ function hdf5Library() {
   return library;
 }
 const numeric = (dataset) => dataset?.type === 'Dataset' && [0, 1].includes(dataset.metadata.type);
-const attribute = (node, key) => node?.attrs[key]?.value;
+const attribute = (node, key) => node?.attrs?.[key]?.value;
 const optional = (group, name) => (group?.keys().includes(name) ? group.get(name) : null);
 const dimension = (value) => {
   const n = Number(value);
@@ -159,16 +159,97 @@ function frameIndex(group) {
   return optional(group, indexName) || optional(group, 'index');
 }
 
+const ambiguous = Symbol('multiple recorded values');
+const organismField = name => /^(organism|species|organism_ontology_term_id)$/i.test(name);
+function agree(a, b) {
+  if (!a || !b) return a || b;
+  if (a === ambiguous || b === ambiguous) return ambiguous;
+  return a.toLowerCase() === b.toLowerCase() ? a : ambiguous;
+}
+function concise(value, limit) {
+  if (!['string', 'number', 'bigint'].includes(typeof value)) return null;
+  const text = String(value).trim();
+  return text.length && text.length <= limit && !/[\x00-\x1f\x7f<>]/.test(text) ? text : null;
+}
+function organismLabel(value) {
+  const text = concise(value, 100);
+  if (!text || /^(?:na|n\/a|none|null|unknown|not available|unspecified)$/i.test(text)) return null;
+  if (/^(?:homo sapiens|human|ncbitaxon[:_]9606|9606)$/i.test(text)) return 'Homo sapiens';
+  if (/^(?:mus musculus|mouse|ncbitaxon[:_]10090|10090)$/i.test(text)) return 'Mus musculus';
+  return text;
+}
+
+// Scalar strings in AnnData are usually variable length. Their datatype size
+// is just a pointer, so also bound native HDF5 I/O while reading optional uns.
+function boundedScalar(uns, name, module, withBudget, limit) {
+  return withBudget(() => {
+    const node = uns.get(name);
+    if (node?.type !== 'Dataset') return null;
+    const m = node.metadata;
+    if (m.shape?.length !== 0 || ![0, 3].includes(m.type) || m.size > 4 * limit) return null;
+    if (!m.vlen) return node.value;
+    if (m.type !== 3 || m.size !== 4) return null;
+    // h5wasm uses wasm32 char* for H5T_STRING. Bound UTF-8 decoding as well
+    // as disk reads when HDF5 already cached the backing string heap.
+    const slot = module._malloc(m.size);
+    if (!slot) return null;
+    module.HEAPU8.fill(0, slot, slot + m.size);
+    const address = () => new DataView(module.HEAPU8.buffer).getUint32(slot, true);
+    try {
+      module.get_dataset_data(node.file_id, node.path, null, null, null, BigInt(slot));
+      const start = address();
+      if (!start) return null;
+      const bytes = module.HEAPU8.subarray(start, start + 4 * limit + 1);
+      const end = bytes.indexOf(0);
+      return end < 0 ? null : new TextDecoder('utf-8', {fatal: true}).decode(bytes.subarray(0, end));
+    } finally {
+      try {
+        if (address()) module.reclaim_vlen_memory(node.file_id, node.path, '', BigInt(slot));
+      } finally { module._free(slot); }
+    }
+  });
+}
+
+function declaredStudyMetadata(file, module, withBudget) {
+  const uns = withBudget(() => optional(file, 'uns'));
+  const keys = new Set(uns?.type === 'Group' ? withBudget(() => uns.keys()) || [] : []);
+  function field(names, normalize, limit = 256, preserveConflict = false) {
+    let found = null;
+    for (const name of names) {
+      if (!keys.has(name)) continue;
+      const value = boundedScalar(uns, name, module, withBudget, limit);
+      if (value != null) found = agree(found, normalize(value));
+    }
+    return found === ambiguous && !preserveConflict ? null : found;
+  }
+  const title = field(['title', 'study_title', 'dataset_title'], v => concise(v, 220));
+  const accession = field(['accession', 'geo_accession', 'dataset', 'data_source', 'dataset_accession'],
+    v => concise(v, 80)?.match(/^(?:GSE\d+|PRJ(?:NA|EB|DB)\d+|[SED]RP\d+|E-[A-Z]{4}-\d+)$/i)?.[0].toUpperCase() || null);
+  const trial = field(['trial', 'clinical_trial', 'trial_id'], v => concise(v, 100));
+  const organism = field(['organism', 'species', 'organism_ontology_term_id'], organismLabel, 100, true);
+  const doi = field(['doi', 'publication_doi', 'article_doi'], v =>
+    concise(v, 256)?.match(/^(?:(?:doi:\s*)|(?:https?:\/\/(?:dx\.)?doi\.org\/))?(10\.\d{4,9}\/[A-Z0-9.!$&'()*+,;=_:/\-]+)$/i)?.[1] || null);
+  const pmid = field(['pmid', 'pubmed_id', 'publication_pmid'], v =>
+    concise(v, 100)?.match(/^(?:PMID:\s*|https?:\/\/pubmed\.ncbi\.nlm\.nih\.gov\/)?([1-9]\d{0,8})\/?$/i)?.[1] || null);
+  const citation = field(['citation', 'paper', 'publication', 'publication_citation'],
+    v => typeof v === 'string' ? concise(v.replace(/\s+/g, ' '), 1024) : null, 1024);
+  return {title, accession, trial, organism, publication: citation || doi || pmid ? {citation, doi, pmid} : null};
+}
+
 function describeFrame(frame, length) {
   const legacyGroup = optional(frame, '__categories');
   const indexName = attribute(frame, '_index') || '_index';
   const names = frame.keys().filter((k) => k !== '__categories');
-  return names.flatMap((name) => {
+  function describe(name) {
     const node = frame.get(name);
     if (vectorLength(node) !== length) return [];
     const legacy = optional(legacyGroup, name);
     const desc = legacy ? { kind: 'categorical', levelCount: vectorLength(legacy) } : describeColumn(node);
     return [{ name, ...desc, ...(name === indexName ? { isIndex: true } : {}) }];
+  }
+  return names.flatMap((name) => {
+    if (!organismField(name)) return describe(name);
+    try { return describe(name); } catch { return []; }
   });
 }
 
@@ -454,9 +535,19 @@ export async function openH5ad(source) {
       directory
     );
     mounted = true;
-    if (backendRead) {
-      const node = root.contents['input.h5ad'];
-      node.stream_ops = { ...node.stream_ops, read: backendRead };
+    const fileNode = root.contents['input.h5ad'];
+    const sourceRead = backendRead || fileNode.stream_ops.read;
+    let budget = null;
+    fileNode.stream_ops = {...fileNode.stream_ops, read(stream, buffer, offset, length, position) {
+      if (budget !== null) {
+        if (length > budget) return 0;
+        budget -= length;
+      }
+      return sourceRead(stream, buffer, offset, length, position);
+    }};
+    function withBudget(read) {
+      budget = 256 * 1024;
+      try { return read(); } catch { return null; } finally { budget = null; }
     }
     handle = new h5wasm.File(directory + '/input.h5ad', 'r');
     const obs = optional(handle, 'obs'),
@@ -511,18 +602,45 @@ export async function openH5ad(source) {
     const schema = {
       name: source.name,
       nObs,
+      nVars: vectorLength(frameIndex(varFrame)),
       obsColumns,
       embeddings: [...maps.keys()],
       layers: [...matrices.values()].map((s) => s.meta)
     };
     const legacy = optional(obs, '__categories');
+    const organismColumns = new Map(obsColumns
+      .filter(c => !c.isIndex && ['string', 'categorical', 'numeric'].includes(c.kind) && organismField(c.name))
+      .map(c => [c.name, undefined]));
     const readColumn = (name) => {
       if (!obsColumns.some((c) => c.name === name)) throw Error('Choose an available observation column.');
-      return columnValues(obs.get(name), optional(legacy, name));
+      const values = columnValues(obs.get(name), optional(legacy, name));
+      if (organismColumns.has(name) && organismColumns.get(name) === undefined) {
+        let single = null;
+        for (const value of values) {
+          single = agree(single, organismLabel(value));
+          if (single === ambiguous) break;
+        }
+        organismColumns.set(name, single);
+      }
+      return values;
     };
+    let metadata;
     return {
       schema,
       readColumn,
+      studyMetadata() {
+        if (metadata) return metadata;
+        const declared = declaredStudyMetadata(handle, module, withBudget);
+        let organism = declared.organism;
+        for (const [name, cached] of organismColumns) {
+          if (cached === undefined) {
+            try { readColumn(name); } catch { organismColumns.set(name, null); }
+          }
+          organism = agree(organism, organismColumns.get(name));
+        }
+        metadata = {...declared, organism: organism === ambiguous ? null : organism};
+        return metadata;
+      },
       close,
       genes(id, symbolColumn = '') {
         const m = matrices.get(id);

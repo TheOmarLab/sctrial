@@ -19,6 +19,10 @@ Choose a stored embedding from `obsm`, or choose two measured genes as the horiz
 
 **Find any gene** searches all uniquely identified genes in the selected matrix after import, including genes outside the top 4,000. **Change collection** loads the full human or mouse MSigDB release, an individual collection or a local GMT while keeping the H5AD open. Human and mouse Hallmark definitions are embedded in the atlas. Other MSigDB collections use fixed public downloads from Broad. The **Pathways** layer computes each selected gene set’s mean member expression per cell and reports its measured coverage. **Study settings** reopens the visit, metadata, embedding, expression matrix, normalization, gene identifier and ranking controls. [MSigDB collections and release information](https://www.gsea-msigdb.org/gsea/msigdb)
 
+## Read the study overview
+
+Open **Study overview** to inspect the active file and the selected visit pair. The overview reports file dimensions, observed populations and participants when mapped, visit counts, expression matrix, measurement scale and embedding. It distinguishes file-wide dimensions from counts in the displayed study group. File-provided study identifiers and publications appear when declared. A custom H5AD can be explored directly from its measured cells and annotations. Loading another file replaces the overview, including its source information.
+
 ## Run paired GSEA
 
 Select a cell type, choose the group in the atlas and open **Paired GSEA**. Choose the collection and select **Run GSEA**. The participant is the unit of analysis. Each included participant must have cells of the selected type at both visits in the chosen group. The atlas needs at least two complete pairs. It calculates each gene’s mean expression across the participant’s cells at each visit, including zeros, then ranks genes by the equally weighted mean of the comparison-minus-reference differences. All uniquely identified genes with measured expression in the paired cells are eligible, subject to the selected artifact filter. The top 4,000 display list places no limit on the GSEA ranking. Tied scores at ten significant digits are ordered by gene identifier.
@@ -39,7 +43,7 @@ The bundled example contains 141,553 CD45+ cells from paired tumor biopsies in 1
 
 ## Participant-level analyses
 
-In **Study notes**, open **Participant worksheet** in a separate tab to configure participant-level comparisons and fitted contrasts for the H5AD named at launcher startup, including precomputed numeric pathway or module scores in `obs`. The worksheet also supports participant-summary CSVs and saved analysis settings.
+In **Study overview**, open **Participant worksheet** in a separate tab to configure participant-level comparisons and fitted contrasts for the H5AD named at launcher startup, including precomputed numeric pathway or module scores in `obs`. The worksheet also supports participant-summary CSVs and saved analysis settings.
 
 ## Open a participant-summary CSV
 

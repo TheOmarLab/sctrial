@@ -728,20 +728,6 @@ dialog p {
   font-size: 13.5px;
   line-height: 1.55;
 }
-.note-links {
-  display: grid;
-  gap: 6px;
-  margin-top: 18px;
-  padding-top: 12px;
-  border-top: 1px solid var(--stroke);
-}
-.note-links a {
-  color: var(--mint);
-  font-size: 13px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
 .pop-list {
   display: grid;
   margin-top: 14px;
@@ -1274,7 +1260,6 @@ body.map-expanded .field {
 }
 #studySubtitle,
 #atlasTitle,
-#notesSource,
 #popName,
 #sourceLabel {
   overflow-wrap: anywhere;
@@ -1317,22 +1302,6 @@ body.map-expanded .field {
   .nav-action {
     width: 29px;
   }
-}
-.study-mapping {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 4px 12px;
-  margin: 7px 0 0;
-  color: #b7c7ce;
-  font-size: 13px;
-}
-.study-mapping dt {
-  color: #93a8b1;
-}
-.study-mapping dd {
-  margin: 0;
-  font-family: var(--mono);
-  overflow-wrap: anywhere;
 }
 
 .browse-features {

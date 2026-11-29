@@ -3,6 +3,7 @@ import { createGseaView } from './gsea-view.js';
 import { createFeatureBrowser } from './feature-library.js';
 import { createScene } from './scene.js';
 import { createMapViews } from './map-view.js';
+import { renderStudyOverview } from './study-overview.js';
 import { renderEvidence, selectEvidenceGene } from './evidence.js';
 import { createPathwayScene } from './pathway-scene.js';
 
@@ -77,95 +78,10 @@ let mountVersion = 0;
 let zoom = 1;
 const timeTrack = $('timeTrack');
 
-function addParagraph(container, heading, body) {
-  const h = document.createElement('h3');
-  h.textContent = heading;
-  const p = document.createElement('p');
-  p.textContent = body;
-  container.append(h, p);
+function refreshStudyOverview() {
+  renderStudyOverview($('studyOverviewContent'), state, studyLibrary);
 }
 
-function describeStudy(study, demo) {
-  const s = study.study;
-  const notes = $('studyMethods');
-  notes.replaceChildren();
-  $('notesSource').textContent = demo ? s.accession : 'H5AD study';
-  $('studyScope').textContent =
-    s.scope ||
-    (Number.isFinite(s.sourceRows)
-      ? format.format(s.cells) +
-        ' of ' +
-        format.format(s.sourceRows) +
-        ' observations belong to the selected visits.'
-      : '');
-  if (s.mapping) {
-    const m = s.mapping;
-    const listings = [
-      ['Population', m.population],
-      ['Visit', m.visit],
-      ['Group', m.arm],
-      ['Participant', m.participant],
-      ['Expression matrix', m.layer]
-    ].filter(([, value]) => value);
-    const heading = document.createElement('h3');
-    heading.textContent = 'Mapped fields';
-    const list = document.createElement('dl');
-    list.className = 'study-mapping';
-    for (const [role, column] of listings) {
-      const dt = document.createElement('dt');
-      dt.textContent = role;
-      const dd = document.createElement('dd');
-      dd.textContent = column;
-      list.append(dt, dd);
-    }
-    notes.append(heading, list);
-    const omissions = [];
-    if (s.audit?.missingVisit)
-      omissions.push(format.format(s.audit.missingVisit) + ' observations lack a visit label.');
-    if (s.audit?.otherVisits)
-      omissions.push(format.format(s.audit.otherVisits) + ' observations belong to other visits.');
-    if (s.audit?.missingParticipant)
-      omissions.push(
-        format.format(s.audit.missingParticipant) +
-          ' selected cells lack a participant identifier and contribute only to pooled summaries.'
-      );
-    if (omissions.length) addParagraph(notes, 'Visit and participant coverage', omissions.join(' '));
-  }
-  if (s.embedding || s.annotation) {
-    addParagraph(notes, 'Reading the map', [s.embedding, s.annotation].filter(Boolean).join(' '));
-  }
-  const pairs = study.groups.some((g) => g.participantPairs?.length);
-  addParagraph(
-    notes,
-    'Cell fractions',
-    'Each pooled fraction divides the selected population’s cell count by all cells in that group and visit.' +
-      (pairs
-        ? ' Each thin line connects the two observed fractions for one participant in the selection.'
-        : '')
-  );
-  if (s.expression) addParagraph(notes, 'Gene expression', s.expression);
-  if (study.features.some((f) => f.kind === 'pathway') && s.pathway)
-    addParagraph(notes, 'Pathway scores', s.pathway);
-  if (s.warnings?.length) addParagraph(notes, 'Gene-set coverage', s.warnings.join(' '));
-  const links = $('studyLinks');
-  links.replaceChildren();
-  if (demo) {
-    // Citation links belong to the curated example, separate from local file metadata.
-    for (const [label, url] of [
-      [s.citation, s.doi],
-      [s.accession, s.url]
-    ]) {
-      if (!label || !url || !/^https:\/\//.test(url)) continue;
-      const a = document.createElement('a');
-      a.href = url;
-      a.target = '_blank';
-      a.rel = 'noreferrer';
-      a.textContent = label;
-      links.append(a);
-    }
-  }
-  links.hidden = !links.childElementCount;
-}
 function tooltip(hit) {
   const el = $('cellTip');
   if (!hit || !state) {
@@ -534,6 +450,7 @@ function showModal(id) {
   stopPlayback();
   if (!state) return;
   if (id === 'populationDialog') updatePopList();
+  if (id === 'notes') refreshStudyOverview();
   if (!$(id).open) $(id).showModal();
 }
 function events() {
@@ -790,7 +707,6 @@ function mountStudy(study, points, demo = false, library = null) {
         : 'No pathway gene sets loaded for this study.'
       : '';
   }
-  describeStudy(study, demo);
   state = {
     study,
     demo,
@@ -820,6 +736,7 @@ function mountStudy(study, points, demo = false, library = null) {
     progress: visit === 'pre' ? 0 : 1
   };
   state.axisLabels = study.map.axisLabels || [state.embeddingLabel + ' 1', state.embeddingLabel + ' 2'];
+  refreshStudyOverview();
   render();
   scene.reset();
   $('busy').hidden = true;

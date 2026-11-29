@@ -544,11 +544,12 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       dialog.querySelector('h2').textContent = previous ? 'Study settings' : 'Review your study';
       ui.build.textContent = previous ? 'Apply changes' : 'Explore study';
       const detected = detectRoles(schema.obsColumns);
-      const organismColumn = schema.obsColumns.find(({ name }) =>
+      const organismColumn = schema.obsColumns.find(({ name, kind, isIndex }) =>
+        !isIndex && ['string', 'categorical', 'numeric'].includes(kind) &&
         /^(organism|species|organism_ontology_term_id)$/i.test(name)
       );
       species = organismColumn
-        ? speciesFor(await worker.request('levels', { name: organismColumn.name }))
+        ? speciesFor(await worker.request('levels', { name: organismColumn.name }).catch(() => []))
         : '';
       if (epoch !== active) return;
       ui.technical.checked = false;
