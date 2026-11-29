@@ -9,7 +9,7 @@ import h5py
 import numpy as np
 import pytest
 import test_interactive_atlas as atlas
-from anndata.io import sparse_dataset
+from scipy.sparse import csr_matrix
 
 chromium_browser = atlas.browser
 
@@ -23,15 +23,24 @@ def observed_values(path):
         shared = [s for s in symbols if columns.count(s) == 1]
         indices = sorted(columns.index(s) for s in shared)
         gene_column = indices.index(columns.index("HLA-DRA"))
-        matrix = sparse_dataset(f["layers/log1p_norm"])
-        assert matrix.shape[0] == 141_553
-        # Process every row in original H5AD order, retaining the requested measured columns.
-        gene = np.empty(matrix.shape[0])
-        scores = np.empty(matrix.shape[0])
-        for start in range(0, len(gene), 2048):
-            x = matrix[start : start + 2048, :][:, indices].toarray().astype(float)
-            gene[start : start + len(x)] = x[:, gene_column]
-            scores[start : start + len(x)] = x.mean(axis=1)
+        matrix = f["layers/log1p_norm"]
+        assert matrix.attrs["encoding-type"] == "csr_matrix"
+        n_cells, n_genes = matrix.attrs["shape"]
+        assert n_cells == 141_553 and n_genes == len(columns)
+        # Read every row of the original CSR layer, retaining the requested measured columns.
+        gene = np.empty(n_cells)
+        scores = np.empty(n_cells)
+        for start in range(0, n_cells, 2048):
+            end = min(start + 2048, n_cells)
+            pointers = matrix["indptr"][start : end + 1]
+            entries = slice(pointers[0], pointers[-1])
+            block = csr_matrix(
+                (matrix["data"][entries], matrix["indices"][entries], pointers - pointers[0]),
+                shape=(end - start, n_genes),
+            )
+            x = block[:, indices].toarray().astype(float)
+            gene[start:end] = x[:, gene_column]
+            scores[start:end] = x.mean(axis=1)
 
         def column(name):
             d = f["obs/" + name]

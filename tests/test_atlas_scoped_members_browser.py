@@ -10,6 +10,8 @@ import pytest
 import test_interactive_atlas as atlas
 from test_atlas_h5ad_export_browser import open_study
 
+from sctrial.interactive._study import read_elem
+
 chromium_browser = atlas.browser
 public_h5ad = atlas.public_h5ad
 
@@ -22,9 +24,9 @@ def test_member_charts_follow_participants_and_other_observations(chromium_brows
         pytest.skip("Set SCTRIAL_TEST_AML_H5AD to the complete processed GSE116256 H5AD.")
     path = Path(filename)
     with h5py.File(path) as f:
-        obs = ad.io.read_elem(f["obs"])
-        var = ad.io.read_elem(f["var"])
-        matrix = ad.io.read_elem(f["layers/log1p_norm"])
+        obs = read_elem(f["obs"])
+        var = read_elem(f["var"])
+        matrix = read_elem(f["layers/log1p_norm"])
     with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as ctx:
         page = ctx.new_page()
         errors = []

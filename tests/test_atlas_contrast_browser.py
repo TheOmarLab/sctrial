@@ -10,12 +10,13 @@ import numpy as np
 import pytest
 import test_interactive_atlas as atlas
 
+from sctrial.interactive._study import read_elem
+
 chromium_browser = atlas.browser
 public_h5ad = atlas.public_h5ad
 
 
 def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chromium_browser):
-    import anndata as ad
     from playwright.sync_api import expect
 
     filename = os.environ.get("SCTRIAL_TEST_TNBC_H5AD")
@@ -23,7 +24,7 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         pytest.skip("Set SCTRIAL_TEST_TNBC_H5AD to the complete GSE169246 H5AD.")
     path = Path(filename)
     with h5py.File(path) as h5:
-        obs = ad.io.read_elem(h5["obs"])
+        obs = read_elem(h5["obs"])
     person = obs[obs.participant_id.eq("P005")]
     counts = person.groupby("visit", observed=True).size().to_dict()
     assert counts == {"Pre": 4432, "Post": 3742}
@@ -121,13 +122,12 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
 def test_reverse_visit_contrast_for_one_arm_recomputes_signed_density(
     chromium_browser, public_h5ad
 ):
-    import anndata as ad
     from playwright.sync_api import expect
 
     path, _ = public_h5ad
     arm = "Paclitaxel"
     with h5py.File(path) as h5:
-        obs = ad.io.read_elem(h5["obs"])
+        obs = read_elem(h5["obs"])
     selected = obs[obs.arm == arm]
     fractions = (selected.cell_type == "CD8 T cell").groupby(selected.visit, observed=True).mean()
     delta = 100 * (fractions["Follow-up"] - fractions["Pre-treatment"])
