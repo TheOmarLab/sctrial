@@ -125,18 +125,29 @@ def build():
     worker += (
         MODULE_LOADER
         + """
-// Queue the first File message during asynchronous module initialization.
-const pending = [];
-self.onmessage = event => pending.push(event);
-(async () => {
+// WebKit can open a standalone file while denying its worker access to picker files.
+// Check the actual source before starting HDF5, which uses synchronous range reads.
+self.onmessage = async first => {
+  const pending = [first];
+  self.onmessage = event => pending.push(event);
   try {
+    const file = first.data.file;
+    if (self.location.origin === 'null' && file instanceof Blob && file.size) {
+      try {
+        new FileReaderSync().readAsArrayBuffer(file.slice(0, 8));
+      } catch (error) {
+        if (error.name !== 'NotReadableError' && error.name !== 'SecurityError') throw error;
+        throw Error('This browser blocked access to your H5AD in the downloaded atlas. ' +
+          'Open this HTML file in Chrome or Edge, use the hosted atlas, or open the file locally ' +
+          'with python -m sctrial.interactive study.h5ad.');
+      }
+    }
     await import(await makeURL('import-worker.js'));
-    for (const event of pending.splice(0)) self.onmessage(event);
   } catch (error) {
     self.onmessage = ({data}) => self.postMessage({id: data.id, error: error.message});
-    for (const event of pending.splice(0)) self.onmessage(event);
   }
-})();
+  for (const event of pending) self.onmessage(event);
+};
 """
     )
     assets.clear()

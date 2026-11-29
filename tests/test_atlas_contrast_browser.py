@@ -44,6 +44,21 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         settings.get_by_role("button", name="Add gene").click()
         settings.get_by_role("button", name="Explore study").click()
         expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+
+        def reload_study():
+            page.reload()
+            try:
+                expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+            except AssertionError as error:
+                visible = page.locator(
+                    "#busy:visible, #sessionNotice:visible, #sessionSaveStatus, "
+                    "dialog[open] h2, dialog[open] [data-im=error]:visible, "
+                    "dialog[open] [data-im=status]:visible, dialog[open] [data-scan=live]"
+                ).all_text_contents()
+                raise AssertionError(
+                    f"TNBC recovery stopped with browser status {visible!r} and page errors {errors!r}"
+                ) from error
+
         nav = page.get_by_role("group", name="Browse study contrasts")
         browse = nav.get_by_label("Browse by")
         browse.select_option("participant")
@@ -120,8 +135,7 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         expect(page.locator("#sessionSaveStatus")).to_have_attribute(
             "data-session-state", "saved", timeout=120_000
         )
-        page.reload()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        reload_study()
         expect(split).to_have_value("obsVisit", timeout=120_000)
         expect(nav.get_by_role("combobox", name="Study field")).to_have_value("response")
         expect(participant.locator("option:checked")).to_have_text("P005")
@@ -146,8 +160,7 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         measured = page.locator(".pw-matrix [data-pw-value]")
         expect(measured.first).to_be_visible(timeout=120_000)
         saved = measured.evaluate_all("nodes => nodes.map(n => n.dataset.pwValue)")
-        page.reload()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        reload_study()
         expect(chart).to_have_value("dots", timeout=120_000)
         expect(split).to_have_value("visit")
         expect(page.locator(".pw-matrix-scope")).to_contain_text("P005", timeout=90_000)
@@ -174,7 +187,7 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         page.get_by_role("button", name="Zoom in all maps").click()
         scale = page.locator("#facetMaps [data-mv=ruler]")
         expect(scale).to_contain_text("1.4×")
-        page.reload()
+        reload_study()
         expect(change).to_have_attribute("aria-pressed", "true", timeout=120_000)
         expect(scale).to_contain_text("1.4×")
         expect(participant.locator("option:checked")).to_have_text("P005")
