@@ -24,9 +24,8 @@
 .im-kicker,
 .im-path-title small {
   color: #91c9b9;
-  font: 10px var(--mono, monospace);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 11px var(--sans);
+  letter-spacing: 0.02em;
 }
 .im-head button {
   color: #a7b8c0;
@@ -42,7 +41,7 @@
   font-size: 29px;
 }
 .im-dialog p {
-  font: 14px/1.5 var(--sans, Arial, sans-serif);
+  font: 14px/1.5 var(--sans);
   color: #b9c7cb;
 }
 .im-drop {
@@ -123,6 +122,7 @@
   font-size: 12px;
 }
 .im-grid select,
+.im-record-term,
 .im-dialog .im-add input,
 .im-axis input,
 .im-dialog textarea {
@@ -136,7 +136,7 @@
   padding: 7px 8px;
   margin-top: 3px;
   min-height: 34px;
-  font: 13px var(--sans, Arial, sans-serif);
+  font: 13px var(--sans);
 }
 .im-axis {
   margin-top: 9px;
@@ -159,7 +159,7 @@
   margin: 7px 0;
 }
 .im-chips button {
-  font: 11px var(--mono, monospace);
+  font: 11px var(--sans);
   border: 1px solid #3e635a;
   border-radius: 4px;
   padding: 4px 7px;
@@ -193,7 +193,7 @@
   accent-color: #64dcb0;
 }
 .im-paths small {
-  font: 10px var(--mono, monospace);
+  font: 11px var(--sans);
 }
 .im-pages {
   display: flex;
@@ -430,7 +430,7 @@
   gap: 14px;
 }
 .im-scan-head {
-  font: 10px var(--mono, monospace);
+  font: 11px var(--sans);
   color: #9fb2b1;
 }
 .im-scan-head [data-scan='file'] {
@@ -445,8 +445,7 @@
   align-items: center;
   gap: 7px;
   color: var(--im-ink);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 .im-scan-tag::before {
   content: '';
@@ -497,13 +496,13 @@
 }
 .im-dial-face strong {
   color: #e7ffce;
-  font: 500 31px/1.1 var(--mono, monospace);
-  letter-spacing: -0.075em;
+  font: 500 31px/1.1 var(--sans);
+  letter-spacing: -0.035em;
   font-variant-numeric: tabular-nums;
 }
 .im-dial-face span {
   color: #a7bfa9;
-  font: 10px var(--sans, sans-serif);
+  font: 11px var(--sans);
 }
 .im-progress:not(.im-determinate) .im-dial::before {
   background: conic-gradient(transparent 0deg, #516956 210deg, #d4f2a8 330deg, #2f483a 335deg);
@@ -520,16 +519,15 @@
   }
 }
 .im-scan-eyebrow {
-  font: 10px var(--mono, monospace);
-  letter-spacing: 0.09em;
+  font: 11px var(--sans);
+  letter-spacing: 0.02em;
   color: #99b8aa;
-  text-transform: uppercase;
 }
 .im-progress .im-scan-readout h2 {
   color: #f2f7e9;
   font-size: clamp(24px, 3.6vw, 34px);
   line-height: 1.04;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
   margin: 7px 0 8px;
 }
 .im-progress .im-scan-readout p {
@@ -574,7 +572,7 @@
   display: block;
 }
 .im-scan-observed strong {
-  font: 500 clamp(13px, 2.6vw, 18px) / 1.2 var(--mono, monospace);
+  font: 500 clamp(13px, 2.6vw, 18px) / 1.2 var(--sans);
   color: #e6efe4;
   overflow-wrap: anywhere;
 }
@@ -591,7 +589,7 @@
   padding-top: 12px;
 }
 .im-scan-foot > span {
-  font-family: var(--mono, monospace);
+  font-family: var(--sans);
   overflow-wrap: anywhere;
 }
 .im-scan-foot button {
@@ -629,7 +627,7 @@
     font-size: 22px;
   }
   .im-scan-head {
-    font-size: 9px;
+    font-size: 10px;
   }
   .im-scan-readout p {
     font-size: 12px;
@@ -677,7 +675,7 @@
 .im-run-count {
   margin-top: 14px;
   color: #c0d6c8;
-  font: 12px var(--mono, monospace);
+  font: 12px var(--sans);
   font-variant-numeric: tabular-nums;
 }
 .gsea-view .im-scan-head [data-scan="file"] {
@@ -690,7 +688,7 @@
   margin-top: 7px;
   padding: 4px 0;
   color: #a2ebd2;
-  font: 550 12px/1.4 var(--sans, sans-serif);
+  font: 550 12px/1.4 var(--sans);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

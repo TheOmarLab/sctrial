@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 import anndata as ad
@@ -84,7 +85,7 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
         expect(dialog.locator("[data-gs=result]")).to_be_visible(timeout=150_000)
         dialog.get_by_role("button", name="Close GSEA").click()
         picker.select_option("B")
-        expect(page.locator("#resultHeaderScope")).to_contain_text("B ·")
+        expect(page.locator("#resultHeaderScope")).to_have_text("B")
         expect(page.locator("#resultHeaderVisits")).to_have_text("Pre → Post")
         forward_b_id = page.locator("#resultSet").input_value()
         assert forward_b_id != ctl_id
@@ -193,7 +194,40 @@ def check_scope_navigation(page, runs):
     expect(heatmap).to_be_visible()
     # The first column holds pathway names. Overall is a different analysis.
     expect(heatmap.locator("thead th")).to_have_count(len(populations) + 1)
-    assert {cell.inner_text() for cell in heatmap.locator("thead th").all()[1:]} == set(populations)
+    assert set(heatmap.locator(".ep-heat-heading").all_text_contents()) == set(populations)
+    for subtitle in heatmap.locator("thead .ep-panel-context").all():
+        expect(subtitle).to_contain_text("Post − Pre")
+
+    # Compare by cell type accepts the independently calculated all-cell result.
+    group = chart.locator("[data-ep-control=group]")
+    group.select_option("record")
+    group.select_option("population")
+    population_labels = set(populations) | {"Overall (all cells)"}
+    assert set(heatmap.locator(".ep-heat-heading").all_text_contents()) == population_labels
+    for mode in ("NES bars", "Dot plot", "Running ES"):
+        chart.get_by_role("button", name=mode, exact=True).click()
+        chart.get_by_role("button", name="Side by side", exact=True).click()
+        group.select_option("population")
+        headings = set()
+        while True:
+            for panel in chart.locator(".ep-side-panel").all():
+                label = panel.locator(".ep-panel-name").inner_text()
+                headings.add(label)
+                expect(panel.locator(".ep-panel-context")).to_have_text("Post − Pre")
+                expect(panel).to_have_attribute(
+                    "aria-label", re.compile(re.escape(label) + ", Post − Pre")
+                )
+            turn = chart.locator("[data-ep-control=next-panels]")
+            if not turn.count() or turn.is_disabled():
+                break
+            turn.click()
+        assert headings == population_labels
+        if mode == "Running ES":
+            expect(chart.locator(".ep-common-pathway")).to_have_attribute(
+                "title", b_cell["results"].loc[pathway, "label"]
+            )
+            expect(chart.locator(".ep-side-panel .ep-curve h3")).to_have_count(0)
+        chart.get_by_role("button", name="Single plot", exact=True).click()
 
     chart.get_by_role("button", name="NES bars", exact=True).click()
     choose_result(overall_id, absent)

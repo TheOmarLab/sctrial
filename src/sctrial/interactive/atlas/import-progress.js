@@ -58,7 +58,8 @@ export function createImportProgress(cancel) {
     reset();
     panel.hidden = false;
     ui.file.textContent = context.name;
-    ui.cells.textContent = format.format(context.cells);
+    ui.cells.parentElement.hidden = !Number.isFinite(context.cells);
+    ui.cells.textContent = Number.isFinite(context.cells) ? format.format(context.cells) : '';
     ui.cellScope.textContent = 'cells in file';
     ui.genes.parentElement.hidden = !context.features;
     ui.genes.textContent = context.features ? format.format(context.features) : '';
@@ -72,7 +73,10 @@ export function createImportProgress(cancel) {
     const percent = pct && +pct[1] <= 100 ? +pct[1] : null;
     const chosen = text.match(/Ranking genes across\s+(.+?)\s+cells/);
     let stage, detail;
-    if (chosen) {
+    if (text.startsWith('Restoring ')) {
+      stage = text;
+      detail = 'Opening your saved file and study settings on this device.';
+    } else if (chosen) {
       stage = 'Ranking genes';
       detail =
         context.metric === 'mean'

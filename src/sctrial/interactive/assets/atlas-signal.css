@@ -93,7 +93,7 @@
   height: 12px;
   position: relative;
   margin: 0 5px;
-  font: 10px/1.1 var(--mono, monospace);
+  font: 10px/1.1 var(--sans);
   color: #bac7c8;
 }
 .at-signal-tick {
@@ -236,7 +236,7 @@
   stroke: #131c20;
   stroke-width: 3px;
   paint-order: stroke fill;
-  font: 10px/1 var(--mono, monospace);
+  font: 10px/1 var(--sans);
 }
 
 .at-signal-announcement {

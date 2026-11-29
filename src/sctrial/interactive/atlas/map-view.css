@@ -129,7 +129,7 @@
 .mv-list-pages small,
 .mv-check-list > small {
   color: #a8c1c3;
-  font: 11px var(--mono);
+  font: 11px var(--sans);
 }
 .mv-check-tools input {
   flex: 1;
@@ -312,7 +312,7 @@
   font-weight: 600;
 }
 .mv-panel-count {
-  font: 10px var(--mono);
+  font: 11px var(--sans);
   color: #adc3c9;
   white-space: nowrap;
 }
@@ -354,7 +354,7 @@
 }
 .mv-ruler,
 .mv-paging {
-  font: 10px var(--mono);
+  font: 11px var(--sans);
   color: #bacdd1;
 }
 .mv-ruler {
@@ -462,7 +462,7 @@
     font-size: 11px;
   }
   .mv-panel-count {
-    font-size: 9px;
+    font-size: 10px;
   }
   .mv-plot-box {
     height: 145px;
@@ -524,7 +524,7 @@
   flex-wrap: wrap;
   gap: 4px;
   color: #bdcfd4;
-  font: 10px/1.35 var(--mono);
+  font: 11px/1.35 var(--sans);
 }
 .mv-colorbar {
   width: 62px;
@@ -619,7 +619,7 @@
   line-height: 1.25;
 }
 .mv-cell-ratio {
-  font-family: var(--mono);
+  font-family: var(--sans);
 }
 .mv-share-bar {
   position: relative;
@@ -674,7 +674,7 @@
     margin-bottom: 7px;
   }
   .mv-plot-key {
-    font-size: 9px;
+    font-size: 10px;
   }
   .mv-select {
     display: grid;
@@ -712,7 +712,7 @@
   .mv-cell-ratio,
   .mv-change-line,
   .mv-mean-line {
-    font-size: 9px;
+    font-size: 10px;
   }
 }
 .mv-endpoint-label {

@@ -47,8 +47,13 @@
 .ep-side-panel {
   border: 1px solid var(--ep-rule); border-radius: 7px; padding: 10px; min-width: 0;
 }
-.ep-side-panel > h3 { font-size: 15px; margin: 0; overflow-wrap: anywhere; }
-.ep-panel-context { color: var(--ep-muted); font-size: 11px; margin: 3px 0 12px; overflow-wrap: anywhere; }
+.ep-side-panel > .ep-panel-name {
+  color: var(--ep-ink); font-size: 18px; line-height: 1.25; margin: 0; overflow-wrap: anywhere;
+}
+.ep-common-pathway { font-size: 17px; line-height: 1.3; margin: 9px 0; overflow-wrap: anywhere; }
+.ep-panel-context { color: var(--ep-muted); font-size: 13px; line-height: 1.4; margin: 3px 0 12px; overflow-wrap: anywhere; }
+.ep-heat-heading { color: var(--ep-ink); font-size: 13px; font-weight: 650; }
+.ep-heat thead .ep-panel-context { font-size: 12px; margin: 3px 0 0; }
 .ep-side-panel .ep-term { font-size: 11px; }
 .ep-panel-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
 .ep-panel-pages button { border: 1px solid var(--ep-rule); border-radius: 4px; padding: 4px 7px; }
@@ -88,7 +93,7 @@
 }
 .ep-scale {
   color: var(--ep-muted);
-  font: 500 10px var(--mono, monospace);
+  font: 500 10px var(--sans);
   padding: 0 7px 5px;
 }
 .ep-scale > :last-child,
@@ -164,7 +169,7 @@
   border: 1.5px solid var(--ep-color);
 }
 .ep-num {
-  font: 550 11px var(--mono, monospace);
+  font: 550 11px var(--sans);
 }
 .ep-dot-key,
 .ep-heat-legend {
@@ -245,7 +250,7 @@
   overflow-wrap: anywhere;
 }
 .ep-record-label strong { color: var(--ep-ink); }
-.ep-record-label small, .ep-run-label { font: 11px/1.4 var(--mono); }
+.ep-record-label small { font-size: 12px; line-height: 1.4; }
 .ep-record-options input {
   flex: 0 0 auto;
   width: 15px;
@@ -318,7 +323,7 @@
   border-radius: 3px;
   color: #ffffff;
   background-color: var(--ep-cell);
-  font: 550 11px var(--mono, monospace);
+  font: 550 11px var(--sans);
   cursor: pointer;
 }
 .ep-heat tr.is-selected th {
@@ -404,12 +409,12 @@ body:has(#resultProjection:not([hidden]) .ep-scope-pending) :is(#resultStats, #r
 .ep-curve h3 { margin: 0 0 3px; line-height: 1.25; }
 .ep-curve-figure { margin: 14px 0 4px; }
 .ep-curve svg { display: block; width: 100%; max-height: 320px; cursor: crosshair; }
-.ep-curve svg text { fill: var(--ep-muted); font: 13px var(--mono, monospace); }
+.ep-curve svg text { fill: var(--ep-muted); font: 13px var(--sans); }
 .ep-curve .ep-guide { stroke: var(--ep-rule); }
 .ep-rank-cursor { stroke: var(--ep-muted); stroke-dasharray: 3 3; }
 .ep-curve input[type=range] { display: block; width: 100%; margin: 5px 0; accent-color: var(--ep-pos); }
 .ep-curve-summary, .ep-rank-readout {
-  color: var(--ep-muted); font: 12px var(--mono, monospace);
+  color: var(--ep-muted); font: 12px var(--sans);
 }
 .ep-curve-summary { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 @container (max-width: 400px) {

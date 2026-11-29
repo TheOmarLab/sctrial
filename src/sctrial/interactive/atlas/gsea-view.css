@@ -99,7 +99,7 @@
   border-radius: 5px;
   padding: 8px;
   min-height: 37px;
-  font: 13px var(--sans, sans-serif);
+  font: 13px var(--sans);
 }
 .gs-form select {
   margin-top: 3px;
@@ -211,13 +211,13 @@
 }
 .gs-set-name {
   color: #dce9e6;
-  font: 12px/1.35 var(--sans, sans-serif);
+  font: 12px/1.35 var(--sans);
   font-weight: 550;
   overflow-wrap: anywhere;
 }
 .gs-set strong {
   color: var(--gs-bar);
-  font: 11px var(--mono, monospace);
+  font: 11px var(--sans);
 }
 .gs-track {
   grid-column: 1/-1;
@@ -257,7 +257,7 @@
 }
 .gs-facts dd {
   margin: 1px 0 0;
-  font: 13px var(--mono, monospace);
+  font: 13px var(--sans);
   color: #e1eeea;
 }
 .gs-curve {
@@ -325,7 +325,7 @@
 }
 .gs-table-scroll td {
   text-align: right;
-  font-family: var(--mono, monospace);
+  font-family: var(--sans);
   white-space: nowrap;
 }
 .gs-table-scroll :is(td, th):first-child {
@@ -335,7 +335,7 @@
 .gs-table-scroll button {
   text-align: left;
   padding: 4px 0;
-  font: 12px var(--sans, sans-serif);
+  font: 12px var(--sans);
   overflow-wrap: anywhere;
 }
 .gs-table-scroll button[aria-pressed='true'] {
@@ -427,7 +427,7 @@
   background: #0d1921;
   padding: 6px;
   color: #dae9e4;
-  font: 13px var(--sans, sans-serif);
+  font: 13px var(--sans);
 }
 .gs-settings fieldset:disabled {
   opacity: 0.65;

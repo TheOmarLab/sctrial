@@ -8,7 +8,9 @@ import { renderPanelEvidence } from './panel-evidence.js';
 import { createContrastSlider } from './contrast-slider.js';
 import { createSelectedFeatures } from './selected-features.js';
 import { createPathwayResults } from './pathway-results.js';
-import { setEnrichmentPlotType } from './enrichment-plots.js';
+import { setEnrichmentPlotType, getEnrichmentPlotState, restoreEnrichmentPlotState } from './enrichment-plots.js';
+import { createSessionStore } from './session-store.js';
+import { createViewCheckpoint } from './session-view.js';
 import { viewSummary, resetViewSummary } from './view-scope.js';
 import { renderStudyOverview } from './study-overview.js';
 import { renderEvidence, selectEvidenceGene } from './evidence.js';
@@ -85,6 +87,107 @@ let pendingExport;
 const lazySignals = new Map();
 let mountVersion = 0;
 let zoom = 1;
+const sessionStore = createSessionStore();
+let savedLibrary = null;
+const savingLibraries = new Set();
+const checkpoint = createViewCheckpoint(sessionStore, () => studyLibrary === savedLibrary ? studyLibrary : null,
+  captureView, reportSessionError);
+
+function sessionStatus(message, phase, library = savedLibrary) {
+  $('sessionStorageTools').hidden = false;
+  $('sessionSaveStatus').textContent = message;
+  $('sessionSaveStatus').dataset.sessionState = phase;
+  $('forgetSession').disabled = !library?.sessionId;
+}
+function reportSessionError(message, library = savedLibrary) {
+  if (library) savingLibraries.delete(library);
+  if (library && library !== savedLibrary) return;
+  const text = (message || 'Browser storage is unavailable.') +
+    (library?.resultsOnly ? ' Keep the original H5AD to reopen these results.' :
+      ' Use Download updated H5AD to keep completed runs.');
+  $('sessionNotice').hidden = false;
+  $('sessionNotice').textContent = text;
+  sessionStatus(text, 'error');
+}
+window.addEventListener('beforeunload', event => {
+  if (!savingLibraries.size) return;
+  event.preventDefault();
+  event.returnValue = '';
+});
+function captureView() {
+  if (!state || state.demo || !studyLibrary) return null;
+  const plot = state.layer === 'pathway' && resultBrowser.plotting();
+  return {
+    layer: state.layer, arm: state.arm, visit: state.visit, pop: state.pop,
+    gene: state.gene, pathway: state.pathway, member: state.member, projection: state.projection,
+    lens: state.compare, features: state.selectedFeatures?.savedSelections() || [],
+    map: mapViews.snapshot(), browse: slider.snapshot(), profile: pathwayScene.snapshot(),
+    camera: scene.snapshot?.(),
+    result: plot ? { record: resultBrowser.active().id, term: resultBrowser.selectedTerm(), page: resultBrowser.currentPage(),
+      plot: getEnrichmentPlotState($('resultBars')) } : null
+  };
+}
+async function applySavedView(view) {
+  if (!view || !state || !studyLibrary) return;
+  const library = studyLibrary, version = mountVersion;
+  const current = () => version === mountVersion && library === studyLibrary;
+  const selections = state.selectedFeatures;
+  for (const feature of view.features || []) selections?.remember(feature);
+  const pop = view.pop === ALL_CELL_TYPES || state.study.populations.some(p => p.id === view.pop) ? view.pop : state.pop;
+  const visit = state.study.visits.some(v => v.id === view.visit) ? view.visit : state.visit;
+  change({ pop, arm: state.study.arms.some(a => a.id === view.arm) ? view.arm : state.arm, visit,
+    progress: visit === 'post' ? 1 : 0, compare: Boolean(view.lens) });
+  for (const kind of ['gene', 'pathway']) {
+    const id = view[kind];
+    if (id && selections?.resolve(kind, id)) {
+      if (!state.study.features.some(f => f.id === id && f.kind === kind)) await measureSelection(kind, id);
+      else state = { ...state, [kind]: id };
+      if (!current()) return;
+    }
+  }
+  const layer = ['composition','expression','pathway'].includes(view.layer) ? view.layer : 'composition';
+  change({ layer, projection: view.projection === 'map' ? 'map' : 'members', member: view.member ?? state.member });
+  if (view.map) await mapViews.restore(view.map);
+  if (!current()) return;
+  if (view.browse) slider.restore(view.browse);
+  if (view.profile) await pathwayScene.restore(view.profile);
+  if (!current()) return;
+  if (view.camera) scene.restore?.(view.camera);
+  if (layer === 'pathway' && view.result && resultBrowser.choices().some(r => r.id === view.result.record)) {
+    await resultBrowser.choose(view.result.record, view.result.term, view.result.page);
+    if (current() && view.result.plot) restoreEnrichmentPlotState($('resultBars'), view.result.plot);
+  }
+}
+async function rememberRun(record) {
+  const library = studyLibrary;
+  resultBrowser.add(record);
+  if (!library) return;
+  // A fast first run can finish while the original H5AD is still being saved.
+  if (library.storageReady) await library.storageReady;
+  if (!library.sessionId) return;
+  savingLibraries.add(library);
+  try {
+    const written = await sessionStore.saveRun(library.sessionId, record);
+    if (!written) throw Error('The saved study was cleared before this run could be stored.');
+  } catch (error) {
+    reportSessionError(error.message, library);
+  } finally {
+    savingLibraries.delete(library);
+  }
+}
+function sessionReady(library) {
+  savingLibraries.delete(library);
+  if (!library.resultsOnly && library !== studyLibrary) return;
+  savedLibrary = library;
+  if (location.hash === '#open') {
+    const url = new URL(location.href);
+    url.hash = '';
+    history.replaceState(history.state, '', url.href);
+  }
+  sessionStatus('This browser can restore the study and its completed GSEA runs after refresh.', 'saved', library);
+  $('sessionNotice').hidden = true;
+  checkpoint.schedule();
+}
 
 function currentMapPanel() {
   return state && (state.faceted || mapViews?.usesSingleScene) ? activePanel : null;
@@ -448,6 +551,7 @@ function render() {
   );
   paintResultInspector();
   slider?.refresh();
+  checkpoint.schedule();
 }
 function selectPanel(panel, { activate = false } = {}) {
   if (activePanel === panel) return;
@@ -875,6 +979,8 @@ function mountStudy(study, points, demo = false, library = null) {
   const previous = library?.sameFile ? state : null;
   studyLibrary?.close();
   studyLibrary = library;
+  savedLibrary = library;
+  $('sessionStorageTools').hidden = !library;
   cancelFeatureRead();
   resultBrowser.reset(library);
   analysis = library?.analysis;
@@ -882,7 +988,10 @@ function mountStudy(study, points, demo = false, library = null) {
   resetViewSummary();
   const visitsSwapped = Boolean(previous && library.visitsSwapped);
   mapViews.reset(visitsSwapped);
-  if (!visitsSwapped) slider.reset();
+  if (!visitsSwapped) {
+    slider.reset();
+    pathwayScene.reset();
+  }
   lazySignals.clear();
   mountVersion++;
   detailKey = '';
@@ -1123,7 +1232,7 @@ async function start() {
     onEditCollection: () => importer.open({ remap: true, section: 'collection' })
   });
   gseaView = createGseaView({
-    onComplete: (record) => resultBrowser.add(record),
+    onComplete: rememberRun,
     onView: (id, rowId, plot) => {
       if (plot) setEnrichmentPlotType($('resultBars'), plot);
       return resultBrowser.choose(id, rowId);
@@ -1154,6 +1263,20 @@ async function start() {
     }
   });
   importer = setupImporter({
+    sessionStore,
+    onSessionSaving(library) {
+      savedLibrary = library;
+      savingLibraries.add(library);
+      sessionStatus('Saving the study on this device…', 'saving', library);
+      setTimeout(() => {
+        if (savedLibrary === library && savingLibraries.has(library)) {
+          $('sessionNotice').textContent = 'Saving this study for refresh. Keep the tab open until the save finishes.';
+          $('sessionNotice').hidden = false;
+        }
+      }, 750);
+    },
+    onSessionReady: sessionReady,
+    onSessionError: reportSessionError,
     onStudy: mountStudy,
     onLibraryChange(patch, session) {
       if (session !== studyLibrary) return false;
@@ -1198,7 +1321,46 @@ async function start() {
   });
   events();
   $('openH5ad').disabled = false;
+  $('forgetSession').onclick = async () => {
+    const library = savedLibrary;
+    if (!library?.sessionId) return;
+    if (!window.confirm('Remove this browser’s saved study and GSEA runs? Your current open study and H5AD files will stay available.')) return;
+    const id = library.sessionId;
+    try {
+      await sessionStore.clear(id);
+      if (savedLibrary !== library) return;
+      library.sessionId = null;
+      savingLibraries.delete(library);
+      checkpoint.clear();
+      sessionStatus('Saved session cleared from this device.', 'cleared', library);
+    } catch (error) { reportSessionError(error.message); }
+  };
   const initial = mountVersion;
+  if (location.hash !== '#open') {
+    let saved;
+    try { saved = await sessionStore.getActive(); } catch (error) {
+      reportSessionError('This browser could not read saved studies. ' + error.message);
+    }
+    if (saved && initial === mountVersion) {
+      checkpoint.suspend(true);
+      $('busy').textContent = 'Restoring your saved study…';
+      try {
+        if (await importer.restore(saved)) {
+          if (!savedLibrary?.resultsOnly) await applySavedView(checkpoint.read(saved));
+          return;
+        }
+      } catch (error) {
+        $('busy').textContent = 'The saved study could not be restored. Use Open H5AD to reopen the file.';
+        $('visitBadge').textContent = 'Saved study';
+        $('instrument').setAttribute('aria-busy', 'false');
+        reportSessionError(error.message);
+        return;
+      } finally {
+        checkpoint.suspend(false);
+        if (state && !state.demo) checkpoint.schedule();
+      }
+    }
+  }
   if (await importer.autoOpen()) {
     if (!state) {
       $('busy').textContent = 'Open an H5AD and select two visits to explore.';

@@ -1,3 +1,5 @@
+import { nativeGseaGroup } from './population-scope.js';
+
 // All objects written below use AnnData's dict, dataframe, array and scalar encodings.
 // Gene lists are JSON arrays of exact symbols, one per row, so punctuation in identifiers is lossless.
 const namespace = 'sctrial_atlas_gsea';
@@ -152,7 +154,7 @@ export function readRunArchive(uns, adapters) {
     for (const id of entries.keys()) {
       const run = entries.get(id);
       const fields = new Set(run.keys());
-      const info = Object.fromEntries(metadataKeys.filter(k => fields.has(k)).map(k => [k, metadata(run.get(k), k)]));
+      let info = Object.fromEntries(metadataKeys.filter(k => fields.has(k)).map(k => [k, metadata(run.get(k), k)]));
       const result = run.get('results');
       const column = (frame, name) => adapters.columnValues(frame.get(name));
       const resultIds = column(result, 'pathway_id');
@@ -161,8 +163,9 @@ export function readRunArchive(uns, adapters) {
       const sequence = Number(run.get('sequence').value);
       // The earliest archives contained only population-specific runs.
       info.analysisScope ??= 'cellType';
+      info = nativeGseaGroup(info);
       const scope = {
-        analysisScope: info.analysisScope, population: info.populationLabel, arm: info.armLabel, baseline: info.visits?.[0],
+        analysisScope: info.analysisScope, population: info.populationLabel, arm: info.mapping && !info.mapping.arm ? '' : info.armLabel, baseline: info.visits?.[0],
         followup: info.visits?.[1], field: info.fieldScope?.column, fieldValue: info.fieldScope?.label,
         collection: info.collectionLabel
       };

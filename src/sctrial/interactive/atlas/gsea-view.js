@@ -1,3 +1,4 @@
+import { nativeGseaGroup } from './population-scope.js';
 import { createGseaProgress } from './import-progress.js';
 import { getRecordCurve } from './preranked-gsea.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
@@ -155,7 +156,7 @@ function plotCurve(canvas, curve) {
   if (!(limit > 0)) limit = 1;
   const x = (rank) => left + ((right - left) * rank) / n;
   const y = (value) => (top + bottom) / 2 - ((bottom - top) * value) / (2 * limit);
-  ctx.font = '11px system-ui,sans-serif';
+  ctx.font = '12px Inter,system-ui,sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   for (const tick of [limit, 0, -limit]) {
@@ -961,7 +962,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         }
         if (controller.signal.aborted || pending !== controller) return;
         const snapshotRecord = snapshot(completed, scoped, library, id);
-        onComplete(snapshotRecord);
+        await onComplete(snapshotRecord);
+        if (pending !== controller) return;
         item.record = snapshotRecord;
         item.state = 'complete';
         item.status =
@@ -1058,6 +1060,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
   };
   return {
     open(next) {
+      next = nativeGseaGroup(next);
       const sameStudy =
         context &&
         next.studyTitle === context.studyTitle &&

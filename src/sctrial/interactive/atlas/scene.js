@@ -368,6 +368,7 @@ export function createScene(
     } else invalidate();
   }
   const watcher = new ResizeObserver(measure);
+  document.fonts.ready.then(invalidate);
   watcher.observe(canvas);
   guards.forEach((el) => watcher.observe(el));
   measure();
@@ -661,7 +662,7 @@ export function createScene(
     g.lineTo(x + len, y - 4);
     g.stroke();
     g.fillStyle = '#9db1bc';
-    g.font = '9px ui-monospace, monospace';
+    g.font = '10px Inter,system-ui,sans-serif';
     g.fillText(
       String(Number(unit.toPrecision(3))) + ' ' + (layout.coordinateUnit || state.embeddingLabel),
       x,
@@ -698,13 +699,13 @@ export function createScene(
             ? 'mean ' + Intl.NumberFormat('en', { maximumSignificantDigits: 3 }).format(signal.mean)
             : '';
       const label = pop.label;
-      const fontSize = small ? 10.5 : 11.5;
+      const fontSize = small ? 11 : 12;
       g.font =
         (selectedHere ? '600 ' : '500 ') +
         fontSize +
-        'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+        'px Inter,system-ui,sans-serif';
       const nameW = g.measureText(label).width;
-      g.font = '9px ui-monospace,monospace';
+      g.font = '10px Inter,system-ui,sans-serif';
       const amountW = value ? g.measureText(value).width + 8 : 0;
       const bw = 15 + nameW + amountW,
         bh = small ? 20 : 22;
@@ -787,13 +788,13 @@ export function createScene(
       g.font =
         (selectedHere ? '600 ' : '500 ') +
         fontSize +
-        'px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif';
+        'px Inter,system-ui,sans-serif';
       g.fillStyle = selectedHere ? '#f3f7f6' : '#d6e4e8';
       g.textBaseline = 'middle';
       g.fillText(label, x + 9, y + bh / 2 + 0.5);
       if (value) {
         g.fillStyle = selectedHere ? '#c9d9e1' : '#a1b3bf';
-        g.font = '9px ui-monospace,monospace';
+        g.font = '10px Inter,system-ui,sans-serif';
         g.fillText(value, x + nameW + 16, y + bh / 2 + 0.5);
       }
       g.textBaseline = 'alphabetic';
@@ -864,7 +865,7 @@ export function createScene(
     canvas.dataset.lensInside = visit.id;
     canvas.dataset.lensCells = count;
     const maxWidth = r * 1.6;
-    g.font = '600 10px ui-monospace,monospace';
+    g.font = '600 11px Inter,system-ui,sans-serif';
     let label = 'Inside · ' + visit.label;
     if (g.measureText(label).width > maxWidth - 10) {
       while (label.length > 1 && g.measureText(label + '…').width > maxWidth - 10) label = label.slice(0,-1);
@@ -882,7 +883,7 @@ export function createScene(
     g.textBaseline = 'middle';
     g.fillStyle = accent;
     g.fillText(label, x, ly + 9);
-    g.font = '10px ui-monospace,monospace';
+    g.font = '11px Inter,system-ui,sans-serif';
     g.fillStyle = '#eef6f5';
     g.fillText(countText, x, ly + 22);
     g.restore();
@@ -1231,6 +1232,21 @@ export function createScene(
   });
   return {
     setState,
+    snapshot() {
+      // Express the center in the projection coordinate system so it survives resizing.
+      return { zoom, x: -panX / (fit * zoom), y: panY / (fit * zoom), lens: lensUnit && { ...lensUnit } };
+    },
+    restore(saved) {
+      if (!saved || ![saved.zoom, saved.x, saved.y].every(Number.isFinite)) return;
+      zoom = clamp(saved.zoom, 0.65, 10);
+      panX = -saved.x * fit * zoom;
+      panY = saved.y * fit * zoom;
+      if (saved.lens && [saved.lens.x, saved.lens.y].every(Number.isFinite))
+        lensUnit = { x: clamp(saved.lens.x, 0, 1), y: clamp(saved.lens.y, 0, 1) };
+      else lensUnit = null;
+      clearHover();
+      notifyCamera();
+    },
     zoomBy,
     reset,
     focusPopulation,

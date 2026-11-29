@@ -256,6 +256,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             "wasm": "application/wasm",
             "json": "application/json",
             "ttf": "font/ttf",
+            "woff2": "font/woff2",
             "bin": "application/octet-stream",
             "gmt": "text/plain",
             "gz": "application/gzip",

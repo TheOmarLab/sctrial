@@ -177,6 +177,11 @@ def test_inspect_all_cell_types_in_original_tnbc(chromium_browser):
                     heading = matrix.locator("thead th").nth(i + 1)
                     name = heading.locator("span").inner_text()
                     visit = heading.locator("small").inner_text()
+                    expected_group = (
+                        f"Participant {name}" if groups is people else f"response = {name}"
+                    )
+                    expect(heading).to_have_accessible_name(f"{expected_group} · {visit}")
+                    expect(matrix).to_have_accessible_description(re.compile("Chemo"))
                     seen.add((name, visit))
                     selected = gene[chemo & (groups == name) & (visits == visit)]
                     if len(selected):
@@ -214,7 +219,9 @@ def test_inspect_all_cell_types_in_original_tnbc(chromium_browser):
         split.select_option("obsVisit")
         expect(page.locator(".pw-mini-wheel")).to_have_count(4, timeout=120_000)
         assert set(page.locator(".pw-mini-wheel figcaption").all_text_contents()) == {
-            f"{group} · {visit}" for group in set(response[chemo]) for visit in ("Pre", "Post")
+            f"response = {group} · {visit}"
+            for group in set(response[chemo])
+            for visit in ("Pre", "Post")
         }
         split.select_option("single")
         expect(chart).to_have_value("radial")

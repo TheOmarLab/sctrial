@@ -11,12 +11,7 @@
   max-height: min(860px, 89dvh);
   padding: 0;
   box-shadow: 0 26px 100px #18172c45;
-  font:
-    14px/1.45 Manrope,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
+  font: 14px/1.45 var(--sans);
 }
 .local-mapping::backdrop {
   background: rgb(12 25 33 / 62%);

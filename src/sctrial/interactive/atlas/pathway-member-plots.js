@@ -131,6 +131,12 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
       active = arms.find((a) => a.id === state.arm) || arms[0];
     return ['single', 'visit'].includes(split.value) || active !== arms[0] || arms.length === 1 ? [active] : arms.slice(1);
   }
+  function groupLabel(group) {
+    const dimension = measuredDimension(split.value);
+    if (dimension === 'participant') return group.id === '-1' ? group.label : 'Participant ' + group.label;
+    if (dimension === 'obs') return field.value + ' = ' + group.label;
+    return group.label;
+  }
   function readValues(arm, visit) {
     return arm.values ? arm.values[visit.id] : model.valuesFor(arm.id, visit.id);
   }
@@ -234,7 +240,9 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
     const tiles = node('div', null, 'pw-small-radials');
     for (const col of byArm.flat()) {
       const tile = node('figure', null, 'pw-mini-wheel');
-      const label = node('figcaption', col.arm.label + ' · ' + col.visit.label);
+      const label = node('figcaption', groupLabel(col.arm) + ' · ' + col.visit.label);
+      tile.setAttribute('aria-label', label.textContent);
+      tile.setAttribute('aria-description', [model.feature.label, scope.textContent].join(' · '));
       tile.append(label);
       tile.dataset.arm = col.arm.armId ?? col.arm.id;
       tile.dataset.pwGroup = col.arm.id;
@@ -368,7 +376,9 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
       allGroups.length;
     title.textContent = model.feature.label;
     const pop = inspectorPopulation(state.study, state.pop)?.label;
-    scope.textContent = [pop, model.focus, nf.format(model.entries.length) + ' measured genes']
+    const arm = state.study.arms.find(a => a.id === state.arm);
+    scope.textContent = [pop, arm && arm !== state.study.arms[0] ? arm.label : '', model.focus,
+      split.value.startsWith('obs') ? field.value : '', nf.format(model.entries.length) + ' measured genes']
       .filter(Boolean)
       .join(' · ');
     legend.replaceChildren();
@@ -407,6 +417,7 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
       'aria-label',
       isHeat ? 'Member expression heatmap' : 'Visit dot plot of mean member expression'
     );
+    table.setAttribute('aria-description', [model.feature.label, scope.textContent].join(' · '));
     const head = node('thead'),
       r = node('tr');
     const geneHeading = node('th', 'Gene');
@@ -416,6 +427,7 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
     for (const cols of columns) {
       const c = node('th');
       c.scope = 'col';
+      c.setAttribute('aria-label', [groupLabel(cols[0].arm), ...cols.map(col => col.visit.label)].join(' · '));
       if (!['single', 'visit'].includes(split.value) || !isHeat) c.append(node('span', cols[0].arm.label));
       if (isHeat || cols.length === 1) c.append(node('small', cols[0].visit.label));
       if (!isHeat) {
@@ -523,6 +535,22 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
       void refreshLayout();
     },
     getLayout: () => ({mode: split.value, field: split.value.startsWith('obs') ? field.value : ''}),
+    snapshot() {
+      return { chart: chart.value, mode: split.value, field: split.value.startsWith('obs') ? field.value : '',
+        genePage, groupPage, query: input.value };
+    },
+    async restore(saved) {
+      if ([...chart.options].some(o => o.value === saved.chart)) chart.value = saved.chart;
+      const option = [...split.options].find(o => o.value === saved.mode && !o.disabled);
+      const fieldAvailable = [...field.options].some(o => o.value === saved.field);
+      const mode = option && (!saved.mode.startsWith('obs') || fieldAvailable) ? saved.mode : 'single';
+      const task = setLayout(mode, saved.field);
+      input.value = typeof saved.query === 'string' ? saved.query : '';
+      genePage = Number.isSafeInteger(saved.genePage) ? Math.max(0, saved.genePage) : 0;
+      groupPage = Number.isSafeInteger(saved.groupPage) ? Math.max(0, saved.groupPage) : 0;
+      paint();
+      await task;
+    },
     setLayout,
     setSelected,
     get radial() {

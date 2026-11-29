@@ -21,6 +21,7 @@ MIME = {
     ".js": "text/javascript",
     ".json": "application/json",
     ".ttf": "font/ttf",
+    ".woff2": "font/woff2",
     ".wasm": "application/wasm",
 }
 LOCAL_LITERAL = re.compile(r"""(?P<quote>["'])(?P<path>\.{1,2}/[^\s"'\\]+)(?P=quote)""")

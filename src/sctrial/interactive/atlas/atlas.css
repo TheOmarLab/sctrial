@@ -1,7 +1,8 @@
 @font-face {
-  font-family: 'Instrument Sans';
-  src: url('./fonts/instrument-sans.ttf') format('truetype');
-  font-weight: 400 700;
+  font-family: Inter;
+  src: url('./fonts/inter-variable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
   font-display: swap;
 }
 :root {
@@ -12,8 +13,7 @@
   --stroke: #2b3a42;
   --page: #0a1015;
   --panel: #101920;
-  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  --sans: 'Instrument Sans', Arial, sans-serif;
+  --sans: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 }
 * {
   box-sizing: border-box;
@@ -23,8 +23,13 @@ body {
   background: radial-gradient(ellipse at 20% -40%, #26383c 0, transparent 58%), var(--page);
   color: var(--paper);
   font: 14px/1.45 var(--sans);
+  font-optical-sizing: auto;
   min-height: 100vh;
 }
+button, input, select, textarea, table { font-variant-numeric: tabular-nums; }
+.study-stats, .field-label, .field-legend, .view-scope, .mv-panel, .mv-plot-key,
+.cell-tip, .gs-detail, .gs-result, .result-projection, .results-controls, .im-records,
+.im-progress, .pw-scene, #evidence { font-variant-numeric: tabular-nums; }
 button,
 input,
 select {
@@ -119,8 +124,8 @@ canvas:focus-visible {
   align-items: center;
   gap: 10px;
   font-size: 27px;
-  font-weight: 640;
-  letter-spacing: -1.25px;
+  font-weight: 650;
+  letter-spacing: -0.03em;
 }
 .brand svg {
   color: var(--mint);
@@ -186,9 +191,8 @@ main {
 .field-label,
 .field-legend,
 .study-stats span {
-  font: 550 10.5px/1.4 var(--mono);
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
+  font: 550 11px/1.4 var(--sans);
+  letter-spacing: 0.015em;
 }
 .kicker {
   color: #a5c6be;
@@ -214,10 +218,10 @@ p {
   margin: 0;
 }
 h1 {
-  font-size: clamp(35px, 3.55vw, 60px);
-  letter-spacing: -0.055em;
-  line-height: 1.1;
-  font-weight: 540;
+  font-size: clamp(30px, 3.05vw, 49px);
+  letter-spacing: -0.027em;
+  line-height: 1.13;
+  font-weight: 600;
   margin: 7px 0 5px;
   color: #f2f4eb;
 }
@@ -248,14 +252,14 @@ h1 {
   display: block;
   font-feature-settings: 'tnum';
   font-size: clamp(23px, 2.1vw, 36px);
-  font-weight: 485;
-  letter-spacing: -0.055em;
+  font-weight: 550;
+  letter-spacing: -0.026em;
   line-height: 1.2;
 }
 .study-stats span {
   display: block;
   color: #a0b1b8;
-  font-size: 9.5px;
+  font-size: 10px;
   margin-top: 3px;
 }
 .instrument {
@@ -393,7 +397,7 @@ select option {
   padding: 5px 9px;
   border: 1px solid #32434a;
   border-radius: 3px;
-  letter-spacing: 0.075em;
+  letter-spacing: 0.015em;
 }
 .field-slash {
   color: #62747e;
@@ -447,8 +451,8 @@ select option {
   left: 16px;
   pointer-events: none;
   color: #adbdc4;
-  font-size: 9px;
-  letter-spacing: 0.06em;
+  font-size: 10px;
+  letter-spacing: 0.015em;
 }
 .field-legend .lamp {
   width: 64px;
@@ -510,10 +514,10 @@ select option {
 .contrast-context { flex: 1 1 16ch; min-width: 0; display: grid; gap: 2px; }
 .contrast-context > span, .contrast-nav [data-visit-role]::before {
   color: #a8bbc1;
-  font: 500 9px/1.15 var(--mono, monospace);
+  font: 500 11px/1.15 var(--sans);
   letter-spacing: .035em;
 }
-.contrast-context strong { color: #e2ede9; font: 600 12px/1.3 var(--sans, sans-serif); overflow-wrap: anywhere; }
+.contrast-context strong { color: #e2ede9; font: 600 12px/1.3 var(--sans); overflow-wrap: anywhere; }
 .contrast-visits { display: flex; gap: 3px; max-width: 100%; }
 .contrast-visits button {
   min-width: 0;
@@ -522,7 +526,7 @@ select option {
   border: 1px solid #3c535c;
   border-radius: 5px;
   color: #d5e3e2;
-  font: 550 12px/1.25 var(--sans, sans-serif);
+  font: 550 12px/1.25 var(--sans);
   overflow-wrap: anywhere;
 }
 .contrast-nav [data-visit-role]::before { content: attr(data-visit-role); display: block; margin-bottom: 2px; }
@@ -534,7 +538,7 @@ select option {
 .contrast-layout-switch { display: inline-flex; flex: 0 0 auto; border: 1px solid #395660; border-radius: 5px; overflow: hidden; }
 .contrast-layout-switch button, .contrast-layout select {
   min-height: 30px; padding: 4px 8px; color: #cededb; background: #102128;
-  font: 550 12px/1.3 var(--sans, sans-serif);
+  font: 550 12px/1.3 var(--sans);
 }
 .contrast-layout-switch button[aria-pressed='true'] { color: #c0f9e0; background: #2a4941; }
 .contrast-layout label { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; color: #b3c6ca; font-size: 11px; }
@@ -542,7 +546,7 @@ select option {
 .contrast-layout :focus-visible { outline-offset: -2px; }
 .contrast-axis {
   color: #acbfc4;
-  font: 550 10px/1.2 var(--mono);
+  font: 550 11px/1.2 var(--sans);
 }
 .contrast-axis select, .contrast-jump select {
   min-width: 0;
@@ -551,7 +555,7 @@ select option {
   color: #ddf0ed;
   background: #152830;
   border-radius: 5px;
-  font: 550 12px/1.4 var(--sans, sans-serif);
+  font: 550 12px/1.4 var(--sans);
   height: 32px;
   padding: 0 5px;
 }
@@ -587,7 +591,7 @@ select option {
   min-height: 29px;
   color: #abc0c5;
   overflow-wrap: anywhere;
-  font: 550 12px/1.25 var(--sans, sans-serif);
+  font: 550 12px/1.25 var(--sans);
 }
 .contrast-stops button:hover, .contrast-jump button:hover:not(:disabled) { background: #21363c; color: white; }
 .contrast-stops button[aria-pressed='true'] {
@@ -606,7 +610,7 @@ select option {
   font: 500 20px/1 sans-serif;
 }
 .contrast-jump button:disabled { opacity: .38; }
-#contrastPosition { white-space: nowrap; color: #aec4c7; font: 10px/1 var(--mono); }
+#contrastPosition { white-space: nowrap; color: #aec4c7; font: 11px/1 var(--sans); }
 .contrast-nav [hidden] { display: none; }
 #timeTrack {
   display: block;
@@ -640,7 +644,7 @@ select option {
   .contrast-axis select { width: auto; max-width: 180px; }
   .contrast-controls { gap: 5px; }
   .contrast-jump { gap: 3px; }
-  #contrastPosition { font-size: 9px; }
+  #contrastPosition { font-size: 10px; }
   .contrast-stops button { min-height: 36px; }
   #timeTrack { height: 26px; }
 }
@@ -699,7 +703,7 @@ select option {
   line-height: 1.12;
   margin: 16px 0 4px;
   font-size: clamp(23px, 2.1vw, 32px);
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
   font-weight: 540;
 }
 .population-identity i,
@@ -716,7 +720,7 @@ select option {
   color: #98a9b1;
 }
 .selected-count {
-  font: 11px/1.55 var(--mono);
+  font: 12px/1.5 var(--sans);
   color: #a9bbc1;
   padding-bottom: 16px;
   margin: 7px 0 12px;
@@ -783,7 +787,7 @@ dialog::backdrop {
 dialog h2 {
   font-weight: 540;
   font-size: 31px;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
   margin: 9px 0 13px;
 }
 dialog h3 {
@@ -825,7 +829,7 @@ dialog p {
   background: var(--pop-color);
 }
 .pop-list .fraction {
-  font: 11px var(--mono);
+  font: 11px var(--sans);
   text-align: right;
   color: #c5d5d5;
 }
@@ -1000,7 +1004,7 @@ body.map-expanded .field {
     gap: 11px;
   }
   .kicker {
-    font-size: 9px;
+    font-size: 10px;
   }
   h1 {
     font-size: 35px;
@@ -1024,11 +1028,11 @@ body.map-expanded .field {
     padding: 0;
   }
   .study-stats strong {
-    font: 600 12px var(--mono);
+    font: 600 12px var(--sans);
     letter-spacing: -0.03em;
   }
   .study-stats span {
-    font-size: 9px;
+    font-size: 10px;
     margin: 0;
     letter-spacing: 0.035em;
   }
@@ -1068,7 +1072,7 @@ body.map-expanded .field {
     height: 32px;
   }
   .field-label {
-    font-size: 9px;
+    font-size: 10px;
     gap: 6px;
   }
   .ref-button span:not([data-icon]) {
@@ -1084,7 +1088,7 @@ body.map-expanded .field {
     font-size: 10px;
   }
   .field-legend {
-    font-size: 8px;
+    font-size: 10px;
     left: 10px;
   }
   .study-stats .visits {
@@ -1225,7 +1229,7 @@ body.map-expanded .field {
   min-width: 0;
 }
 .field-n:not(:empty) {
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.025em;
   color: #9fb2b9;
   border-left: 1px solid #47585d;
@@ -1294,7 +1298,7 @@ body.map-expanded .field {
     right: 46px;
   }
   .field[data-projection='members'] .field-label {
-    font-size: 8px;
+    font-size: 10px;
     padding: 5px;
   }
   .field[data-projection='members'] #projectionType,
@@ -1483,7 +1487,7 @@ body.map-expanded .field {
 .view-scope {
   color: #a6cdc4;
   margin-bottom: 6px;
-  font: 550 10.5px/1.4 var(--mono);
+  font: 550 11px/1.4 var(--sans);
   overflow-wrap: anywhere;
 }
 .current-view .study-stats { justify-content: flex-end; }

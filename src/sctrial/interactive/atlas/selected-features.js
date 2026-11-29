@@ -8,6 +8,7 @@ export function createSelectedFeatures(session, initialFeatures = []) {
   const controls = new WeakMap();
   const requests = new Map();
   const savedSelect = new Map();
+  const added = new Map();
   // A result belongs to a particular run and contrast, even when another
   // collection or a gene-set definition has exactly the same pathway name.
   const resultGroups = new Map();
@@ -69,7 +70,9 @@ export function createSelectedFeatures(session, initialFeatures = []) {
   function remember(feature, selection = null) {
     if (!feature?.kind) return;
     const original = selection && selection.label === feature.label ? selection : feature;
-    add(feature.kind, { ...original, id: feature.id, label: feature.label });
+    const definition = { ...original, id: feature.id, label: feature.label };
+    if (!resolve(feature.kind, feature.id)) added.set(feature.kind + '\0' + feature.id, { ...definition, kind: feature.kind });
+    add(feature.kind, definition);
 
     if (feature.kind === 'gene' && byLabel.gene.get(feature.label) !== feature.id) {
       byLabel.gene.set(feature.label, feature.id);
@@ -78,6 +81,7 @@ export function createSelectedFeatures(session, initialFeatures = []) {
   }
   function setCollection(sets) {
     for (const key of requests.keys()) if (key.startsWith('pathway\0')) requests.delete(key);
+    for (const [key, feature] of added) if (feature.kind === 'pathway') added.delete(key);
     definitions.pathway.clear();
     byLabel.pathway.clear();
     version.pathway++;
@@ -145,6 +149,7 @@ export function createSelectedFeatures(session, initialFeatures = []) {
     attach,
     resolve,
     remember,
+    savedSelections: () => [...added.values()],
     setCollection,
     measure,
     pathwayChoices,

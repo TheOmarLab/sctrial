@@ -171,7 +171,9 @@ def test_compare_runs_by_recorded_h5ad_field(chromium_browser, tmp_path):
             headers = root.locator("thead th[data-ep-record]")
             expect(headers).to_have_count(3)
             assert {
-                header.inner_text(): header.get_attribute("data-ep-record")
+                header.locator(".ep-heat-heading").inner_text(): header.get_attribute(
+                    "data-ep-record"
+                )
                 for header in headers.all()
             } == by_level
             measured = root.locator("tbody button[data-ep-term]")

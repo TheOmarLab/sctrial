@@ -35,3 +35,15 @@ export function populationGroup(study, arm, visit, id, featureId) {
   group.signals[featureId] = signal;
   return group;
 }
+
+// A native study with no mapped arm uses an internal catch-all group. Preserve
+// any recorded observation filter while omitting that group from GSEA labels.
+export function nativeGseaGroup(record) {
+  if (record.arm !== 'all' || !record.mapping || record.mapping.arm ||
+      typeof record.armLabel !== 'string' || !/^All cells(?: · |$)/.test(record.armLabel)) return record;
+  const armLabel = record.armLabel.replace(/^All cells(?: · |$)/, '');
+  const population = record.analysisScope === 'overall' ? 'Overall · all cells' : 'Cell type · ' + record.populationLabel;
+  const prefix = population + ' · All cells · ';
+  const label = record.label?.startsWith(prefix) ? population + ' · ' + record.label.slice(prefix.length) : record.label;
+  return { ...record, armLabel, label };
+}

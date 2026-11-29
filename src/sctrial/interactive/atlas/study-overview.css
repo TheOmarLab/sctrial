@@ -44,13 +44,13 @@
   font-size: clamp(22px, 3vw, 31px);
   font-weight: 520;
   line-height: 1.16;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
   overflow-wrap: anywhere;
 }
 .so-filename {
   margin-top: 5px;
   color: #a7c3c6;
-  font: 11px/1.5 var(--mono);
+  font: 11px/1.5 var(--sans);
   overflow-wrap: anywhere;
 }
 .so-identity p {
@@ -73,7 +73,7 @@
 }
 .so-stats strong {
   font-size: 19px;
-  letter-spacing: -0.045em;
+  letter-spacing: -0.025em;
   color: #deefe8;
   font-weight: 580;
   font-variant-numeric: tabular-nums;
@@ -129,7 +129,7 @@
 }
 .so-visit-n strong {
   font-size: 25px;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.03em;
   color: #e4f3ed;
   font-weight: 550;
   line-height: 1.33;
@@ -296,4 +296,13 @@
 }
 
 .so-visit[aria-current] { border-color: #6cae9d; }
-.so-active-visit { display: inline-block; color: #91daba; font: 500 10px var(--mono); }
+.so-active-visit { display: inline-block; color: #91daba; font: 500 10px var(--sans); }
+
+.session-notice {
+  margin: 1rem 0;
+  padding: .7rem 1rem;
+  color: var(--paper);
+  background: var(--panel);
+  border: 1px solid var(--stroke);
+  border-radius: .35rem;
+}

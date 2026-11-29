@@ -9,14 +9,9 @@
   --teal: #21796f;
   --focus: #6158d3;
   --pine: #5145b7;
-  --mono: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
-  font:
-    14px/1.45 Manrope,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    Arial,
-    sans-serif;
+  --sans: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font: 14px/1.45 var(--sans);
+  font-variant-numeric: tabular-nums;
   font-synthesis: none;
   color: var(--ink);
   background: var(--base);
@@ -357,10 +352,7 @@ body {
   border-radius: 5px;
   background: #30343d;
   color: #eff3f7;
-  font:
-    620 11.5px/1.6 Manrope,
-    system-ui,
-    sans-serif;
+  font: 620 11.5px/1.6 var(--sans);
 }
 .app-open i svg {
   width: 15px;
@@ -436,10 +428,7 @@ body {
   border: 0;
   background: transparent;
   color: inherit;
-  font:
-    590 11.5px/1.5 Manrope,
-    system-ui,
-    sans-serif;
+  font: 590 11.5px/1.5 var(--sans);
   padding: 5px 16px 5px 0;
 }
 .view-switch option {

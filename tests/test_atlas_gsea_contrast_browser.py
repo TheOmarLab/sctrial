@@ -160,6 +160,13 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
                 expect(panels).to_have_count(2)
                 for run in (forward_id, reverse_id):
                     panel = chart.locator(f'[data-ep-panel="{run}"]')
+                    row = tables[run][term]
+                    expect(panel.locator(".ep-panel-name")).to_have_text(
+                        row["comparison_visit"] + " − " + row["reference_visit"]
+                    )
+                    expect(panel.locator(".ep-panel-context")).to_contain_text(
+                        row["reference_visit"] + " → " + row["comparison_visit"]
+                    )
                     if mode == "Running ES":
                         expect(panel.get_by_role("slider", name="Inspect gene rank")).to_have_value(
                             tables[run][term]["peak_rank"]

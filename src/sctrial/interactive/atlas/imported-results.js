@@ -1,5 +1,5 @@
 // Inspect recorded enrichment before mapping observations or opening a matrix.
-import { renderEnrichmentPlot, resetEnrichmentPlot } from './enrichment-plots.js';
+import { getEnrichmentPlotState, renderEnrichmentPlot, resetEnrichmentPlot, restoreEnrichmentPlotState } from './enrichment-plots.js';
 
 export function createImportedResults() {
   const dialog = document.createElement('dialog');
@@ -19,6 +19,18 @@ export function createImportedResults() {
   const pages = el('.im-pages'), previous = el('[data-step="-1"]'), next = el('[data-step="1"]');
   const pageSize = 12;
   let session, active, term, offset, generation = 0;
+  function remember() {
+    if (!session || !active || !term) return;
+    const view = {recordId: active.id, termId: term, plot: getEnrichmentPlotState(plot)};
+    const signature = JSON.stringify(view);
+    if (session.lastView !== signature) {
+      session.lastView = signature;
+      session.onViewChange?.(view);
+    }
+  }
+  for (const event of ['click', 'change', 'input', 'keyup']) {
+    dialog.addEventListener(event, () => queueMicrotask(remember));
+  }
   async function load(source, id) {
     if (!source.cache.has(id)) {
       source.cache.set(id, source.read(id).then(table => ({...source.byId.get(id), ...table})).catch(e => {
@@ -50,6 +62,7 @@ export function createImportedResults() {
       records: source.records, record: active, rows: active.rows.slice(offset, end), selectedId: term,
       loadRecord: id => load(source, id), onSelect: id => choose(active.id, id), onRecordSelect: choose
     });
+    remember();
   }
   async function choose(id, rowId) {
     if (!session) return;
@@ -68,6 +81,7 @@ export function createImportedResults() {
       term = record.rows[i]?.id;
       offset = pageSize * Math.floor(i / pageSize);
       render();
+      return true;
     } catch (e) {
       if (revision !== generation) return;
       resetEnrichmentPlot(plot);
@@ -89,7 +103,7 @@ export function createImportedResults() {
     resetEnrichmentPlot(plot);
     select.replaceChildren();
   };
-  return function open(name, records, read) {
+  return async function open(name, records, read, {view, onViewChange} = {}) {
     session = {records, byId: new Map(records.map(r => [r.id, r])), cache: new Map(), read};
     const groups = document.createDocumentFragment();
     for (const record of records) {
@@ -101,6 +115,15 @@ export function createImportedResults() {
     select.replaceChildren(groups);
     el('.im-origin').textContent = name;
     dialog.showModal();
-    if (select.value) void choose(...JSON.parse(select.value));
+    if (view?.recordId && session.byId.has(view.recordId)) {
+      if (!await choose(view.recordId, view.termId)) return false;
+      restoreEnrichmentPlotState(plot, view.plot);
+    } else if (!select.value || !await choose(...JSON.parse(select.value))) return false;
+    if (session) {
+      session.onViewChange = onViewChange;
+      session.lastView = null;
+      remember();
+    }
+    return true;
   };
 }

@@ -46,16 +46,15 @@
 .pw-picker,
 .pw-member-label,
 .pw-center {
-  font-family: var(--mono, ui-monospace, monospace);
+  font-family: var(--sans);
 }
 .pw-kicker {
-  font-size: 9px;
-  letter-spacing: 0.1em;
+  font-size: 10px;
+  letter-spacing: 0.015em;
   color: #8dc4b8;
-  text-transform: uppercase;
 }
 .pw-title {
-  font: 570 clamp(16px, 1.45vw, 23px) / 1.12 var(--sans, Arial, sans-serif);
+  font: 570 clamp(16px, 1.45vw, 23px) / 1.12 var(--sans);
   letter-spacing: -0.035em;
   text-wrap: balance;
   max-width: 190px;
@@ -100,7 +99,7 @@
 .pw-scale {
   left: 18px;
   bottom: 24px;
-  font-size: 9px;
+  font-size: 10px;
   color: #8ca5ae;
   pointer-events: none;
 }
@@ -135,7 +134,7 @@
   color: var(--pw-mint);
 }
 .pw-menu {
-  font: 600 11px var(--mono, monospace);
+  font: 600 11px var(--sans);
   padding: 0 7px;
   border: 0;
   border-left: 1px solid #30424a;
@@ -150,7 +149,7 @@
   bottom: calc(100% + 5px);
   white-space: nowrap;
   color: #91a9ae;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.03em;
   pointer-events: none;
 }
@@ -169,7 +168,7 @@
   display: block;
   font-size: var(--pw-gene-size, 26px);
   line-height: 1.02;
-  letter-spacing: -0.065em;
+  letter-spacing: -0.03em;
   color: #e6fff3;
   text-shadow: 0 0 13px #7ef1cf32;
 }
@@ -188,7 +187,7 @@
   color: var(--pw-mint);
 }
 .pw-unit {
-  font-size: 9px;
+  font-size: 10px;
   line-height: 1.1;
   color: #9cb7bb;
   letter-spacing: 0.015em;
@@ -266,7 +265,7 @@
 }
 .pw-member-label {
   fill: #8ca9b0;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 550;
   letter-spacing: 0.02em;
 }
@@ -304,11 +303,11 @@
   font-size: min(19px, var(--pw-gene-size));
 }
 .pw-small .pw-values {
-  font-size: 8px;
+  font-size: 10px;
   gap: 5px;
 }
 .pw-small .pw-unit {
-  font-size: 8px;
+  font-size: 10px;
 }
 .pw-scene:not(.pw-wide) .pw-heading {
   left: 12px;
@@ -317,7 +316,7 @@
   gap: 0;
 }
 .pw-scene:not(.pw-wide) .pw-kicker {
-  font-size: 8px;
+  font-size: 10px;
 }
 .pw-scene:not(.pw-wide) .pw-title {
   font-size: 14px;
@@ -328,18 +327,18 @@
   bottom: 1px;
   left: calc(100% + 10px);
   white-space: nowrap;
-  font-size: 8px;
+  font-size: 10px;
 }
 .pw-scene:not(.pw-wide) .pw-legend {
   left: 12px;
   bottom: 27px;
-  font-size: 8px;
+  font-size: 10px;
   gap: 7px;
 }
 .pw-scene:not(.pw-wide) .pw-scale {
   left: 12px;
   bottom: 12px;
-  font-size: 7px;
+  font-size: 10px;
   letter-spacing: -0.025em;
 }
 .pw-scene:not(.pw-wide) .pw-picker {
@@ -359,7 +358,7 @@
   display: none;
 }
 .pw-scene:not(.pw-wide) .pw-member-label {
-  font-size: 7px;
+  font-size: 10px;
 }
 .pw-scene:not(.pw-wide) .pw-spoke {
   stroke-width: 1.65;
@@ -390,10 +389,10 @@
   filter: drop-shadow(0 0 2px #92eac53b);
 }
 .pw-scene:not(.pw-wide) .pw-member-label {
-  font-size: 8px;
+  font-size: 10px;
 }
 .pw-scene:not(.pw-wide) .pw-scale {
-  font-size: 8px;
+  font-size: 10px;
 }
 .pw-member-content {
   position: absolute;
@@ -479,7 +478,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font: 10px var(--mono);
+  font: 11px var(--sans);
   color: #b8cdd0;
 }
 .pw-matrix-pages button {
@@ -495,7 +494,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 7px;
-  font: 10px/1.3 var(--mono);
+  font: 11px/1.3 var(--sans);
   color: #c8ddd9;
 }
 .pw-heat-ramp {
@@ -542,7 +541,7 @@
 .pw-matrix td {
   padding: 4px 6px;
   overflow-wrap: anywhere;
-  font: 11px/1.25 var(--mono);
+  font: 11px/1.25 var(--sans);
   border-right: 1px solid #273e47;
   border-bottom: 1px solid #263d46;
   text-align: center;
@@ -600,13 +599,13 @@
 }
 .pw-matrix .pw-missing {
   color: #a3b6bc;
-  font: 10px var(--sans);
+  font: 11px var(--sans);
   background: repeating-linear-gradient(135deg, #1a2830, #1a2830 4px, #233139 4px, #233139 5px);
 }
 .pw-dot-missing {
   display: block;
   color: #a5bbc1;
-  font: 9px var(--sans);
+  font: 11px var(--sans);
 }
 .pw-matrix-scroll > p {
   padding: 6px 9px;
@@ -644,7 +643,7 @@
   .pw-matrix-caption,
   .pw-matrix-scope,
   .pw-matrix-key {
-    font-size: 9px;
+    font-size: 10px;
   }
   .pw-matrix h3 {
     font-size: 14px;
@@ -661,7 +660,7 @@
   padding: 3px 6px;
   background: #12272e;
   color: #c6dbd9;
-  font: 10px/1.25 var(--mono);
+  font: 11px/1.25 var(--sans);
 }
 .pw-selected-values b {
   color: #b8ffdb;

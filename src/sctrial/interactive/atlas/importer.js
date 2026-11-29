@@ -223,7 +223,8 @@ function catalogOptions(select, selected) {
   select.value = selected;
 }
 
-export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} }) {
+export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, sessionStore,
+  onSessionError = () => {}, onSessionSaving = () => {}, onSessionReady = () => {} }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'im-dialog';
   dialog.setAttribute('aria-labelledby', 'im-title');
@@ -249,6 +250,8 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
     pinnedCatalog = [],
     gmtVersion = 0,
     gmtNamespace;
+  const savingSources = new WeakMap();
+  const reportSessions = new WeakMap();
   let last = null,
     busy = false,
     epoch = 0,
@@ -645,15 +648,23 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       }
     }
   }
-  async function inspect(source, previous = null, section = '') {
+  async function inspect(source, previous = null, section = '', saved = null) {
     release();
     const active = epoch;
+    if (saved?.config?.definitions) {
+      collectionRead = {controller: new AbortController(), promise: Promise.resolve(saved.config.definitions)};
+    }
     file = source;
     ui.pick.hidden = true;
     ui.form.hidden = true;
     ui.status.hidden = false;
     error('');
-    notify('Reading H5AD metadata…');
+    const restoring = saved && saved.config.mode !== 'resultsOnly';
+    if (restoring) {
+      startProgress({name: source.name, baseline: previous.baseline, followup: previous.followup,
+        layer: previous.layer, metric: previous.rankMetric});
+      notify('Restoring ' + source.name);
+    } else notify('Reading H5AD metadata…');
     try {
       worker = workerClient((message) => {
         if (epoch === active) notify(message);
@@ -702,7 +713,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       ui.gene.value = '';
       showCatalog();
       if (!ui.embedding.value) ui.advanced.open = true;
-      ui.form.hidden = false;
+      ui.form.hidden = Boolean(restoring);
       await Promise.all([loadLevels(previous), loadMatrix(previous, true)]);
       if (epoch === active) {
         notify('');
@@ -712,6 +723,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       if (active !== epoch) return;
       showPick();
       error(e.message);
+      if (saved) throw e;
     }
   }
   function open({ remap = false, section = '' } = {}) {
@@ -795,11 +807,41 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         throw Error('The open study changed. Reopen its gene set collection.');
       Object.assign(mounted.session, patch);
       mounted.config = { ...mounted.config, catalog: choice, gmtText, gmtFile, gmtNamespace };
+      await saveSession(mounted);
     }
     if (active === epoch) dismiss();
   }
-  async function build(event) {
-    event.preventDefault();
+  async function saveSession(mounted) {
+    if (!sessionStore || !mounted.session) return;
+    const session = mounted.session;
+    const config = {...mounted.config, ranking: session.ranking, definitions: session.pathways};
+    try {
+      onSessionSaving(session);
+      if (session.sessionId || savingSources.has(mounted.file)) {
+        session.sessionId ||= await savingSources.get(mounted.file);
+        if (!await sessionStore.updateConfig(session.sessionId, config)) return;
+      } else {
+        const pending = sessionStore.createStudy(mounted.file, config);
+        savingSources.set(mounted.file, pending);
+        try { session.sessionId = await pending; }
+        finally { savingSources.delete(mounted.file); }
+      }
+      await onSessionReady(session);
+    } catch (error) {
+      onSessionError('The browser could not save this study for refresh. ' + error.message, session);
+    }
+  }
+  function startProgress(metadata) {
+    progress.start(metadata);
+    dialog.classList.add('im-scanning');
+    const heading = progress.panel.querySelector('h2');
+    heading.id = 'im-progress-title';
+    dialog.setAttribute('aria-labelledby', heading.id);
+    dialog.scrollTop = 0;
+    if (dialog.open) progress.panel.querySelector('button').focus({preventScroll: true});
+  }
+  async function build(event, saved = null) {
+    event?.preventDefault();
     if (ui.build.disabled || (!worker && !collectionOnly)) return;
     const active = epoch;
     try {
@@ -850,7 +892,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         return;
       }
       const matrix = schema.layers.find((m) => m.id === config.layer);
-      progress.start({
+      startProgress({
         name: schema.name,
         cells: schema.nObs,
         features: matrix?.shape?.[1],
@@ -859,65 +901,58 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         followup: config.followup,
         metric: config.rankMetric
       });
-      dialog.classList.add('im-scanning');
-      const stageHeading = progress.panel.querySelector('h2');
-      stageHeading.id = 'im-progress-title';
-      dialog.setAttribute('aria-labelledby', stageHeading.id);
-      dialog.scrollTop = 0;
-      progress.panel.querySelector('button').focus({ preventScroll: true });
       const catalog = config.layer
         ? await selectedCatalog()
         : [];
       if (epoch !== active) return;
       notify('Preparing your selected visits…');
-      const result = await worker.request('build', { config });
+      const result = await worker.request('build', { config, savedRanking: saved?.config.ranking });
       if (epoch !== active) return;
       const ranked = result.ranking?.genes || [];
       const current = worker;
       const sourceFile = file;
-      const session =
-        config.layer ||
-        ranked.length ||
-        catalog.length ||
-        result.mapParticipants ||
-        result.mapFacetColumns.length || schema.storedGsea?.length
-          ? {
-              request: (type, args) => current.request(type, args),
-              filename: sourceFile.name,
-              exportH5ad: (runs, progress, signal) => exportH5ad(sourceFile, runs, progress, signal),
-              close: () => current.close(),
-              analysis: createGseaClient(file, config),
-              editable: true,
-              includeArtifacts: config.includeArtifacts,
-              storedGsea: schema.storedGsea || [],
-              readStoredGsea: (resultId) => readStoredResult(current, resultId),
-              species,
-              collectionId: choice,
-              mapParticipants: result.mapParticipants,
-              mapFacetColumns: result.mapFacetColumns,
-              readMapFacet: (column) => current.request('mapFacet', { column }),
-              allGenes: geneNames,
-              sameFile: last?.file === file,
-              visitsSwapped: last?.file === file && config.baseline === last.config.followup &&
-                config.followup === last.config.baseline && choice === last.config.catalog &&
-                (choice !== 'gmt' || (gmtText === last.config.gmtText && selectedGMT === last.config.gmtFile)) &&
-                Object.keys(config).every(k => ['baseline', 'followup'].includes(k) ||
-                  JSON.stringify(config[k]) === JSON.stringify(last.config[k])),
-              genes: ranked,
-              ranking: result.ranking,
-              pathways: catalog
-            }
-          : null;
+      const session = {
+        request: (type, args) => current.request(type, args),
+        filename: sourceFile.name,
+        sessionId: saved?.id ?? (last?.file === sourceFile ? last.session?.sessionId : null),
+        restoredRuns: saved?.runs || [],
+        exportH5ad: (runs, progress, signal) => exportH5ad(sourceFile, runs, progress, signal),
+        close: () => current.close(),
+        analysis: createGseaClient(file, config),
+        editable: true,
+        includeArtifacts: config.includeArtifacts,
+        storedGsea: schema.storedGsea || [],
+        readStoredGsea: (resultId) => readStoredResult(current, resultId),
+        species,
+        collectionId: choice,
+        mapParticipants: result.mapParticipants,
+        mapFacetColumns: result.mapFacetColumns,
+        readMapFacet: (column) => current.request('mapFacet', { column }),
+        allGenes: geneNames,
+        sameFile: last?.file === file,
+        visitsSwapped: last?.file === file && config.baseline === last.config.followup &&
+          config.followup === last.config.baseline && choice === last.config.catalog &&
+          (choice !== 'gmt' || (gmtText === last.config.gmtText && selectedGMT === last.config.gmtFile)) &&
+          Object.keys(config).every(k => ['baseline', 'followup'].includes(k) ||
+            JSON.stringify(config[k]) === JSON.stringify(last.config[k])),
+        genes: ranked,
+        ranking: result.ranking,
+        pathways: catalog
+      };
       result.study.study.availableVisitCount = ui.baseline.options.length - 1;
       await onStudy(result.study, result.points, false, session);
       if (epoch !== active) return;
-      if (session) worker = null;
+      worker = null;
       last = {
         file,
         session,
         config: { ...config, catalog: choice, gmtText, gmtFile: selectedGMT, gmtNamespace }
       };
+      const mounted = last;
       dismiss();
+      if (saved) await onSessionReady(session);
+      else await (session.storageReady = saveSession(mounted));
+      return true;
     } catch (e) {
       if (epoch === active) {
         lock(false);
@@ -925,13 +960,41 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         error(e.message);
         ui.build.focus({ preventScroll: true });
       }
+      if (saved) throw e;
     }
   }
-  ui.openStored.onclick = () => {
-    const source = worker;
-    if (source && schema?.storedGsea?.length)
-      openStored(schema.name, schema.storedGsea, id => readStoredResult(source, id));
-  };
+  async function viewStored(saved) {
+    const client = worker, sourceFile = file;
+    if (!client || !schema?.storedGsea?.length) return;
+    const recovery = reportSessions.get(sourceFile) || {
+      sessionId: saved?.id, filename: sourceFile.name, resultsOnly: true, view: saved?.view
+    };
+    reportSessions.set(sourceFile, recovery);
+    const saveSelection = (view) => {
+      recovery.view = view;
+      if (recovery.sessionId) {
+        sessionStore.saveView(recovery.sessionId, view)
+          .catch(e => onSessionError('Could not save the selected GSEA result. ' + e.message, recovery));
+      }
+    };
+    const opened = await openStored(schema.name, schema.storedGsea, id => readStoredResult(client, id),
+      {view: recovery.view, onViewChange: saveSelection});
+    if (!opened) throw Error('The saved GSEA result table could not be opened.');
+    if (!sessionStore || client !== worker) return;
+    try {
+      if (!recovery.sessionId) {
+        onSessionSaving(recovery);
+        recovery.storageReady ||= sessionStore.createStudy(sourceFile, {mode: 'resultsOnly'});
+        try { recovery.sessionId = await recovery.storageReady; }
+        finally { recovery.storageReady = null; }
+        if (recovery.view) await sessionStore.saveView(recovery.sessionId, recovery.view);
+      }
+      await onSessionReady(recovery);
+    } catch (e) {
+      onSessionError('The browser could not save this results file for refresh. ' + e.message, recovery);
+    }
+  }
+  ui.openStored.onclick = () => void viewStored(null).catch(e => error(e.message));
   ui.form.addEventListener('submit', build);
   ui.close.onclick = ui.cancel.onclick = dismiss;
   dialog.addEventListener('cancel', (e) => {
@@ -998,6 +1061,30 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
   };
   return {
     open,
+    async restore(saved) {
+      if (!saved || !await sessionStore.matchesLauncher(saved, window.SCTRIAL_LOCAL)) return false;
+      const source = saved.source.kind === 'launcher'
+        ? {...window.SCTRIAL_LOCAL.file, session: window.SCTRIAL_LOCAL.session} : saved.source;
+      try {
+        const reportOnly = saved.config.mode === 'resultsOnly';
+        if (reportOnly) open();
+        const inspection = inspect(source, reportOnly ? null : saved.config, '', saved);
+        if (!dialog.open) dialog.showModal();
+        await inspection;
+        if (file !== source || !worker) throw Error('Restoring the study was canceled.');
+        if (saved.config.mode === 'resultsOnly') {
+          if (!schema.storedGsea?.length) throw Error('This study has no stored GSEA results.');
+          ui.openStored.focus({preventScroll: true});
+          await viewStored(saved);
+          return true;
+        }
+        if (ui.build.disabled) throw Error(ui.error.textContent || 'The saved study mapping could not be restored.');
+        return Boolean(await build(null, saved));
+      } catch (error) {
+        dismiss();
+        throw error;
+      }
+    },
     async autoOpen() {
       const local = window.SCTRIAL_LOCAL;
       if (local?.file) {

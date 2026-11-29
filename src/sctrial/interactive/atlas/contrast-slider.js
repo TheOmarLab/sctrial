@@ -263,6 +263,12 @@ export function createContrastSlider({ options, onSelect, onAxis, onClearGroup, 
   };
   return {
     refresh,
+    snapshot() { return selectedAxes.get('study') || (lastScope === 'study' ? active?.id : null) || 'visit'; },
+    restore(id) {
+      cancel();
+      selectedAxes.set('study', typeof id === 'string' ? id : 'visit');
+      refresh();
+    },
     reset() { cancel(); selectedAxes.clear(); previousItems = []; controlsAxis = ''; },
     useVisits() { cancel(); selectedAxes.set('study', 'visit'); }
   };

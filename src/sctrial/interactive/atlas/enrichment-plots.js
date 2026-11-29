@@ -59,7 +59,7 @@ function declared(record, kind) {
     return (record.atlasArchive || record.origin === 'computed') && record.mapping ? 'All values' : '';
   }
   if (kind === 'population') return analysisScope(record) === 'cellType' ? s.population || record.populationLabel || '' : '';
-  if (kind === 'arm') return s.arm || record.armLabel || '';
+  if (kind === 'arm') return s.arm ?? record.armLabel ?? '';
   if (kind === 'contrast') {
     const a = s.baseline || record.visits?.[0],
       b = s.followup || record.visits?.[1];
@@ -366,7 +366,7 @@ function keepPathway(container, props, view, redraw) {
       view.mode = 'heatmap';
       preferredMode.set(view.container, view.mode);
       view.group = 'population';
-      view.ids = defaultColumns(records, record, 'population');
+      view.ids = defaultColumns(records.filter(r => analysisScope(r) === 'cellType'), record, 'population');
       view.heatRecord = record.id;
       redraw();
     }, 'compare-cell-types'));
@@ -468,6 +468,10 @@ function series(container, props, view, redraw, metric, sharedMax, sharedProbabi
     ? sizeChannel(rows, view, redraw, container) : sharedProbability;
   const chart = tag('div', 'ep-series');
   chart.dataset.epPlot = view.mode;
+  if (props.panelLabel) {
+    chart.setAttribute('role', 'group');
+    chart.setAttribute('aria-label', props.panelLabel + ', ' + (dots ? 'Dot plot' : metric.toUpperCase() + ' bars'));
+  }
   const heading = tag('div', 'ep-grid ep-scale');
   heading.append(tag('span', '', 'Gene set'), scales(max), tag('span', '', metric.toUpperCase()));
   if (dots && probability) heading.append(tag('span', 'ep-num-head', probability[1]));
@@ -512,12 +516,16 @@ function series(container, props, view, redraw, metric, sharedMax, sharedProbabi
   }
   container.append(chart);
 }
+function comparisonValue(record, group) {
+  if (group === 'population' && analysisScope(record) === 'overall') return 'Overall (all cells)';
+  return declared(record, group);
+}
 function defaultColumns(records, record, group) {
   const ids = new Set([record.id]);
   if (group === 'record') return ids;
-  const levels = new Set([declared(record, group)]);
+  const levels = new Set([comparisonValue(record, group)]);
   for (const other of records) {
-    const level = declared(other, group);
+    const level = comparisonValue(other, group);
     if (level && !levels.has(level) && sameContrast(record, other, group)) {
       levels.add(level);
       ids.add(other.id);
@@ -526,13 +534,13 @@ function defaultColumns(records, record, group) {
   return ids;
 }
 
-function heatLabels(records) {
+function comparisonLabels(records, group, selected) {
   const shortIds = new Map();
   for (const record of records) {
     const prefix = record.id.replace(/^gsea-/, '').slice(0, 8);
     shortIds.set(prefix, (shortIds.get(prefix) || 0) + 1);
   }
-  return new Map(records.map((item, index) => {
+  const labels = new Map(records.map((item, index) => {
     const archived = item.atlasArchive;
     const computed = archived || item.origin === 'computed';
     const number = item.sequence || item.menuLabel?.match(/^Run (\d+) ·/)?.[1] || index + 1;
@@ -545,17 +553,44 @@ function heatLabels(records) {
     const contrast = computed && reference && comparison
       ? comparison + ' − ' + reference
       : declared(item, 'contrast') || 'Contrast unreported';
-    const population = analysisScope(item) === 'overall' ? 'Overall' : declared(item, 'population');
-    const arm = declared(item, 'arm');
-    const field = item.fieldScope || item.scope;
-    const subgroup = [field?.column || field?.field, field?.label || field?.fieldValue].filter(Boolean).join(' = ');
-    const second = item.fieldScope?.and;
-    const scope = [population, arm, subgroup, second && second.column + ' = ' + second.label].filter(Boolean).join(' · ');
+    const population = comparisonValue(item, 'population');
+    const fields = recordedFields(item);
+    let arm = declared(item, 'arm');
+    for (const [column, value] of [...fields].reverse()) {
+      const suffix = ' · ' + column + ' · ' + value;
+      if (arm.endsWith(suffix)) arm = arm.slice(0, -suffix.length);
+    }
+    const fieldNames = [...fields].map(([column, value]) => column + ' = ' + value);
+    const scope = [population, arm, ...fieldNames].filter(Boolean).join(' · ');
     const collection = item.collectionLabel || item.scope?.collection || (!computed && item.label);
     const source = [run, contrast, scope, collection || (!computed && recordName(item)), item.path, item.id]
       .filter(Boolean).join(' · ');
-    return [item.id, { run, contrast, scope, collection, source }];
+    let heading = run;
+    if (group === 'population') heading = population || 'Cell type unreported';
+    if (group === 'arm') heading = arm || 'Study group unreported';
+    if (group === 'contrast') heading = contrast;
+    if (group.startsWith('obs:')) heading = comparisonValue(item, group) || 'Value unreported';
+    const details = [];
+    if (group !== 'contrast') details.push(contrast);
+    else if (reference && comparison && computed) details.push(reference + ' → ' + comparison);
+    if (group !== 'population' && population) details.push(population);
+    if (group !== 'arm' && arm) details.push(arm);
+    for (const [column, value] of fields) {
+      if (group !== 'obs:' + column) details.push(column + ' = ' + value);
+    }
+    const context = details.join(' · ');
+    return [item.id, { run, heading, context, contrast, scope, collection, source }];
   }));
+  const counts = new Map();
+  for (const item of selected) {
+    const {heading} = labels.get(item.id);
+    counts.set(heading, (counts.get(heading) || 0) + 1);
+  }
+  for (const item of selected) {
+    const label = labels.get(item.id);
+    if (counts.get(label.heading) > 1) label.heading += ' · ' + label.run;
+  }
+  return labels;
 }
 
 function choices(records, record, view, redraw, labels) {
@@ -572,7 +607,7 @@ function choices(records, record, view, redraw, labels) {
     ...[...fields].map(name => ['obs:' + name, 'Study field · ' + name])
   ]) {
     const o = new Option(title, key);
-    o.disabled = key !== 'record' && !declared(record, key);
+    o.disabled = key !== 'record' && !comparisonValue(record, key);
     sel.add(o);
   }
   sel.value = view.group;
@@ -596,7 +631,7 @@ function choices(records, record, view, redraw, labels) {
   options.setAttribute('aria-label', view.mode === 'heatmap' ? 'Heatmap columns' : 'Plot panels');
   for (const item of records) {
     if (item.id !== record.id && view.group !== 'record' &&
-        (!declared(item, view.group) || !sameContrast(record, item, view.group))) continue;
+        (!comparisonValue(item, view.group) || !sameContrast(record, item, view.group))) continue;
     const name = labels.get(item.id);
     const lbl = tag('label'), input = tag('input');
     input.type = 'checkbox';
@@ -609,7 +644,8 @@ function choices(records, record, view, redraw, labels) {
       redraw();
     };
     const words = tag('span', 'ep-record-label');
-    words.append(tag('strong', '', name.contrast), tag('small', '', [name.run, name.scope, name.collection].filter(Boolean).join(' · ')));
+    const provenance = name.heading.includes(name.run) ? '' : name.run;
+    words.append(tag('strong', '', name.heading), tag('small', '', [name.context, provenance, name.collection].filter(Boolean).join(' · ')));
     lbl.title = name.source;
     lbl.append(input, words);
     options.append(lbl);
@@ -657,14 +693,14 @@ function comparisonRecords(container, props, view, redraw) {
   for (const key of view.ids) if (!byId.has(key) && key !== record.id) view.ids.delete(key);
   if (record.id !== view.heatRecord) {
     if (!view.ids.has(record.id)) {
-      if (view.group !== 'record' && !declared(record, view.group)) view.group = 'record';
+      if (view.group !== 'record' && !comparisonValue(record, view.group)) view.group = 'record';
       view.ids = defaultColumns(records, record, view.group);
     }
     view.heatRecord = record.id;
   }
-  const labels = heatLabels(records);
-  container.append(choices(records, record, view, redraw, labels));
   const selected = records.filter(r => view.ids.has(r.id));
+  const labels = comparisonLabels(records, view.group, selected);
+  container.append(choices(records, record, view, redraw, labels));
   return { selected, labels };
 }
 function heatmap(container, props, view, redraw, metric) {
@@ -680,11 +716,10 @@ function heatmap(container, props, view, redraw, metric) {
     const info = labels.get(d.id);
     return {
       descriptor: d, info, incompatible,
-      lookup: other && !incompatible ? matchIndex(other.rows) : null,
-      label: view.group === 'record' || view.group === 'contrast' ? info.contrast : declared(d, view.group)
+      lookup: other && !incompatible ? matchIndex(other.rows) : null
     };
   });
-  if (view.group !== 'record') columns.sort((a, b) => a.label.localeCompare(b.label));
+  if (view.group !== 'record') columns.sort((a, b) => a.info.heading.localeCompare(b.info.heading));
   const sourceIndex = matchIndex(record.rows || rows);
   const matrix = rows.map((row) =>
     columns.map((c) => match(row, record, c.descriptor, c.lookup, sourceIndex))
@@ -708,7 +743,7 @@ function heatmap(container, props, view, redraw, metric) {
   table.dataset.epPlot = 'heatmap';
   const title = metric === 'nes' ? 'Normalized enrichment scores' : 'Enrichment scores';
   table.setAttribute('aria-label', title + ' by recorded contrast');
-  table.style.minWidth = 125 + columns.length * 72 + 'px';
+  table.style.minWidth = 125 + columns.length * 114 + 'px';
   const caption = table.createCaption();
   caption.className = 'sr';
   caption.textContent = title + ' across the selected result records';
@@ -720,18 +755,13 @@ function heatmap(container, props, view, redraw, metric) {
   table.append(group);
   const head = table.createTHead().insertRow();
   head.append(tag('th', 'ep-term', 'Gene set'));
-  const repeated = new Set(
-    columns.filter((c, i) => columns.findIndex((d) => d.label === c.label) !== i).map((c) => c.label)
-  );
   for (const column of columns) {
-    const th = tag('th', '', column.label);
+    const th = tag('th');
     th.scope = 'col';
     th.title = column.info.source;
     th.dataset.epRecord = column.descriptor.id;
-    if (view.group === 'record') {
-      if (column.info.scope) th.append(tag('small', '', column.info.scope));
-      th.append(tag('small', 'ep-run-label', column.info.run));
-    } else if (repeated.has(column.label)) th.append(tag('small', 'ep-run-label', column.info.run));
+    th.append(tag('span', 'ep-heat-heading', column.info.heading));
+    if (column.info.context) th.append(tag('small', 'ep-panel-context', column.info.context));
     head.append(th);
   }
   const body = table.createTBody();
@@ -848,10 +878,13 @@ function runningCurve(container, props, view, redraw) {
   if (!row) return;
   const wrap = tag('section', 'ep-curve');
   wrap.dataset.epPlot = 'curve';
-  wrap.setAttribute('aria-label', 'Running enrichment score');
-  const title = tag('h3', '', row.label.replaceAll('_', ' '));
-  title.title = row.label;
-  wrap.append(title);
+  const curveLabel = [props.panelLabel, row.label, 'Running enrichment score'].filter(Boolean).join(', ');
+  wrap.setAttribute('aria-label', curveLabel);
+  if (!props.panelLabel) {
+    const title = tag('h3', '', row.label.replaceAll('_', ' '));
+    title.title = row.label;
+    wrap.append(title);
+  }
   container.append(wrap);
   const missing = () => {
     const message = tag('div', 'ep-empty');
@@ -867,7 +900,7 @@ function runningCurve(container, props, view, redraw) {
   const key = JSON.stringify([record.id, row.id]);
   view.visibleCurves.add(key);
   if (!view.curves.has(key)) {
-    const slot = { key, status: 'loading' };
+    const slot = { key, rank: view.restoredRanks?.get(key), status: 'loading' };
     view.curves.set(key, slot);
     Promise.resolve()
       .then(() => loadRecordCurve(record, row.id))
@@ -923,7 +956,7 @@ function runningCurve(container, props, view, redraw) {
     viewBox: '0 0 ' + width + ' ' + bottom,
     role: 'img',
     'aria-label':
-      'Running enrichment score across ' +
+      curveLabel + ' across ' +
       n.toLocaleString() +
       ' ranked genes, ' +
       hits.length +
@@ -1085,6 +1118,12 @@ function sideBySidePlots(container, props, view, redraw, metric) {
       ' of ' + selected.length), next);
     container.append(nav);
   }
+  const activeTerm = props.record.rows.find(row => row.id === props.selectedId);
+  if (view.mode === 'curve' && activeTerm && selected.length) {
+    const heading = tag('h3', 'ep-common-pathway', activeTerm.label.replaceAll('_', ' '));
+    heading.title = activeTerm.label;
+    container.append(heading);
+  }
   const grid = tag('div', 'ep-side-panels');
   const sourceIndex = matchIndex(props.record.rows);
   const panels = selected.slice(start, start + perPage).map(desc => {
@@ -1102,7 +1141,12 @@ function sideBySidePlots(container, props, view, redraw, metric) {
     const panel = tag('section', 'ep-side-panel');
     panel.dataset.epPanel = desc.id;
     const info = labels.get(desc.id);
-    panel.append(tag('h3', '', info.contrast), tag('p', 'ep-panel-context', [info.scope, info.run].filter(Boolean).join(' · ')));
+    const panelLabel = [info.heading, info.context].filter(Boolean).join(', ');
+    panel.setAttribute('aria-label', panelLabel);
+    const heading = tag(view.mode === 'curve' && activeTerm ? 'h4' : 'h3', 'ep-panel-name', info.heading);
+    heading.title = info.source;
+    panel.append(heading);
+    if (info.context) panel.append(tag('p', 'ep-panel-context', info.context));
     grid.append(panel);
     if (!data || !aligned.length) {
       panel.append(tag('p', 'ep-caption', view.errors.has(desc.id) ? 'Could not read this run.'
@@ -1111,7 +1155,7 @@ function sideBySidePlots(container, props, view, redraw, metric) {
     }
     const rowIndex = props.rows.findIndex(r => r.id === props.selectedId);
     const term = aligned[rowIndex];
-    const panelProps = { ...props, record: data, rows: aligned, selectedId: term?.id,
+    const panelProps = { ...props, panelLabel, record: data, rows: aligned, selectedId: term?.id,
       onRunPopulation: null, onSelect: id => props.onRecordSelect(desc.id, id) };
     if (view.mode !== 'curve') series(panel, panelProps, view, redraw, metric, max, probability);
     else if (term && !term.unmatched) runningCurve(panel, panelProps, view, redraw);
@@ -1124,6 +1168,58 @@ function sideBySidePlots(container, props, view, redraw, metric) {
     if (props.records.length < 2 && props.onSetUpContrast)
       container.append(action('Set up another contrast', props.onSetUpContrast, 'set-up-contrast'));
   }
+}
+export function getEnrichmentPlotState(container) {
+  const view = views.get(container);
+  if (!view?.props?.record) return null;
+  const ranks = [];
+  for (const [key, curve] of view.curves) {
+    if (Number.isSafeInteger(curve.rank)) ranks.push([...JSON.parse(key), curve.rank]);
+  }
+  return {
+    recordId: view.props.record.id,
+    termId: view.props.selectedId,
+    mode: view.mode,
+    group: view.group,
+    ids: [...view.ids],
+    sideBySide: !!view.sideBySide,
+    panelPage: view.panelPage || 0,
+    probability: view.probability,
+    chooserOpen: view.open,
+    ranks
+  };
+}
+export function restoreEnrichmentPlotState(container, saved) {
+  const view = views.get(container);
+  if (!saved || !view?.props?.record || view.props.record.id !== saved.recordId ||
+      view.props.selectedId !== saved.termId) return false;
+  if (!['bars', 'dots', 'curve', 'heatmap'].includes(saved.mode)) return false;
+  view.mode = saved.mode;
+  preferredMode.set(container, saved.mode);
+  const { record } = view.props;
+  const records = view.props.records || [record];
+  const available = new Set(records.map(r => r.id));
+  const fields = new Set(records.flatMap(r => [...recordedFields(r).keys()].map(k => 'obs:' + k)));
+  const validGroup = ['population', 'arm', 'contrast'].includes(saved.group) || fields.has(saved.group);
+  view.group = validGroup && comparisonValue(record, saved.group) ? saved.group : 'record';
+  view.ids = new Set((Array.isArray(saved.ids) ? saved.ids : [record.id]).filter(id => available.has(id)));
+  view.heatRecord = record.id;
+  view.sideBySide = saved.sideBySide === true;
+  view.open = saved.chooserOpen === true;
+  view.panelPage = Number.isSafeInteger(saved.panelPage) ? Math.max(0, saved.panelPage) : 0;
+  view.probability = saved.probability === 'adjustedP' ? 'adjustedP' : 'fdr';
+  view.restoredRanks = new Map();
+  for (const entry of Array.isArray(saved.ranks) ? saved.ranks : []) {
+    if (!Array.isArray(entry)) continue;
+    const [id, term, rank] = entry;
+    if (!available.has(id) || typeof term !== 'string' || !Number.isSafeInteger(rank) || rank < 1) continue;
+    const key = JSON.stringify([id, term]);
+    const curve = view.curves.get(key);
+    if (curve) curve.rank = rank;
+    else view.restoredRanks.set(key, rank);
+  }
+  view.redraw();
+  return true;
 }
 export function setEnrichmentPlotType(container, name) {
   const mode = { bar: 'bars', dot: 'dots', heatmap: 'heatmap', curve: 'curve' }[name];
@@ -1198,6 +1294,9 @@ export function renderEnrichmentPlot(container, props) {
       else series(root, current, view, redraw, metric);
     }
     for (const key of view.curves.keys()) if (!view.visibleCurves.has(key)) view.curves.delete(key);
+    if (view.restoredRanks) {
+      for (const key of view.curves.keys()) view.restoredRanks.delete(key);
+    }
     container.replaceChildren(root);
     if (focus)
       Array.from(root.querySelectorAll('[data-ep-control]'))

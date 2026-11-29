@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from importlib.resources import files
 
 _STYLES = (
-    "font",
     "dialog",
     "cohort",
     "results",
@@ -74,7 +74,12 @@ def build_workspace() -> bytes:
     }
     fixture = json.dumps(sample, separators=(",", ":"), ensure_ascii=False)
 
-    style = "\n".join(read(name + ".css") for name in _STYLES)
+    fonts = files("sctrial.interactive").joinpath("atlas").joinpath("fonts")
+    font = base64.b64encode(fonts.joinpath("inter-variable.woff2").read_bytes()).decode("ascii")
+    license_text = fonts.joinpath("OFL-Inter.txt").read_text(encoding="utf-8").strip()
+    font_style = read("font.css").replace("/*LICENSE*/", f"/* {license_text} */")
+    font_style = font_style.replace("__INTER_WOFF2__", font)
+    style = "\n".join([font_style, *(read(name + ".css") for name in _STYLES)])
     scripts = "\n".join(read(name + ".js") for name in _SCRIPTS)
     return (
         read("shell.html")

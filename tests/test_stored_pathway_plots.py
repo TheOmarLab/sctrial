@@ -131,7 +131,9 @@ def test_saved_enrichment_tables_and_cross_arm_plots(
         alpha = table.locator("tr").filter(
             has=page.get_by_role("rowheader", name="HALLMARK_INTERFERON_ALPHA_RESPONSE")
         )
-        cols = [c.inner_text() for c in table.locator("thead th").all()][1:]
+        cols = table.locator(".ep-heat-heading").all_text_contents()
+        for context in table.locator("thead .ep-panel-context").all():
+            expect(context).to_contain_text("Pre → Post")
         expect(alpha.locator("button")).to_have_count(2)
         expect(browse).to_have_count(0)
         expect(result_table).to_have_value(active)
@@ -201,6 +203,23 @@ def test_open_recorded_results_without_cell_mapping(atlas_browser, tmp_path):
             expect(button).to_have_attribute("data-ep-nes", str(nes))
         viewer.get_by_role("button", name="Heatmap").click()
         expect(viewer.get_by_role("table")).to_be_visible()
+        columns = viewer.locator("[data-ep-control=choose]")
+        columns.click()
+        for item in (
+            viewer.get_by_role("group", name="Heatmap columns").get_by_role("checkbox").all()
+        ):
+            item.check()
+        labels = viewer.locator("thead .ep-heat-heading").all_text_contents()
+        assert len(set(labels)) == 2
+        for context in viewer.locator("thead .ep-panel-context").all():
+            expect(context).to_contain_text("Contrast unreported")
+        before = select.input_value()
+        expect(page.locator("#sessionSaveStatus")).to_have_attribute("data-session-state", "saved")
+        page.reload()
+        expect(viewer).to_be_visible(timeout=30_000)
+        expect(select).to_have_value(before)
+        expect(viewer.get_by_role("table")).to_be_visible()
+        assert viewer.locator("thead .ep-heat-heading").all_text_contents() == labels
         viewer.get_by_role("button", name="Close stored results").click()
         expect(opener).to_be_focused()
         expect(page.locator("[data-im=build]")).to_be_disabled()

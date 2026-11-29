@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 from importlib.resources import files
 from pathlib import Path
 
@@ -61,8 +62,14 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         def check_both(pre, post):
             expect(panels).to_have_count(2)
             for visit, cells in [("pre", pre), ("post", post)]:
-                expect(page.locator(f".mv-panel[data-visit={visit}] .mv-panel-count")).to_have_text(
-                    f"{cells:,} cells"
+                panel = page.locator(f".mv-panel[data-visit={visit}]")
+                expect(panel.locator(".mv-panel-count")).to_have_text(f"{cells:,} cells")
+                expect(panel.locator(".mv-select strong")).to_contain_text("P005")
+                expect(panel).to_have_accessible_name(
+                    re.compile("Participant.*P005.*" + visit.title())
+                )
+                expect(panel.get_by_role("img")).to_have_accessible_name(
+                    re.compile("Participant.*P005.*" + visit.title())
                 )
             expect(participant.locator("option:checked")).to_have_text("P005")
             expect(page.locator("#contrastContext")).to_contain_text("Participant · P005")
@@ -98,7 +105,31 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
             expect(panel.locator(".mv-panel-count")).to_have_text(f"{expected:,} cells")
         split.select_option("obsVisit")
         nav.get_by_role("combobox", name="Study field").select_option("response")
-        expect(page.locator(".mv-panel[data-field=response]").first).to_be_visible(timeout=30_000)
+        field_panels = page.locator(".mv-panel[data-field=response]")
+        expect(field_panels.first).to_be_visible(timeout=30_000)
+        for panel in field_panels.all():
+            response = panel.get_attribute("data-value")
+            visit = panel.get_attribute("data-visit").title()
+            expect(panel.locator(".mv-select strong")).to_have_text(
+                f"response = {response} · {visit}"
+            )
+            expect(panel).to_have_accessible_name(re.compile(f"response = {response}.*P005"))
+        # The selected annotation panel and its independent participant filter must survive refresh.
+        active_response = field_panels.last.get_attribute("data-value")
+        field_panels.last.locator(".mv-select").click()
+        expect(page.locator("#sessionSaveStatus")).to_have_attribute(
+            "data-session-state", "saved", timeout=120_000
+        )
+        page.reload()
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(split).to_have_value("obsVisit", timeout=120_000)
+        expect(nav.get_by_role("combobox", name="Study field")).to_have_value("response")
+        expect(participant.locator("option:checked")).to_have_text("P005")
+        active_panel = page.locator(".mv-panel[data-active=true]")
+        expect(active_panel).to_have_attribute("data-value", active_response)
+        expect(active_panel).to_have_attribute("data-visit", "post")
+        expected = len(person[person.response.eq(active_response) & person.visit.eq("Post")])
+        expect(active_panel.locator(".mv-panel-count")).to_have_text(f"{expected:,} cells")
         split.select_option("visit")
         nav.get_by_role("button", name="Gene profile").click()
         expect(page.locator("#facetMaps")).to_be_hidden()
@@ -109,6 +140,19 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         expect(single).to_have_attribute("aria-pressed", "true")
         side.click()
         expect(split).to_have_value("visit")
+        chart = page.get_by_role("combobox", name="Pathway member chart")
+        chart.select_option("dots")
+        expect(page.locator(".pw-matrix")).to_be_visible()
+        measured = page.locator(".pw-matrix [data-pw-value]")
+        expect(measured.first).to_be_visible(timeout=120_000)
+        saved = measured.evaluate_all("nodes => nodes.map(n => n.dataset.pwValue)")
+        page.reload()
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(chart).to_have_value("dots", timeout=120_000)
+        expect(split).to_have_value("visit")
+        expect(page.locator(".pw-matrix-scope")).to_contain_text("P005", timeout=90_000)
+        expect(measured.first).to_be_visible()
+        assert measured.evaluate_all("nodes => nodes.map(n => n.dataset.pwValue)") == saved
         page.get_by_role("button", name="Cell map", exact=True).click()
         check_both(counts["Pre"], counts["Post"])
         single.click()
@@ -116,6 +160,27 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         expect(page.locator("#map")).to_be_visible()
         expect(participant.locator("option:checked")).to_have_text("P005")
         expect(page.locator("#cohortCells")).to_have_text("3,742")
+        page.get_by_role("button", name="Populations", exact=True).click()
+        side.click()
+        page.get_by_role("button", name="Map views").click()
+        maps = page.get_by_role("dialog", name="Map views")
+        maps.get_by_role("button", name="Clear cell types").click()
+        maps.get_by_role("checkbox", name="CD8 T cell", exact=True).check()
+        maps.get_by_role("button", name="Apply views").click()
+        change = page.get_by_role("group", name="Map display").get_by_role(
+            "button", name="Visit change"
+        )
+        change.click()
+        page.get_by_role("button", name="Zoom in all maps").click()
+        scale = page.locator("#facetMaps [data-mv=ruler]")
+        expect(scale).to_contain_text("1.4×")
+        page.reload()
+        expect(change).to_have_attribute("aria-pressed", "true", timeout=120_000)
+        expect(scale).to_contain_text("1.4×")
+        expect(participant.locator("option:checked")).to_have_text("P005")
+        page.get_by_role("button", name="Map views").click()
+        expect(maps.locator("[data-mv=populations] input:checked")).to_have_count(1)
+        expect(maps.get_by_role("checkbox", name="CD8 T cell", exact=True)).to_be_checked()
         assert not errors
 
 

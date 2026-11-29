@@ -37,7 +37,7 @@ self.onmessage = ({ data }) => {
         session = await createAtlasSession(reader, data.config, progress);
         const ranking =
           data.config.geneCatalog === 'top4000'
-            ? await session.rankGenes(progress, {
+            ? data.savedRanking ?? await session.rankGenes(progress, {
                 metric: data.config.rankMetric || 'variance',
                 includeArtifacts: data.config.includeArtifacts !== false
               })

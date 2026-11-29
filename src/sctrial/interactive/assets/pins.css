@@ -124,7 +124,7 @@
   place-items: center;
   font-size: 11px;
   font-weight: 750;
-  font-family: ui-monospace, monospace;
+  font-family: var(--sans);
   flex-shrink: 0;
 }
 .cbench-letter {
@@ -377,9 +377,7 @@
   height: 14px;
   position: relative;
   margin-top: 2px;
-  font:
-    550 9px/1.35 ui-monospace,
-    monospace;
+  font: 550 10px/1.35 var(--sans);
   letter-spacing: -0.03em;
 }
 .cbench-axis span {

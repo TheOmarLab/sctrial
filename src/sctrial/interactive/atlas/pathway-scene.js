@@ -96,6 +96,7 @@ export function createPathwayScene(container, { onInspect, onLayoutChange } = {}
     glyph,
     active,
     idKey = '';
+  let pendingView = null;
   let pointerId = null;
   const abort = new AbortController();
   const options = { signal: abort.signal };
@@ -403,6 +404,7 @@ export function createPathwayScene(container, { onInspect, onLayoutChange } = {}
     active = undefined;
     select(selected, false);
     render();
+    if (pendingView) void applyPendingView();
     if (!state.reduced) {
       root.classList.remove('pw-reveal');
       void root.offsetWidth;
@@ -555,8 +557,32 @@ export function createPathwayScene(container, { onInspect, onLayoutChange } = {}
     latest = {state: s, scope, feature, library, key, label};
     showFocused();
   }
+  async function applyPendingView() {
+    if (!pendingView || !model) return;
+    const saved = pendingView;
+    pendingView = null;
+    if (saved.pathway && saved.pathway !== model.feature.id) return;
+    if (saved.member) selectGene(saved.member);
+    await plots.restore(saved);
+  }
   return {
     setState, suspend,
+    snapshot() {
+      if (pendingView) return { ...pendingView };
+      if (!state?.pathway) return null;
+      return { ...plots.snapshot(), pathway: state.pathway, member: model?.entries[selected]?.gene ?? state.member ?? null };
+    },
+    async restore(saved) {
+      if (!saved || typeof saved !== 'object') return;
+      pendingView = { ...saved };
+      await applyPendingView();
+    },
+    reset() {
+      pendingView = null;
+      suspend();
+      state = model = null;
+      idKey = '';
+    },
     getLayout: plots.getLayout, setLayout: plots.setLayout,
     selectGene,
     destroy() {

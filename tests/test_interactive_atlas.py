@@ -498,6 +498,43 @@ def test_lens_direction_and_filtered_visit_panels(browser):
         expect(page.locator("#facetMaps")).to_be_hidden()
 
 
+def test_atlas_and_worksheet_fonts_load_locally_and_offline(browser):
+    offline = Path(__file__).resolve().parents[1] / "design" / "interactive-mode"
+    with serve() as (server, _), browser.new_context() as context:
+        page = context.new_page()
+        responses = []
+        page.on("response", lambda response: responses.append(response))
+        for name, url in (
+            ("atlas", server.origin),
+            ("worksheet", server.origin + "/workspace.html"),
+            ("offline atlas", (offline / "sctrial-interactive-preview.html").as_uri()),
+            ("offline worksheet", (offline / "sctrial-analysis-worksheet.html").as_uri()),
+        ):
+            responses.clear()
+            page.goto(url)
+            faces = page.evaluate(
+                """async () => {
+                    const loaded = await document.fonts.load('500 14px Inter');
+                    return {
+                        names: loaded.map(face => [face.family, face.status]),
+                        applied: getComputedStyle(document.body).fontFamily.split(',')[0].trim(),
+                    };
+                }"""
+            )
+            assert ["Inter", "loaded"] in faces["names"], name
+            assert faces["applied"].strip("'\"") == "Inter", name
+            fonts = [
+                r
+                for r in responses
+                if r.request.resource_type == "font" and r.url.startswith("http")
+            ]
+            if name == "atlas":
+                assert len(fonts) == 1 and fonts[0].url.startswith(server.origin + "/fonts/")
+                assert fonts[0].ok and fonts[0].headers["content-type"].startswith("font/woff2")
+            else:
+                assert not fonts, name
+
+
 def test_participant_worksheet_opens_from_study_overview_without_replacing_atlas(
     browser, public_h5ad
 ):

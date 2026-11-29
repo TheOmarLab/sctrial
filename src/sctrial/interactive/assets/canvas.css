@@ -20,7 +20,7 @@
   font-family: inherit;
 }
 .cc-surface svg .cc-number {
-  font-family: ui-monospace, SFMono-Regular, Consolas, 'Liberation Mono', monospace;
+  font-family: var(--sans);
 }
 .cc-surface .cc-interactive {
   outline: none;

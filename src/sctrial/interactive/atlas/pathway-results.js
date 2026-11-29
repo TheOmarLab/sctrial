@@ -1,3 +1,4 @@
+import { nativeGseaGroup } from './population-scope.js';
 import { analysisScope, renderEnrichmentPlot, resetEnrichmentPlot, selectPlotPopulation } from './enrichment-plots.js';
 
 const $ = (id) => document.getElementById(id);
@@ -85,6 +86,9 @@ export function createPathwayResults({
       records.set(d.id, { ...d, menuLabel, origin: 'stored' });
     }
     for (const r of history) records.set(r.id, r);
+    for (const r of newSession?.restoredRuns || []) {
+      if (!records.has(r.id)) registerComputed(r);
+    }
     $('resultFeedback').textContent = '';
     $('resultSearch').value = '';
     document.body.classList.remove('has-result-terms', 'show-result-plot');
@@ -106,7 +110,7 @@ export function createPathwayResults({
     term = visible.find((r) => r.id === chosen) || visible[0] || null;
     offset = term ? Math.floor(visible.indexOf(term) / pageSize) * pageSize : 0;
   }
-  async function choose(id, rowId) {
+  async function choose(id, rowId, savedPage = null) {
     onChoose();
     const epoch = ++generation;
     if (!id) {
@@ -133,9 +137,11 @@ export function createPathwayResults({
       active = record;
       matches = new Map((record.sets || []).map((s) => [s.id, s]));
       order = [...record.rows].sort(byRank);
-      $('resultSearch').value = '';
+      $('resultSearch').value = typeof savedPage?.query === 'string' ? savedPage.query : '';
       $('resultFeedback').textContent = '';
       setTerms(rowId);
+      if (Number.isSafeInteger(savedPage?.offset) && savedPage.offset >= 0 && savedPage.offset < visible.length)
+        offset = Math.floor(savedPage.offset / pageSize) * pageSize;
       scopeRevision++;
       inPlot = true;
       currentScope();
@@ -150,7 +156,8 @@ export function createPathwayResults({
       }
     }
   }
-  function add(record) {
+  function registerComputed(record) {
+    record = nativeGseaGroup(record);
     const { visits = [], fieldScope } = record;
     const appeared = {
       ...record,
@@ -158,7 +165,7 @@ export function createPathwayResults({
       scope: {
         analysisScope: record.analysisScope,
         population: record.populationLabel,
-        arm: record.armLabel,
+        arm: record.mapping && !record.mapping.arm ? '' : record.armLabel,
         baseline: visits[0],
         followup: visits[1],
         field: fieldScope?.column,
@@ -167,6 +174,10 @@ export function createPathwayResults({
       }
     };
     records.set(appeared.id, appeared);
+    return appeared;
+  }
+  function add(record) {
+    const appeared = registerComputed(record);
     sourceKey = '';
     session.selectedFeatures.indexResult(appeared);
     refresh();
@@ -370,6 +381,7 @@ export function createPathwayResults({
     choices,
     active: () => active,
     selectedTerm: () => term?.id,
+    currentPage: () => ({ query: $('resultSearch').value, offset }),
     selectPopulation(label) {
       return Boolean(active && inPlot && selectPlotPopulation($('resultBars'), label));
     },

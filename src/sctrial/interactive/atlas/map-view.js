@@ -357,6 +357,7 @@ export function createMapViews({
     densityKey = '',
     lastVisit = '';
   const resize = new ResizeObserver(() => queueDraw());
+  document.fonts.ready.then(queueDraw);
   resize.observe(host);
   function cameraReset() {
     zoom = 1;
@@ -636,9 +637,19 @@ export function createMapViews({
     return null;
   }
 
-  function panelTitle(facet, visit) {
-    const visitName = state.study.visits[visit].label;
-    return facet ? facet.label + ' · ' + visitName : visitName;
+  function panelTitle(facet, visit, change = false) {
+    const label = change
+      ? state.study.visits.map(v => v.label).join(' → ')
+      : state.study.visits[visit].label;
+    if (!facet) {
+      const arm = state.study.arms.find(a => a.id === state.arm);
+      return [browse?.scopeLabel, arm && arm !== state.study.arms[0] ? arm.label : '', label]
+        .filter(Boolean).join(' · ');
+    }
+    const kind = dimension(config.mode);
+    if (kind === 'participants') return 'Participant ' + facet.label + ' · ' + label;
+    if (kind === 'fieldValues') return config.field + ' = ' + facet.label + ' · ' + label;
+    return facet.label + ' · ' + label;
   }
   function buildFocus() {
     const facet = { id: String(browse.code), label: browse.label };
@@ -851,12 +862,10 @@ export function createMapViews({
         }
         const cap = tag('figcaption'),
           num = tag('small', count.format(p.rows.length) + ' cells', 'mv-panel-count');
-        const title = changeView
-          ? (p.facet ? p.facet.label + ' · ' : '') +
-            state.study.visits[0].label +
-            ' → ' +
-            state.study.visits[1].label
-          : panelTitle(p.facet, p.visit);
+        const title = panelTitle(p.facet, p.visit, changeView);
+        const accessibleTitle = [title, p.facet && browse?.scopeLabel,
+          p.facet && kind !== 'arms' && activeArm > 0 && armLabel].filter(Boolean).join(' · ');
+        card.setAttribute('aria-label', accessibleTitle);
         const pair = pairs.get(Number(p.facet?.id ?? 0));
         p.summary = {
           ...pair,
@@ -874,7 +883,7 @@ export function createMapViews({
           display
         };
         const select = action('', () => selectPanel(p, true), 'mv-select');
-        select.setAttribute('aria-label', 'Inspect ' + title);
+        select.setAttribute('aria-label', 'Inspect ' + accessibleTitle);
         select.append(tag('i', null, 'mv-indicator'), tag('strong', title), num);
         p.card = card;
         p.select = select;
@@ -891,7 +900,7 @@ export function createMapViews({
         canvas.setAttribute('role', 'img');
         canvas.setAttribute(
           'aria-label',
-          title +
+          accessibleTitle +
             '. ' +
             count.format(p.rows.length) +
             ' observed cells. Shared axes ' +
@@ -901,7 +910,7 @@ export function createMapViews({
         if (display !== 'cells')
           canvas.setAttribute(
             'aria-label',
-            title +
+            accessibleTitle +
               '. ' +
               (changeView ? 'Signed change in ' : '') +
               focusLabel +
@@ -998,7 +1007,7 @@ export function createMapViews({
       ymax = (oy - top) / scale;
     const xStep = tickStep(xmax - xmin, right - left),
       yStep = tickStep(ymax - ymin, bottom - top);
-    ctx.font = '10px system-ui,sans-serif';
+    ctx.font = '11px Inter,system-ui,sans-serif';
     ctx.fillStyle = '#a8bcc2';
     ctx.lineWidth = 1;
     ctx.strokeStyle = '#23343f';
@@ -1221,6 +1230,7 @@ export function createMapViews({
     }
   }
   function reset(keepLayout = false) {
+    ++layoutRequest;
     close();
     source = data = state = null;
     // Reversing the identical visit pair retains the same source rows in the same order.
@@ -1397,8 +1407,95 @@ export function createMapViews({
     applyConfig(false);
     if (focus !== null) selectPanelGroup(focus);
   }
+  function snapshot() {
+    if (!state) return null;
+    const kind = dimension(config.mode);
+    function facet(id) {
+      if (id === null || !kind) return null;
+      const data = kind === 'participants' ? state.mapParticipants : config.fieldData;
+      const label = kind === 'arms' ? state.study.arms[Number(id)]?.label :
+        id === '-1' ? 'Missing value' : data?.labels[Number(id)];
+      return label === undefined ? null : { id: String(id), label: String(label) };
+    }
+    return {
+      mode: config.mode, field: config.field, populationDisplay,
+      populationIds: config.populationIds?.slice() || null,
+      facets: config.facets?.map(facet).filter(Boolean) || null,
+      selectedFacet: facet(selectedFacet),
+      browse: browse ? { dimension: browse.id, id: String(browse.code), label: browse.label } : null,
+      page, camera: config.mode === 'single' ? null : {zoom, centerX, centerY}
+    };
+  }
+  async function restore(saved) {
+    if (!state || !saved || typeof saved !== 'object') return;
+    const study = state.study, request = ++layoutRequest;
+    const valid = () => state?.study === study && request === layoutRequest;
+    const fields = state.mapFacetColumns || [];
+    function matchingRow(rows, savedRow) {
+      // A genuine label can match the text used for missing observations; keep its exact integer code.
+      return savedRow && (rows.find(row => row.id === savedRow.id && row.label === savedRow.label) ||
+        rows.find(row => row.label === savedRow.label));
+    }
+    const payloads = new Map();
+    async function readField(name) {
+      if (!fields.includes(name) || !state.readMapFacet) return null;
+      if (!payloads.has(name)) {
+        // An annotation can be missing in an earlier H5AD or unreadable in this session.
+        try { payloads.set(name, await state.readMapFacet(name)); }
+        catch { payloads.set(name, null); }
+      }
+      const data = payloads.get(name);
+      return data?.codes?.length === study.map.rows ? data : null;
+    }
+    let mode = Object.hasOwn(modes, saved.mode) ? saved.mode : 'single';
+    let kind = dimension(mode);
+    const fieldData = kind === 'fieldValues' ? await readField(saved.field) : null;
+    if (!valid()) return;
+    if ((kind === 'participants' && !state.mapParticipants?.labels.length) ||
+        (kind === 'arms' && study.arms.length <= 1) || (kind === 'fieldValues' && !fieldData)) {
+      mode = bothVisits(mode) ? 'visit' : 'single';
+      kind = '';
+    }
+    let focus = null;
+    const axis = saved.browse?.dimension;
+    if (typeof axis === 'string' && (axis === 'participant' || axis.startsWith('obs:'))) {
+      const participant = axis === 'participant', field = participant ? '' : axis.slice(4);
+      const data = participant ? state.mapParticipants : await readField(field);
+      if (!valid()) return;
+      const items = categories(data), row = matchingRow(items, saved.browse);
+      if (row) focus = { id: axis, kind: participant ? 'participants' : 'fieldValues', field,
+        items, codes: data.codes, code: Number(row.id), label: row.label,
+        scopeLabel: (participant ? 'Participant' : field) + ' · ' + row.label };
+    }
+    const available = kind ? rowsFor(kind, fieldData) : [];
+    const byId = new Map(available.map(row => [row.id, row]));
+    const byLabel = new Map(available.map(row => [row.label, row]));
+    const facets = Array.isArray(saved.facets) ? saved.facets.flatMap(ref => {
+      const row = byId.get(ref?.id);
+      const match = row && row.label === ref.label ? row : byLabel.get(ref?.label);
+      return match ? [match.id] : [];
+    }) : null;
+    const selectedIds = Array.isArray(saved.populationIds) ? new Set(saved.populationIds) : null;
+    const populations = selectedIds ? study.populations.filter(p => selectedIds.has(p.id)).map(p => p.id) : null;
+    config = { mode, field: kind === 'fieldValues' ? saved.field : '', fieldData,
+      facets: facets?.length ? facets : null, populationIds: populations?.length ? populations : null };
+    browse = focus;
+    populationDisplay = ['cells','density','change'].includes(saved.populationDisplay) ? saved.populationDisplay : 'density';
+    selectedFacet = matchingRow(available, saved.selectedFacet)?.id ?? null;
+    page = Number.isSafeInteger(saved.page) ? Math.max(0, saved.page) : 0;
+    fitBounds = fitArm = null;
+    densityKey = '';
+    applyConfig(false, true);
+    const camera = saved.camera;
+    if (mode !== 'single' && camera && [camera.zoom, camera.centerX, camera.centerY].every(Number.isFinite)) {
+      zoom = Math.max(0.65, Math.min(50, camera.zoom));
+      centerX = camera.centerX;
+      centerY = camera.centerY;
+      queueDraw();
+    }
+  }
   return {
-    open,
+    open, snapshot, restore,
     showArmChanges,
     showAllPopulations() {
       config = { ...config, populationIds: null };
