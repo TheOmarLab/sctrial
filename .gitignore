@@ -73,6 +73,9 @@ clips/out/
 !/src/sctrial/interactive/atlas/data/study.json
 !/src/sctrial/interactive/atlas/data/map.bin
 !/src/sctrial/interactive/atlas/data/reactome-2022.gmt
+!/src/sctrial/interactive/atlas/data/bundled-hallmarks.js
 !/src/sctrial/interactive/atlas/data/msigdb-collections.js
+!/src/sctrial/interactive/atlas/data/tnbc-paired-rankings.json.gz
+!/src/sctrial/interactive/atlas/data/tnbc-hallmark-swaps.json.gz
 !/src/sctrial/interactive/atlas/data/h.all.v2026.2.Hs.symbols.gmt
 !/src/sctrial/interactive/atlas/data/mh.all.v2026.2.Mm.symbols.gmt

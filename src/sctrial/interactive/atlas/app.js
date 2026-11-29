@@ -1,6 +1,8 @@
-import { setupImporter } from './importer.js';
+import { setupImporter, createGseaClient } from './importer.js';
+import { createGseaView } from './gsea-view.js';
 import { createFeatureBrowser } from './feature-library.js';
 import { createScene } from './scene.js';
+import { createMapViews } from './map-view.js';
 import { renderEvidence, selectEvidenceGene } from './evidence.js';
 import { createPathwayScene } from './pathway-scene.js';
 
@@ -57,6 +59,8 @@ const format = new Intl.NumberFormat('en-US');
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let state = null;
 let scene = null;
+let mapViews;
+let visibleCells;
 let pathwayScene = null;
 let running = false;
 let animation = null;
@@ -66,8 +70,9 @@ let expanded = false;
 let importer;
 let studyLibrary = null;
 let featureBrowser;
+let gseaView;
+let analysis;
 const lazySignals = new Map();
-let currentSummary;
 let mountVersion = 0;
 let zoom = 1;
 const timeTrack = $('timeTrack');
@@ -210,13 +215,21 @@ function drawLegend() {
     );
     const name = document.createElement('span');
     name.className = 'map-signal-name';
-    name.textContent = f.label + ' · ' + state.study.populations.find((p) => p.id === state.pop).label;
+    const displayed = state.visiblePopulations;
+    const population = state.study.populations.find((p) => p.id === state.pop).label;
+    name.textContent =
+      f.label + ' · ' + (displayed?.size > 1 ? displayed.size + ' visible cell types' : population);
     legend.replaceChildren(name, line);
   }
 }
 function updatePopList() {
   const list = $('popList');
-  const groups = state.study.groups.filter((g) => g.arm === state.arm && g.visit === state.visit);
+  const groups = state.study.groups.filter(
+    (g) =>
+      g.arm === state.arm &&
+      g.visit === state.visit &&
+      (!state.visiblePopulations || state.visiblePopulations.has(g.population))
+  );
   const max = groups.reduce((m, g) => Math.max(m, g.fraction ?? 0), 1e-6);
   const rows = groups
     .slice()
@@ -253,7 +266,16 @@ function updateDetail() {
     (g) => g.arm === state.arm && g.visit === state.visit && g.population === state.pop
   );
   const pop = state.study.populations.find((p) => p.id === state.pop);
-  currentSummary = group;
+  visibleCells = state.visiblePopulations
+    ? state.study.groups.reduce(
+        (sum, g) =>
+          sum +
+          (g.arm === state.arm && g.visit === state.visit && state.visiblePopulations.has(g.population)
+            ? g.cells
+            : 0),
+        0
+      )
+    : group.totalCells;
   $('popName').textContent = pop.label;
   $('popSwatch').style.setProperty('--pop-color', pop.color);
   $('popMeta').textContent =
@@ -261,6 +283,9 @@ function updateDetail() {
     ' cells' +
     (Number.isFinite(group.totalParticipants)
       ? '  ·  ' + group.participants + ' of ' + group.totalParticipants + ' participants'
+      : '') +
+    (state.faceted
+      ? '  ·  ' + state.study.arms.find((a) => a.id === state.arm).label + ' · ' + locationText()
       : '');
   for (const btn of document.querySelectorAll('[data-layer]'))
     btn.setAttribute('aria-pressed', String(state.layer === btn.dataset.layer));
@@ -271,13 +296,22 @@ function updateDetail() {
   $('arm').value = state.arm;
   const quick = $('quickFeature');
   const libraryButton = $('browseFeatures');
-  const catalog = state.layer === 'expression' ? studyLibrary?.genes : studyLibrary?.pathways;
+  const catalog =
+    state.layer === 'expression'
+      ? studyLibrary?.genes?.length
+        ? studyLibrary.genes
+        : studyLibrary?.allGenes
+      : studyLibrary?.pathways;
   libraryButton.hidden = state.layer === 'composition' || !catalog?.length;
   if (!libraryButton.hidden)
     libraryButton.textContent =
       'Browse ' +
       format.format(catalog.length) +
-      (state.layer === 'expression' ? ' ranked genes' : ' gene sets');
+      (state.layer === 'expression'
+        ? studyLibrary?.genes?.length
+          ? ' ranked genes'
+          : ' measured genes'
+        : ' gene sets');
   $('quickFeatureWrap').hidden = state.layer === 'composition';
   if (state.layer !== 'composition') {
     const kind = state.layer === 'expression' ? 'gene' : 'pathway';
@@ -294,9 +328,20 @@ function updateDetail() {
   $('pathwayStage').hidden = !members;
   $('field').dataset.projection = members ? 'members' : 'map';
   $('projectionType').textContent = members ? 'Gene set' : state.embeddingLabel;
-  $('reference').hidden = members;
+  const lens = state.compare && !members && !state.faceted;
+  const insideVisit = state.study.visits.find((v) => v.id !== state.visit).label;
+  $('reference').hidden = members || state.faceted;
+  $('reference').title = lens
+    ? 'Turn off the visit lens'
+    : 'Compare visits at the same coordinates inside a movable circle';
+  $('swapLens').hidden = !lens;
+  $('swapLens').title = 'Show ' + locationText() + ' inside the lens and ' + insideVisit + ' outside';
+  $('play').hidden = state.faceted || lens;
+  timeTrack.hidden = state.faceted;
+  timeTrack.step = lens ? '100' : '1';
+  timeTrack.setAttribute('aria-label', lens ? 'Visit outside the lens' : 'Blend measured visits');
   $('reference').setAttribute('aria-pressed', String(state.compare));
-  $('fly').hidden = members;
+  $('fly').hidden = members || state.faceted;
   $('map').tabIndex = members ? -1 : 0;
   $('map').setAttribute('aria-hidden', String(members));
   for (const b of document.querySelectorAll('[data-projection][type="button"]'))
@@ -304,11 +349,17 @@ function updateDetail() {
   $('footerScene').replaceChildren();
   const dot = document.createElement('i');
   dot.className = 'mini-point';
-  const hint = members
-    ? 'Each spoke is one measured pathway member'
-    : state.compare
-      ? 'Drag the lens or use the arrow keys to inspect the other visit'
-      : 'Each point is one captured cell';
+  const hint = state.faceted
+    ? 'Map panel counts reflect the visible cells. The inspector summarizes the selected population in the selected study group.'
+    : members
+      ? 'Each spoke is one measured pathway member'
+      : state.compare
+        ? 'The circle shows ' +
+          insideVisit +
+          ' cells on the ' +
+          locationText() +
+          ' map. Drag or use the arrow keys to move it.'
+        : 'Each point is one captured cell';
   $('footerScene').append(dot, document.createTextNode(hint));
   renderEvidence($('evidence'), state, update);
   drawLegend();
@@ -324,22 +375,28 @@ function render() {
     state.gene,
     state.pathway,
     state.compare,
-    state.projection
+    state.projection,
+    state.faceted
   ].join('/');
   const changed = key !== detailKey;
   if (changed) {
     detailKey = key;
     updateDetail();
   }
-  if (state.layer === 'pathway' && state.projection === 'members') {
+  mapViews.setState(state);
+  if (!state.faceted && state.layer === 'pathway' && state.projection === 'members') {
     pathwayScene.setState(state);
     if (changed && state.member) pathwayScene.selectGene(state.member);
-  } else scene.setState(state);
+  } else if (!state.faceted) scene.setState(state);
   const blending = state.progress > 0 && state.progress < 1;
-  $('visitBadge').textContent = blending ? 'Visit blend' : locationText();
+  $('visitBadge').textContent = blending
+    ? 'Visit blend'
+    : (state.compare ? 'Outside · ' : '') + locationText();
   const members = state.layer === 'pathway' && state.projection === 'members';
   $('captureCount').textContent =
-    members || blending ? '' : format.format(currentSummary.totalCells) + ' cells';
+    members || blending
+      ? ''
+      : format.format(visibleCells) + (state.visiblePopulations ? ' visible cells' : ' cells');
   $('blendLabel').textContent = blending ? 'Visit blend' : '';
   timeTrack.value = String(Math.round(state.progress * 100));
   timeTrack.style.setProperty('--played', 100 * state.progress + '%');
@@ -382,7 +439,7 @@ function update(fields) {
     (fields.layer === 'pathway' && !fields.pathway && !state.pathway)
   ) {
     const type = fields.layer === 'expression' ? 'gene' : 'pathway';
-    if (studyLibrary?.[type === 'gene' ? 'genes' : 'pathways']?.length)
+    if (studyLibrary?.[type === 'gene' ? 'allGenes' : 'pathways']?.length)
       featureBrowser.open(studyLibrary, type);
     return;
   }
@@ -426,6 +483,34 @@ function advanceTo(target, duration, hold = 0) {
   }
   animation = requestAnimationFrame(frame);
 }
+function selectVisit(visit) {
+  const endpoint = visit === 'post' ? 1 : 0;
+  if (state.compare || state.faceted) {
+    stopPlayback();
+    change({ visit, progress: endpoint });
+  } else {
+    advanceTo(endpoint, 650);
+  }
+}
+function applyMapView({ active, populationIds, resetArm }) {
+  if (!state) return;
+  stopPlayback();
+  const visiblePopulations = populationIds == null ? null : new Set(populationIds);
+  const focused =
+    visiblePopulations && !visiblePopulations.has(state.pop)
+      ? state.study.populations.find((p) => visiblePopulations.has(p.id))?.id
+      : state.pop;
+  detailKey = '';
+  change({
+    visiblePopulations,
+    faceted: active,
+    pop: focused || state.pop,
+    arm: resetArm ? state.study.arms[0].id : state.arm,
+    compare: active ? false : state.compare,
+    projection: active ? 'map' : state.projection,
+    progress: state.visit === 'post' ? 1 : 0
+  });
+}
 function playVisits() {
   if (!state) return;
   if (running) {
@@ -452,6 +537,51 @@ function showModal(id) {
   if (!$(id).open) $(id).showModal();
 }
 function events() {
+  const changeCollection = () => {
+    stopPlayback();
+    importer.open({ remap: true, section: 'collection' });
+  };
+  $('mapViews').onclick = () => {
+    if (state) {
+      stopPlayback();
+      mapViews.open();
+    }
+  };
+  $('swapLens').onclick = () => {
+    if (state?.compare) selectVisit(state.visit === 'pre' ? 'post' : 'pre');
+  };
+  $('findMeasuredGene').onclick = () => {
+    stopPlayback();
+    featureBrowser.open(studyLibrary, 'gene', { scope: 'measured' });
+  };
+  $('editCollection').onclick = changeCollection;
+  $('editStudyFields').onclick = () => {
+    stopPlayback();
+    importer.open({ remap: true, section: 'design' });
+  };
+  $('openGsea').onclick = () => {
+    stopPlayback();
+    const demo = state.demo,
+      mapping = state.study.study.mapping;
+    const populationLabel = state.study.populations.find((p) => p.id === state.pop).label;
+    const armLabel = state.study.arms.find((a) => a.id === state.arm).label;
+    gseaView.open({
+      population: state.pop,
+      arm: state.arm,
+      populationLabel,
+      armLabel,
+      demo,
+      studyTitle: state.study.study.title,
+      visits: state.study.visits.map((v) => v.label),
+      library: studyLibrary?.pathways,
+      species: demo ? 'Hs' : studyLibrary?.species,
+      editStudy: demo ? null : () => importer.open({ remap: true, section: 'design' }),
+      unavailableReason:
+        !demo && (!mapping?.participant || !mapping?.layer)
+          ? 'Choose a participant ID and expression matrix in Study settings to run paired GSEA.'
+          : ''
+    });
+  };
   $('browseFeatures').addEventListener('click', () => {
     stopPlayback();
     featureBrowser.open(studyLibrary, state.layer === 'expression' ? 'gene' : 'pathway');
@@ -467,7 +597,7 @@ function events() {
   for (const b of document.querySelectorAll('[data-layer]'))
     b.addEventListener('click', () => update({ layer: b.dataset.layer }));
   for (const b of document.querySelectorAll('button[data-visit]'))
-    b.addEventListener('click', () => advanceTo(b.dataset.visit === 'post' ? 1 : 0, 650));
+    b.addEventListener('click', () => selectVisit(b.dataset.visit));
   for (const b of document.querySelectorAll('[data-camera]'))
     b.addEventListener('click', () => {
       stopPlayback();
@@ -490,7 +620,8 @@ function events() {
     if (!state) return;
     stopPlayback();
     const p = +timeTrack.value / 100;
-    change({ progress: p, visit: p < 0.5 ? 'pre' : 'post', compare: false });
+    if (state.compare) selectVisit(p < 0.5 ? 'pre' : 'post');
+    else change({ progress: p, visit: p < 0.5 ? 'pre' : 'post' });
   });
   $('reference').addEventListener('click', () => state && update({ compare: !state.compare }));
   $('focus').addEventListener('click', () => setExpanded(!expanded));
@@ -579,8 +710,13 @@ function mountStudy(study, points, demo = false, library = null) {
   }
   stopPlayback();
   featureBrowser.close();
+  gseaView.close();
+  analysis?.close();
+  const previous = library?.sameFile ? state : null;
   studyLibrary?.close();
   studyLibrary = library;
+  analysis = demo ? createGseaClient() : library?.analysis;
+  mapViews.reset();
   lazySignals.clear();
   mountVersion++;
   detailKey = '';
@@ -592,15 +728,29 @@ function mountStudy(study, points, demo = false, library = null) {
     population.color = (demo && colors[population.id]) || palette[index] || populationColor(index);
   });
   const meta = study.study;
-  const arm = demo ? 'combo' : study.arms[0].id;
-  const pop = demo
-    ? 'cd8_t'
-    : (study.groups
-        .filter((g) => g.arm === arm && g.visit === 'pre')
-        .reduce((largest, g) => (!largest || g.cells > largest.cells ? g : largest), null)?.population ??
-      study.populations[0].id);
-  const gene = study.features.find((f) => f.kind === 'gene');
-  const pathway = study.features.find((f) => f.kind === 'pathway');
+  const oldLabel = (items, id) => items?.find((item) => item.id === id)?.label;
+  const oldArm = oldLabel(previous?.study.arms, previous?.arm);
+  const arm = demo ? 'combo' : (study.arms.find((a) => a.label === oldArm)?.id ?? study.arms[0].id);
+  const oldPop = oldLabel(previous?.study.populations, previous?.pop);
+  const pop =
+    study.populations.find((p) => p.label === oldPop)?.id ??
+    (demo
+      ? 'cd8_t'
+      : (study.groups
+          .filter((g) => g.arm === arm && g.visit === 'pre')
+          .reduce((largest, g) => (!largest || g.cells > largest.cells ? g : largest), null)?.population ??
+        study.populations[0].id));
+  const findFeature = (kind, oldId) => {
+    const label = oldLabel(previous?.study.features, oldId);
+    return (
+      study.features.find((f) => f.kind === kind && f.label === label) ??
+      study.features.find((f) => f.kind === kind)
+    );
+  };
+  const gene = findFeature('gene', previous?.gene);
+  const pathway = findFeature('pathway', previous?.pathway);
+  const visit =
+    study.visits.find((v) => v.label === oldLabel(previous?.study.visits, previous?.visit))?.id ?? 'pre';
   const member = pathway?.members?.includes('IFIT1') && demo ? 'IFIT1' : pathway?.members?.[0];
   const title = demo ? 'Tumor immune atlas' : meta.title;
   // Offer line breaks at filename separators while preserving the actual name.
@@ -623,12 +773,16 @@ function mountStudy(study, points, demo = false, library = null) {
   $('arm').replaceChildren(...study.arms.map((a) => new Option(a.label, a.id)));
   $('armPicker').hidden = study.arms.length === 1;
   $('mapFields').hidden = demo;
+  $('studyEditTools').hidden = demo;
+  $('findMeasuredGene').disabled = !library?.allGenes?.length;
+  $('editCollection').disabled = !meta.mapping?.layer;
+  $('openGsea').hidden = false;
   $('openNotes').disabled = false;
   $('atlasControls').inert = false;
   for (const button of document.querySelectorAll('button[data-layer]')) {
     const layer = button.dataset.layer;
     button.disabled =
-      (layer === 'expression' && !gene && !library?.genes?.length) ||
+      (layer === 'expression' && !gene && !library?.allGenes?.length) ||
       (layer === 'pathway' && !pathway && !library?.pathways?.length);
     button.title = button.disabled
       ? layer === 'expression'
@@ -639,20 +793,31 @@ function mountStudy(study, points, demo = false, library = null) {
   describeStudy(study, demo);
   state = {
     study,
+    demo,
     points,
+    mapParticipants: library?.mapParticipants ?? null,
+    mapFacetColumns: library?.mapFacetColumns ?? [],
+    readMapFacet: library?.readMapFacet ?? null,
+    visiblePopulations: null,
+    faceted: false,
     lazySignals,
     embeddingLabel: meta.embeddingLabel || (demo ? 'UMAP' : 'Embedding'),
-    projection: 'members',
+    projection: previous?.projection ?? 'members',
     member,
     arm,
-    visit: 'pre',
+    visit,
     pop,
     gene: gene?.id,
     pathway: pathway?.id,
-    layer: 'composition',
-    compare: false,
+    layer:
+      previous?.layer === 'expression' && gene
+        ? 'expression'
+        : previous?.layer === 'pathway' && pathway
+          ? 'pathway'
+          : 'composition',
+    compare: previous?.compare ?? false,
     reduced: motion.matches,
-    progress: 0
+    progress: visit === 'pre' ? 0 : 1
   };
   state.axisLabels = study.map.axisLabels || [state.embeddingLabel + ' 1', state.embeddingLabel + ' 2'];
   render();
@@ -667,7 +832,12 @@ function mountStudy(study, points, demo = false, library = null) {
   }
 }
 async function start() {
-  featureBrowser = createFeatureBrowser({ onChoose: displayMeasuredFeature });
+  featureBrowser = createFeatureBrowser({
+    onChoose: displayMeasuredFeature,
+    onEditCollection: () => importer.open({ remap: true, section: 'collection' })
+  });
+  gseaView = createGseaView({ run: (params, progress, signal) => analysis.run(params, progress, signal) });
+  mapViews = createMapViews({ onChange: applyMapView, onSelectPopulation: (id) => update({ pop: id }) });
   scene = createScene($('map'), {
     onSelect: (id) => update({ pop: id }),
     onInspect: tooltip,
@@ -686,12 +856,45 @@ async function start() {
   });
   importer = setupImporter({
     onStudy: mountStudy,
+    onLibraryChange(patch, session) {
+      if (session !== studyLibrary) return false;
+      // A replacement GMT can reuse a set name while changing its membership.
+      // Discard its loaded signal and invalidate pending feature reads.
+      featureBrowser.close();
+      gseaView.close();
+      Object.assign(session, patch);
+      const active = lazySignals.get('pathway');
+      if (active) {
+        lazySignals.delete('pathway');
+        // Scene and evidence domains are cached by study identity and feature ID.
+        // Replace the metadata object so a reused GMT ID gets a fresh domain.
+        state = {
+          ...state,
+          study: { ...state.study, features: state.study.features.filter((f) => f.id !== active.id) }
+        };
+        for (const group of state.study.groups) delete group.signals[active.id];
+        if (state.pathway === active.id) {
+          const first = state.study.features.find((f) => f.kind === 'pathway');
+          state.pathway = first?.id;
+          state.member = first?.members?.[0];
+          if (!first && state.layer === 'pathway') state.layer = 'composition';
+        }
+      }
+      const button = document.querySelector('button[data-layer="pathway"]');
+      button.disabled = !session.pathways.length && !state.study.features.some((f) => f.kind === 'pathway');
+      button.title = button.disabled ? 'No pathways available.' : '';
+      delete $('quickFeature').dataset.kind;
+      detailKey = '';
+      render();
+      return true;
+    },
     onStatus: (message) => {
       stopPlayback();
       if (typeof message === 'string') $('announcer').textContent = message;
     }
   });
   events();
+  $('openH5ad').disabled = false;
   document.addEventListener(
     'pointerdown',
     () => {

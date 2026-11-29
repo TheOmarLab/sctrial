@@ -1,20 +1,27 @@
 // Symbol memberships come from one pinned human or mouse MSigDB release.
 // Public library requests take only an enumerated collection ID.
 import { release, collections } from './data/msigdb-collections.js';
+import { hallmarks } from './data/bundled-hallmarks.js';
 
 export const MSIGDB_RELEASE = release;
 export const MSIGDB_TERMS = 'https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp';
 const repository = 'https://data.broadinstitute.org/gsea-msigdb/msigdb/release/';
-const included = new Map([
-  ['Hs:h.all', new URL('./data/h.all.v2026.2.Hs.symbols.gmt', import.meta.url).href],
-  ['Mm:mh.all', new URL('./data/mh.all.v2026.2.Mm.symbols.gmt', import.meta.url).href]
-]);
 
 export const CATALOG_COLLECTIONS = collections.map(([species, code, label, count, bytes, sha256]) => {
   const id = species + ':' + code;
   const version = release + '.' + species;
   const url = repository + version + '/' + code + '.v' + version + '.symbols.gmt';
-  return Object.freeze({ id, species, code, label, count, url, bytes, sha256, bundled: included.has(id) });
+  return Object.freeze({
+    id,
+    species,
+    code,
+    label,
+    count,
+    url,
+    bytes,
+    sha256,
+    bundled: Object.hasOwn(hallmarks, id)
+  });
 });
 
 export function parseGMT(text, { source = 'Local GMT', idPrefix = 'local' } = {}) {
@@ -33,7 +40,8 @@ export function parseGMT(text, { source = 'Local GMT', idPrefix = 'local' } = {}
     if (!line.trim()) continue;
     const fields = line.split('\t');
     const label = fields[0].trim();
-    if (!label || fields.length < 3) throw Error('GMT row ' + row + ' needs a name, description and genes.');
+    if (!label || fields.length < 3)
+      throw Error('GMT row ' + row + ' needs a name, description and genes.');
     if (names.has(label)) throw Error('Duplicate GMT set name at row ' + row + ': ' + label);
     names.add(label);
     const members = new Set();
@@ -44,7 +52,14 @@ export function parseGMT(text, { source = 'Local GMT', idPrefix = 'local' } = {}
       members.add(symbols.get(symbol));
     }
     if (!members.size) throw Error('GMT row ' + row + ' contains no gene identifiers.');
-    sets.push({ id: idPrefix + ':' + label, label, name: label, source, description: fields[1].trim(), members: [...members] });
+    sets.push({
+      id: idPrefix + ':' + label,
+      label,
+      name: label,
+      source,
+      description: fields[1].trim(),
+      members: [...members]
+    });
   }
   return sets;
 }
@@ -61,22 +76,26 @@ async function loadBytes(entry, signal) {
   // Cache only immutable public GMT files, independent of every study. Users can
   // also open a downloaded GMT when persistent browser storage is unavailable.
   let cache;
-  if (!entry.bundled) {
-    try {
-      cache = await globalThis.caches?.open('sctrial-msigdb-' + release);
-      const stored = await cache?.match(entry.url);
-      if (stored) {
-        const bytes = await stored.arrayBuffer();
-        if (await verify(bytes, entry)) return bytes;
-        await cache.delete(entry.url);
-      }
-    } catch {
-      // A private window or opaque origin can disallow CacheStorage.
+  if (entry.bundled) {
+    const bytes = new TextEncoder().encode(hallmarks[entry.id]);
+    if (!(await verify(bytes, entry)))
+      throw Error('The embedded Hallmark definitions did not match the release checksum.');
+    return bytes;
+  }
+  try {
+    cache = await globalThis.caches?.open('sctrial-msigdb-' + release);
+    const stored = await cache?.match(entry.url);
+    if (stored) {
+      const bytes = await stored.arrayBuffer();
+      if (await verify(bytes, entry)) return bytes;
+      await cache.delete(entry.url);
     }
+  } catch {
+    // A private window or opaque origin can disallow CacheStorage.
   }
   let response;
   try {
-    response = await fetch(included.get(entry.id) || entry.url, {
+    response = await fetch(entry.url, {
       signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer',
@@ -86,13 +105,14 @@ async function loadBytes(entry, signal) {
   } catch (error) {
     if (signal?.aborted) throw error;
     throw Error(
-      entry.bundled
-        ? 'The bundled Hallmark GMT could not open. Reopen the atlas and try again.'
-        : 'Could not download ' + entry.label + ' from Broad. Open a saved GMT or choose a bundled Hallmark collection.'
+      'Could not download ' +
+        entry.label +
+        ' from Broad. Open a saved GMT or choose a bundled Hallmark collection.'
     );
   }
   const bytes = await response.arrayBuffer();
-  if (!(await verify(bytes, entry))) throw Error('The downloaded GMT does not match MSigDB ' + release + '.');
+  if (!(await verify(bytes, entry)))
+    throw Error('The downloaded GMT does not match MSigDB ' + release + '.');
   if (cache) {
     try {
       await cache.put(entry.url, new Response(bytes));
@@ -115,6 +135,7 @@ export async function loadCollection(id, { signal } = {}) {
   if (release === '2026.2' && id === 'Mm:m5.mpo.mp') {
     sets = sets.filter((set) => set.name.startsWith('MP_'));
   }
-  if (sets.length !== entry.count) throw Error('The MSigDB collection is incomplete. Expected ' + entry.count + ' sets.');
+  if (sets.length !== entry.count)
+    throw Error('The MSigDB collection is incomplete. Expected ' + entry.count + ' sets.');
   return sets;
 }

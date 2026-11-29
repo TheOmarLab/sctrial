@@ -1,8 +1,10 @@
 import { openH5ad } from './h5-reader.js';
 import { createAtlasSession, listPathways } from './study-builder.js';
+import { analysisWorker } from './gsea-analysis.js';
 
 let reader;
 let session;
+const enrichment = analysisWorker();
 let queued = Promise.resolve();
 self.onmessage = ({ data }) => {
   queued = queued.then(async () => {
@@ -28,8 +30,19 @@ self.onmessage = ({ data }) => {
                 includeArtifacts: data.config.includeArtifacts !== false
               })
             : null;
-        result = { study: session.study, points: session.points, ranking };
-        transfer.push(result.points);
+        const { study, points, mapParticipants, mapFacetColumns } = session;
+        result = { study, points, ranking, mapParticipants, mapFacetColumns };
+        transfer.push(points);
+        if (mapParticipants) transfer.push(mapParticipants.codes.buffer);
+      } else if (type === 'mapFacet') {
+        if (!session) throw Error('Open a study before selecting a map grouping.');
+        result = await session.readMapFacet(data.column);
+        transfer.push(result.codes.buffer);
+      } else if (type === 'gsea') {
+        result = await enrichment.run(data, progress);
+      } else if (type === 'gseaCurve') {
+        result = enrichment.detail(data.setId);
+        transfer.push(result.running.buffer, result.hits.buffer);
       } else if (type === 'measure') {
         if (!session) throw Error('Open a study before selecting a measurement.');
         result = await session.measure(data.feature, progress);

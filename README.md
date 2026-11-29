@@ -127,7 +127,9 @@ results = st.quick_did(
 
 ## Interactive workspace
 
-Open an H5AD in the cell atlas to compare two observed visits. Review the detected study fields and select an embedding or two measured genes. Browse up to 4,000 genes ranked by expression variance or mean, and search complete human or mouse MSigDB collections or a local GMT. The visit lens displays the other visit at the same coordinates. Map participant IDs to inspect paired cell fractions and an arm column to explore treatment groups.
+Open an H5AD in the cell atlas to compare two observed visits. Review the detected study fields and select an embedding or two measured genes. Browse the top 4,000 genes by variance or mean expression, or use **Find any gene** to inspect a uniquely identified gene anywhere in the matrix. **Change collection** switches between MSigDB collections and local GMT files. **Study settings** reopens the visit, matrix, gene and metadata options for the loaded H5AD. **Map views** filters cell types and splits the embedding by visit, participant, arm or another categorical study field. The visit lens displays the other visit at the same coordinates, and **Swap visits** reverses the comparison in place. Map participant IDs to inspect paired cell fractions and an arm column to explore treatment groups.
+
+Select a cell type and open **Paired GSEA** to test a whole collection for change between visits. The atlas ranks genes by the mean within-participant expression difference and swaps visit labels within participants. Results include signed normalized enrichment scores (NES), nominal permutation P values, empirical FDR and leading-edge genes. You can change the collection and permutation settings inside the atlas and export all tested pathways.
 
 With this branch installed, open a file directly or launch without a filename to choose one in the browser.
 

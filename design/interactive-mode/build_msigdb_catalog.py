@@ -79,6 +79,20 @@ def catalog_for(species, common, cache_dir):
     return entries
 
 
+def embed_hallmarks():
+    # Make the offline libraries part of the module graph. Private Sites require
+    # authentication for static files, whereas remote Broad requests omit credentials.
+    definitions = {}
+    for species, code in (("Hs", "h.all"), ("Mm", "mh.all")):
+        filename = f"{code}.v{RELEASE}.{species}.symbols.gmt"
+        definitions[f"{species}:{code}"] = (DATA / filename).read_bytes().decode("utf-8")
+    (DATA / "bundled-hallmarks.js").write_text(
+        "// Generated from the two versioned Hallmark GMTs. See vendor/MSIGDB-NOTICE.txt.\n"
+        + "export const hallmarks = " + json.dumps(definitions, ensure_ascii=True) + ";\n",
+        encoding="utf-8",
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache-dir", type=Path)
@@ -96,6 +110,7 @@ def main():
     output.extend("  " + json.dumps(row, ensure_ascii=True) + "," for row in entries)
     output.append("];\n")
     (DATA / "msigdb-collections.js").write_text("\n".join(output), encoding="utf-8")
+    embed_hallmarks()
 
 
 if __name__ == "__main__":

@@ -118,6 +118,23 @@ def test_open_real_study(browser, public_h5ad, launcher):
     with serve(path if launcher else None) as (server, requests):
         context = browser.new_context(reduced_motion="reduce")
         origins = []
+        context.add_init_script(
+            """window.addEventListener('DOMContentLoaded', () => {
+              const observer = new MutationObserver(() => {
+                const panel = document.querySelector('.im-scanning .im-progress');
+                const bar = panel?.querySelector('progress');
+                if (bar?.getAttribute('aria-label') === 'Ranking genes' && bar.hasAttribute('value')) {
+                  window.displayedGeneRanking = {
+                    cells: panel.querySelector('[data-scan=cells]').textContent,
+                    features: panel.querySelector('[data-scan=genes]').textContent,
+                    percent: bar.value,
+                    announcement: panel.querySelector('[aria-live]').textContent
+                  };
+                }
+              });
+              observer.observe(document.body, {subtree:true, childList:true, attributes:true});
+            });"""
+        )
         context.on("request", lambda req: origins.append(urlsplit(req.url).netloc))
         try:
             page = context.new_page()
@@ -139,6 +156,9 @@ def test_open_real_study(browser, public_h5ad, launcher):
             dlg.get_by_role("button", name="Explore study").click()
             expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
             expect(page.locator("#cohortCells")).to_have_text("141,553")
+            stage = page.evaluate("window.displayedGeneRanking")
+            assert stage["cells"] == "141,553" and stage["features"] == "6"
+            assert 0 <= stage["percent"] <= 100 and "Ranking genes" in stage["announcement"]
             expect(page.locator("#participantStat")).to_be_hidden()
             page.locator("#arm").select_option(label="Atezolizumab + paclitaxel")
             page.locator("#choosePop").click()
@@ -200,6 +220,94 @@ def test_open_real_study(browser, public_h5ad, launcher):
             context.close()
 
 
+def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, public_h5ad):
+    from playwright.sync_api import expect
+
+    path, _ = public_h5ad
+    with serve() as (server, _):
+        context = browser.new_context(reduced_motion="reduce")
+        try:
+            # Hosted studies must still load their bundled Hallmark definitions
+            # when the server blocks direct downloads of .symbols.gmt files.
+            context.route(re.compile(r"\.symbols\.gmt(?:$|\?)"), lambda route: route.abort())
+            context.add_init_script(
+                """window.atlasBuilds = 0;
+                const original = Worker.prototype.postMessage;
+                Worker.prototype.postMessage = function(message, ...rest) {
+                  if (message?.type === "build") window.atlasBuilds++;
+                  return original.call(this, message, ...rest);
+                };"""
+            )
+            page = context.new_page()
+            page.goto(server.origin)
+            page.get_by_role("button", name="Open H5AD").click()
+            page.get_by_label("Choose an H5AD file").set_input_files(str(path))
+            dlg = page.get_by_role("dialog", name="Review your study")
+            dlg.locator('[data-im="geneCatalog"]').select_option("manual")
+            dlg.locator('[data-im="catalog"]').select_option("Hs:h.all")
+            dlg.get_by_role("button", name="Explore study").click()
+            expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
+            expect(page.locator("#cohortCells")).to_have_text("141,553")
+
+            page.get_by_role("button", name="Find any gene").click()
+            genes = page.get_by_role("dialog", name="Measured genes")
+            genes.get_by_role("searchbox").fill("MS4A1")
+            genes.get_by_role("button", name=re.compile("MS4A1")).click()
+            expect(page.locator("#quickFeature option:checked")).to_have_text("MS4A1")
+
+            def measure(name):
+                page.get_by_role("button", name="Pathways", exact=True).click()
+                library = page.get_by_role("dialog", name="Gene-set library")
+                library.get_by_role("searchbox").fill(name)
+                library.get_by_role("button", name=re.compile(re.escape(name))).click()
+                expect(library).to_be_hidden()
+
+            measure("HALLMARK_INTERFERON_ALPHA_RESPONSE")
+            # ISG15 is the one matched member in this released six-gene matrix.
+            expect(page.locator(".pw-menu option")).to_have_text(["ISG15"])
+
+            for members in (["GZMB", "NKG7"], ["CD79A", "MS4A1"]):
+                page.locator("#editCollection").click()
+                collection = page.get_by_role("dialog", name="Change gene set collection")
+                collection.locator('[data-im="catalog"]').select_option("gmt")
+                collection.locator('[data-im="gmt"]').fill(
+                    "\t".join(["Measured marker panel", "GSE169246 public atlas", *members])
+                )
+                collection.get_by_role("button", name="Apply collection").click()
+                expect(collection).to_be_hidden()
+                # The second GMT reuses the same name for a different measured
+                # panel. Its predecessor must disappear before it can be selected.
+                expect(page.locator('button[data-layer="composition"]')).to_have_attribute(
+                    "aria-pressed", "true"
+                )
+                measure("Measured marker panel")
+                assert sorted(page.locator(".pw-menu option").all_text_contents()) == sorted(
+                    members
+                )
+            assert page.evaluate("window.atlasBuilds") == 1
+
+            page.locator("#editStudyFields").click()
+            settings = page.get_by_role("dialog", name="Study settings")
+            settings.locator('[data-im="title"]').fill("GSE169246 paired tumor biopsies")
+            settings.get_by_role("button", name="Apply changes").click()
+            expect(page.locator("#atlasTitle")).to_have_text(
+                "GSE169246 paired tumor biopsies", timeout=45_000
+            )
+            assert page.evaluate("window.atlasBuilds") == 2
+
+            # Selecting raw counts for released non-integer log-expression must
+            # restore the editable controls and focus after the failed import.
+            page.locator("#editStudyFields").click()
+            settings.locator('[data-im="normalization"]').select_option("counts")
+            settings.get_by_role("button", name="Apply changes").click()
+            expect(settings.get_by_role("alert")).to_contain_text("integer counts")
+            expect(settings.get_by_role("button", name="Apply changes")).to_be_focused()
+            settings.get_by_role("button", name="Cancel", exact=True).click()
+            expect(page.locator("#editStudyFields")).to_be_focused()
+        finally:
+            context.close()
+
+
 def test_launcher_byte_ranges_read_the_original_file(public_h5ad):
     path, _ = public_h5ad
     digest = hashlib.sha256(path.read_bytes()).digest()
@@ -237,3 +345,66 @@ def test_launcher_byte_ranges_read_the_original_file(public_h5ad):
             opener.open(Request(url, headers={"Range": "bytes=0-7"}))
         assert missing_token.value.code == 403
     assert hashlib.sha256(path.read_bytes()).digest() == digest
+
+
+def test_lens_direction_and_filtered_visit_panels(browser):
+    from playwright.sync_api import expect
+
+    atlas = files("sctrial.interactive").joinpath("atlas", "data")
+    study = json.loads(atlas.joinpath("study.json").read_text("utf-8"))
+    layout = study["map"]
+    points = np.frombuffer(atlas.joinpath("map.bin").read_bytes(), dtype=np.uint8).reshape(
+        layout["rows"], layout["stride"]
+    )
+    selected = {"b_cell", "cd8_t"}
+    pop_mask = np.isin(
+        points[:, 4],
+        [i for i, pop in enumerate(study["populations"]) if pop["id"] in selected],
+    )
+
+    with serve() as (server, _), browser.new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(server.origin)
+        expect(page.locator("#atlasTitle")).to_have_text("Tumor immune atlas")
+        page.locator("#reference").click()
+        expect(page.locator("#visitBadge")).to_have_text("Outside · Pre-treatment")
+        page.locator("#swapLens").click()
+        expect(page.locator("#visitBadge")).to_have_text("Outside · Follow-up")
+        expect(page.locator("#reference")).to_have_attribute("aria-pressed", "true")
+        page.locator("button[data-visit=pre]").click()
+        expect(page.locator("#reference")).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#visitBadge")).to_have_text("Outside · Pre-treatment")
+
+        page.locator("#mapViews").click()
+        boxes = page.locator('[data-mv="populations"] input[type="checkbox"]')
+        assert boxes.count() == len(study["populations"])
+        for box in boxes.all():
+            box.set_checked(box.input_value() in selected)
+        page.locator('[data-mv="apply"]').click()
+        combo = next(i for i, a in enumerate(study["arms"]) if a["id"] == "combo")
+        for i, visit in enumerate(study["visits"]):
+            n = int((pop_mask & (points[:, 5] == combo) & (points[:, 6] == i)).sum())
+            page.locator(f'button[data-visit="{visit["id"]}"]').click()
+            expect(page.locator("#captureCount")).to_have_text(f"{n:,} visible cells")
+
+        page.locator("#mapViews").click()
+        page.locator('[data-mv="mode"]').select_option("armVisit")
+        page.locator('[data-mv="apply"]').click()
+        expect(page.locator("#facetMaps")).to_be_visible()
+        expect(page.locator("#arm")).to_have_value("all")
+        cards = page.locator("#facetMaps .mv-panel")
+        expect(cards).to_have_count(4)
+        for arm_index, arm in enumerate(study["arms"][1:], start=1):
+            for visit_index, visit in enumerate(study["visits"]):
+                n = int(
+                    (pop_mask & (points[:, 5] == arm_index) & (points[:, 6] == visit_index)).sum()
+                )
+                card = cards.locator(
+                    f'xpath=self::*[@data-arm="{arm["id"]}" and @data-visit="{visit["id"]}"]'
+                )
+                expect(card.locator(".mv-panel-count")).to_contain_text(f"{n:,}")
+        page.locator("#mapViews").click()
+        page.locator('[data-mv="mode"]').select_option("single")
+        page.locator('[data-mv="apply"]').click()
+        expect(page.locator("#field")).to_be_visible()
+        expect(page.locator("#facetMaps")).to_be_hidden()

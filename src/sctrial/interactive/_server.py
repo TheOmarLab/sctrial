@@ -181,6 +181,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             "ttf": "font/ttf",
             "bin": "application/octet-stream",
             "gmt": "text/plain",
+            "gz": "application/gzip",
             "txt": "text/plain",
         }
         parts = route.removeprefix("/").split("/")

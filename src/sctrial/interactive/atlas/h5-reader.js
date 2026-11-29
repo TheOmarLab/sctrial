@@ -102,12 +102,17 @@ function describeColumn(node) {
     const count = vectorLength(node.get('categories'));
     return {
       kind: 'categorical',
+      levelCount: count,
       ...(count !== null && count <= 256 ? { levels: columnValues(node.get('categories')) } : {})
     };
   }
+  if (encoding === 'nullable-boolean') return { kind: 'boolean' };
   if (encoding?.startsWith('nullable-')) return describeColumn(node.get('values'));
+  const enumMembers = node.metadata?.enum_type?.members;
+  if (enumMembers?.FALSE === 0 && enumMembers?.TRUE === 1 && Object.keys(enumMembers).length === 2)
+    return { kind: 'boolean' };
   if (node.metadata?.type === 3) return { kind: 'string' };
-  if (numeric(node)) return { kind: 'numeric' };
+  if (numeric(node)) return { kind: 'numeric', integer: node.metadata.type === 0 };
   return { kind: 'other' };
 }
 
@@ -156,13 +161,14 @@ function frameIndex(group) {
 
 function describeFrame(frame, length) {
   const legacyGroup = optional(frame, '__categories');
+  const indexName = attribute(frame, '_index') || '_index';
   const names = frame.keys().filter((k) => k !== '__categories');
   return names.flatMap((name) => {
     const node = frame.get(name);
     if (vectorLength(node) !== length) return [];
     const legacy = optional(legacyGroup, name);
-    const desc = legacy ? { kind: 'categorical' } : describeColumn(node);
-    return [{ name, ...desc }];
+    const desc = legacy ? { kind: 'categorical', levelCount: vectorLength(legacy) } : describeColumn(node);
+    return [{ name, ...desc, ...(name === indexName ? { isIndex: true } : {}) }];
   });
 }
 
@@ -261,6 +267,25 @@ function cscReaders(sparse, targets, nObs) {
   });
 }
 
+function cscLibrarySizes(sparse, dest, n) {
+  const nObs = dest.length;
+  const totals = new Float64Array(n);
+  const total = sparse.data.shape[0];
+  for (let a = 0; a < total; a += 1048576) {
+    const b = Math.min(total, a + 1048576);
+    const ix = sparse.indices.slice([[a, b]]),
+      values = sparse.data.slice([[a, b]]);
+    for (let t = 0; t < ix.length; t++) {
+      const r = Number(ix[t]);
+      if (!Number.isSafeInteger(r) || r < 0 || r >= nObs)
+        throw Error('A CSC row index is outside the matrix.');
+      const out = dest[r];
+      if (out >= 0) totals[out] += checkScalar(Number(values[t]), true);
+    }
+  }
+  return totals;
+}
+
 async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', onBlock, onProgress, libraryTotals }) {
   const [nObs, nVars] = layout.shape;
   if (!['counts', 'stored'].includes(scale)) throw Error('Choose the expression scale for this matrix.');
@@ -269,10 +294,14 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
     k = genes.length,
     counts = scale === 'counts';
   const targets = new Map();
+  let minColumn = nVars, maxColumn = -1, allColumns = k === nVars;
   for (let j = 0; j < k; j++) {
     const gene = dimension(genes[j]);
     if (gene >= nVars || targets.has(gene))
       throw Error('Gene indices must be unique and within the selected expression matrix.');
+    minColumn = Math.min(minColumn, gene);
+    maxColumn = Math.max(maxColumn, gene);
+    allColumns = allColumns && gene === j;
     targets.set(gene, j);
   }
   if (rows) {
@@ -293,20 +322,7 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
   // genes outside the panel. Scan the sparse data in bounded contiguous reads.
   let cscTotals;
   if (counts && !libraryTotals && layout.encoding === 'csc') {
-    cscTotals = new Float64Array(n);
-    const total = sparse.data.shape[0];
-    for (let a = 0; a < total; a += 1048576) {
-      const b = Math.min(total, a + 1048576);
-      const ix = sparse.indices.slice([[a, b]]),
-        values = sparse.data.slice([[a, b]]);
-      for (let t = 0; t < ix.length; t++) {
-        const r = Number(ix[t]);
-        if (!Number.isSafeInteger(r) || r < 0 || r >= nObs)
-          throw Error('A CSC row index is outside the matrix.');
-        const out = dest[r];
-        if (out >= 0) cscTotals[out] += checkScalar(Number(values[t]), true);
-      }
-    }
+    cscTotals = cscLibrarySizes(sparse, dest, n);
   }
   const majorReaders = layout.encoding === 'csc' ? cscReaders(sparse, targets, nObs) : null;
   const maxElements = 1048576;
@@ -373,8 +389,7 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
           // A contiguous dense matrix can span gigabytes. A single stored
           // feature needs one column; request just that hyperslab. For wider
           // panels group nearby columns to bound the number of reads.
-          const lo = Math.min(...genes), hi = Math.max(...genes) + 1;
-          const left = totals ? 0 : lo, right = totals ? nVars : hi;
+          const left = totals ? 0 : minColumn, right = totals ? nVars : maxColumn + 1;
           const data = layout.node.slice([
             [first, last],
             [left, right]
@@ -384,7 +399,11 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
               j = i - offset;
             if (totals)
               for (let g = 0; g < nVars; g++) totals[j] += checkScalar(Number(data[base + g]), true);
-            for (const [g, c] of targets) result[j * k + c] = checkScalar(Number(data[base + g - left]), counts);
+            if (allColumns) {
+              for (let g = 0; g < k; g++) result[j * k + g] = checkScalar(Number(data[base + g]), counts);
+            } else {
+              for (const [g, c] of targets) result[j * k + c] = checkScalar(Number(data[base + g - left]), counts);
+            }
           }
         }
         at = stop;
@@ -541,6 +560,30 @@ export async function openH5ad(source) {
           );
         } else xy = await extractMatrix(info.layout, { indices: [0, 1], scale: 'stored' });
         return { columns: annotation, xy };
+      },
+      async readAllGenes({ layer, rows, scale, libraryTotals, onBlock, onProgress }) {
+        const matrix = matrices.get(layer);
+        if (!matrix) throw Error('Select a measured expression matrix.');
+        const { layout } = matrix;
+        const nVars = layout.shape[1];
+        // Read CSC column groups once, with one full-library normalization
+        // pass for counts. CSR and dense matrices stream all genes by row.
+        const csc = layout.encoding === 'csc';
+        if (csc && scale === 'counts' && !libraryTotals) {
+          const dest = new Int32Array(nObs).fill(-1);
+          for (let i = 0; i < rows.length; i++) dest[rows[i]] = i;
+          libraryTotals = cscLibrarySizes(sparseArrays(layout), dest, rows.length);
+        }
+        const size = csc ? 256 : nVars;
+        for (let first = 0; first < nVars; first += size) {
+          const columns = Math.min(size, nVars - first);
+          const indices = Array.from({length: columns}, (_, i) => first + i);
+          await extractMatrix(layout, {
+            indices, rows, scale, libraryTotals,
+            onBlock: block => onBlock({...block, first, columns}),
+            onProgress: (done, total) => onProgress(first * total + columns * done, nVars * total)
+          });
+        }
       },
       geneMoments({ layer, rows, scale = 'stored', onProgress }) {
         const matrix = matrices.get(layer);

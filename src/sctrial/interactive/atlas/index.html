@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="./evidence.css">
 <link rel="stylesheet" href="./pathway-scene.css">
 <link rel="stylesheet" href="./importer.css">
+<link rel="stylesheet" href="./gsea-view.css">
+<link rel="stylesheet" href="./map-view.css">
 </head>
 <body>
 <a class="skip" href="#instrument">Skip to atlas</a>
@@ -20,7 +22,7 @@
     <a class="nav-action" href="./workspace.html" title="Analysis workspace" aria-label="Analysis workspace"><span data-icon="layers"></span>Workspace</a>
     <button class="nav-action" id="openNotes" title="Study notes" aria-label="Study notes" disabled><span data-icon="book"></span>Study notes</button>
     <button class="nav-action" id="mapFields" title="Study settings" aria-label="Study settings" hidden><span data-icon="settings"></span>Study settings</button>
-    <button type="button" class="workspace-link" id="openH5ad"><span data-icon="folder"></span>Open H5AD</button>
+    <button type="button" class="workspace-link" id="openH5ad" disabled><span data-icon="folder"></span>Open H5AD</button>
   </nav>
 </header>
 <main id="instrument" aria-busy="true">
@@ -44,7 +46,7 @@
         <button data-layer="expression" aria-pressed="false"><span data-icon="wave"></span>Gene expression</button>
         <button data-layer="pathway" aria-pressed="false"><span data-icon="molecule"></span>Pathways</button>
       </div>
-      <div class="filters"><label id="quickFeatureWrap" class="mobile-feature" hidden><span class="sr">Map feature</span><select aria-label="Map feature" id="quickFeature"></select></label>
+      <div class="filters"><button id="mapViews" class="mv-trigger" aria-haspopup="dialog" type="button"><span data-icon="layers"></span><span>Map views</span></button><label id="quickFeatureWrap" class="mobile-feature" hidden><span class="sr">Map feature</span><select aria-label="Map feature" id="quickFeature"></select></label>
       <label class="arm-picker" id="armPicker"><span data-icon="branch"></span><span class="sr">Study group</span><select id="arm" aria-label="Study group"></select><span data-icon="chevron"></span></label></div>
     </div>
     <div class="console">
@@ -64,12 +66,14 @@
           <div class="field-legend" id="fieldLegend"></div>
           <button id="focus" class="focus-tool" aria-pressed="false" title="Expand map" aria-label="Expand map"><span data-icon="expand"></span></button>
         </div>
+        <section id="facetMaps" aria-label="Faceted cell maps" hidden></section>
         <div class="playback" role="group" aria-label="Visit playback">
           <button id="play" type="button" class="play" aria-label="Play visits" title="Play visits"><span data-icon="play"></span></button>
           <div class="track-group">
             <div class="track-labels"><button type="button" data-visit="pre">First visit</button><span class="blend-label" id="blendLabel"></span><button type="button" data-visit="post">Second visit</button></div>
             <input id="timeTrack" aria-label="Blend measured visits" type="range" min="0" max="100" step="1" value="0">
           </div>
+          <button type="button" id="swapLens" class="mv-swap" title="Swap the visits inside and outside the lens" hidden>Swap visits</button>
           <button id="reference" class="ref-button" aria-pressed="false" title="Compare the two selected visits with a movable lens" aria-label="Visit lens"><span data-icon="lens"></span><span>Visit lens</span></button>
         </div>
       </div>
@@ -77,7 +81,13 @@
         <div class="inspector-top"><span class="section-caption"><span data-icon="target"></span>Population inspector</span><button id="openPop" aria-haspopup="dialog" title="Browse populations"><span data-icon="list"></span><span class="sr">Browse populations</span></button></div>
         <button class="population-identity" id="choosePop" aria-haspopup="dialog"><i id="popSwatch"></i><span id="popName">Loading…</span><span data-icon="chevron"></span></button>
         <div class="selection-summary"><div class="selected-count" id="popMeta"></div><button id="fly" type="button" aria-label="Zoom to selected population" title="Zoom to selected population"><span data-icon="locate"></span></button></div>
+        <nav class="study-edit-tools" id="studyEditTools" aria-label="Edit loaded study" hidden>
+          <button type="button" id="findMeasuredGene">Find any gene</button>
+          <button type="button" id="editCollection">Change collection</button>
+          <button type="button" id="editStudyFields">Study settings</button>
+        </nav>
         <button type="button" id="browseFeatures" class="browse-features" aria-haspopup="dialog" hidden></button>
+        <button type="button" id="openGsea" class="gsea-entry" aria-haspopup="dialog" hidden><span data-icon="wave"></span><span>Paired GSEA</span><span aria-hidden="true">↗</span></button>
         <div id="evidence"></div>
       </aside>
     </div>

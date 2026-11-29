@@ -8,6 +8,7 @@ import {
   speciesFor,
   technicalColumn
 } from './study-detection.js';
+import { createImportProgress } from './import-progress.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
 
 const measuredMarkers = ['GZMB', 'NKG7', 'ISG15', 'IFIT1', 'CD79A', 'MS4A1'];
@@ -24,7 +25,7 @@ function workerClient(onProgress) {
     const pending = requests.get(data.id);
     if (!pending) return;
     if ('progress' in data) {
-      onProgress(data.progress);
+      (pending.progress || onProgress)(data.progress);
       return;
     }
     requests.delete(data.id);
@@ -37,10 +38,10 @@ function workerClient(onProgress) {
   };
   worker.onmessageerror = () => rejectAll('The browser could not read the response from the HDF5 worker.');
   return {
-    request(type, args = {}) {
+    request(type, args = {}, progress = null) {
       return new Promise((resolve, reject) => {
         const id = ++nextId;
-        requests.set(id, { resolve, reject });
+        requests.set(id, { resolve, reject, progress });
         try {
           worker.postMessage({ id, type, ...args });
         } catch (e) {
@@ -52,6 +53,40 @@ function workerClient(onProgress) {
     close() {
       worker.terminate();
       rejectAll('Import canceled.');
+    }
+  };
+}
+
+// Isolate permutation runs so stopping GSEA preserves the open atlas and its map worker.
+export function createGseaClient(file = null, config = null) {
+  let client = null,
+    generation = 0;
+  function close() {
+    generation++;
+    client?.close();
+    client = null;
+  }
+  return {
+    close,
+    async run(params, progress, signal) {
+      signal?.throwIfAborted();
+      const active = ++generation;
+      client ??= workerClient(() => {});
+      const thisClient = client;
+      const stop = () => {
+        if (active === generation) close();
+      };
+      signal?.addEventListener('abort', stop, { once: true });
+      try {
+        const result = await thisClient.request('gsea', { file, config, params }, progress);
+        result.detail = (id) => {
+          if (active !== generation) throw Error('Run the current contrast again to inspect its curve.');
+          return thisClient.request('gseaCurve', { setId: id });
+        };
+        return result;
+      } finally {
+        signal?.removeEventListener('abort', stop);
+      }
     }
   };
 }
@@ -72,15 +107,16 @@ const dialogHTML = `
         <label>Comparison visit<select data-im="followup" required></select></label>
       </div><small data-im="visitHint" hidden>Choose the order of the two observed visits.</small>
     </fieldset>
-    <fieldset class="im-primary"><legend>Explore in the atlas</legend>
+    <fieldset class="im-primary im-explore"><legend>Explore in the atlas</legend>
       <div class="im-grid">
-        <label>Gene browser<select data-im="geneCatalog"><option value="top4000">Top 4,000 measured genes</option><option value="manual">Selected genes only</option></select></label>
+        <label class="im-gene-mode">Gene browser<select data-im="geneCatalog"><option value="top4000">Top 4,000 measured genes</option><option value="manual">Selected genes only</option></select></label>
         <label>Gene set library<select data-im="catalog"></select></label>
       </div>
       <small data-im="catalogHint"></small>
     </fieldset>
     <details class="im-fold" data-im="advanced"><summary>Study design and matrix</summary>
-      <fieldset><legend class="im-sr">Metadata fields</legend><div class="im-grid">
+      <fieldset><legend class="im-sr">Metadata fields</legend>
+      <label class="im-study-title">Study title<input data-im="title" autocomplete="off"></label><div class="im-grid">
         <label>Population column<select data-im="population" required></select></label>
         <label>Visit column<select data-im="visit" required></select></label>
         <label>Participant column <small>optional</small><select data-im="participant"></select></label>
@@ -151,7 +187,7 @@ function catalogOptions(select, selected) {
   select.value = selected;
 }
 
-export function setupImporter({ onStudy, onStatus = () => {} }) {
+export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'im-dialog';
   dialog.setAttribute('aria-labelledby', 'im-title');
@@ -159,12 +195,16 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
   document.body.append(dialog);
   const ui = Object.fromEntries([...dialog.querySelectorAll('[data-im]')].map((el) => [el.dataset.im, el]));
   const suggestions = dialog.querySelector('datalist');
+  const progress = createImportProgress(dismiss);
+  ui.form.after(progress.panel);
   let worker = null,
     file = null,
     schema = null,
     library = [],
     catalogAbort = null,
-    species = '';
+    species = '',
+    collectionOnly = false,
+    opener = null;
   let geneNames = [],
     geneIndex = new Set(),
     selectedGenes = new Set(),
@@ -179,8 +219,10 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
     selectedGMT = null;
 
   function notify(message) {
-    ui.status.textContent = message || '';
-    onStatus(message || '');
+    if (progress.update(message)) {
+      ui.status.textContent = message || '';
+      onStatus(message || '');
+    }
   }
   function error(message) {
     ui.error.textContent = message || '';
@@ -275,6 +317,11 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       !ui.visit.value ||
       loadingVisits ||
       Boolean(ui.baseline.value && ui.followup.value && ui.baseline.value !== ui.followup.value);
+    const missingGMT = ui.catalog.value === 'gmt' && !selectedGMT && !ui.gmt.value.trim();
+    if (collectionOnly) {
+      ui.build.disabled = busy || missingGMT;
+      return;
+    }
     ui.build.disabled =
       busy ||
       loadingVisits ||
@@ -284,10 +331,15 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       !ui.baseline.value ||
       !ui.followup.value ||
       ui.baseline.value === ui.followup.value ||
-      (ui.catalog.value === 'gmt' && !selectedGMT && !ui.gmt.value.trim());
+      missingGMT;
   }
   function lock(value) {
     busy = value;
+    if (!value) {
+      progress.stop();
+      dialog.classList.remove('im-scanning');
+      dialog.setAttribute('aria-labelledby', 'im-title');
+    }
     for (const field of ui.form.querySelectorAll('fieldset')) field.disabled = value;
     ui.replace.disabled = value;
     setReady();
@@ -303,6 +355,9 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
   }
   function showPick() {
     release();
+    collectionOnly = false;
+    dialog.classList.remove('im-collection-edit');
+    ui.form.noValidate = false;
     file = schema = null;
     ui.form.hidden = true;
     ui.pick.hidden = false;
@@ -314,6 +369,16 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
   function dismiss() {
     release();
     if (dialog.open) dialog.close();
+    if (
+      opener?.isConnected &&
+      opener !== document.body &&
+      opener.getClientRects().length &&
+      !opener.disabled
+    ) {
+      opener.focus({ preventScroll: true });
+    } else {
+      document.getElementById('openH5ad')?.focus({ preventScroll: true });
+    }
     notify('');
   }
   function chips() {
@@ -381,7 +446,7 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       const ambiguous = new Set();
       for (const name of names) {
         if (geneIndex.has(name)) ambiguous.add(name);
-        else if (name) geneIndex.add(name);
+        else if (name?.trim()) geneIndex.add(name);
       }
       for (const name of ambiguous) geneIndex.delete(name);
       geneNames = [...geneIndex];
@@ -456,7 +521,7 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       }
     }
   }
-  async function inspect(source, previous = null) {
+  async function inspect(source, previous = null, section = '') {
     release();
     const active = epoch;
     file = source;
@@ -474,8 +539,10 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       ({ schema, pathways: library } = result);
       library = Array.isArray(library) ? library : [];
       ui.name.textContent = schema.name;
+      ui.title.value = previous?.title ?? schema.name;
       ui.size.textContent = schema.nObs.toLocaleString() + ' cells';
-      dialog.querySelector('h2').textContent = 'Review your study';
+      dialog.querySelector('h2').textContent = previous ? 'Study settings' : 'Review your study';
+      ui.build.textContent = previous ? 'Apply changes' : 'Explore study';
       const detected = detectRoles(schema.obsColumns);
       const organismColumn = schema.obsColumns.find(({ name }) =>
         /^(organism|species|organism_ontology_term_id)$/i.test(name)
@@ -486,8 +553,8 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       if (epoch !== active) return;
       ui.technical.checked = false;
       updateColumns(previous || detected);
-      ui.advanced.open = !(ui.population.value && ui.visit.value);
-      ui.signalOptions.open = false;
+      ui.advanced.open = (previous && section !== 'features') || !(ui.population.value && ui.visit.value);
+      ui.signalOptions.open = section === 'features';
       ui.geneCatalog.value = previous?.geneCatalog || 'top4000';
       ui.rankMetric.value = previous?.rankMetric || 'variance';
       ui.includeArtifacts.checked = previous?.includeArtifacts !== false;
@@ -507,10 +574,7 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
         previous?.layer ?? matrixDefaults(schema.layers)?.id
       );
       selectedPaths = new Set(previous?.pathways || []);
-      ui.gmtFile.value = '';
-      selectedGMT = previous?.gmtFile || null;
-      ui.gmtName.textContent = selectedGMT?.name || '';
-      ui.gmt.value = previous?.gmtText || '';
+      restoreGMT(previous);
       ui.gene.value = '';
       showCatalog();
       if (!ui.embedding.value) ui.advanced.open = true;
@@ -523,10 +587,28 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       error(e.message);
     }
   }
-  function open({ remap = false } = {}) {
+  function open({ remap = false, section = '' } = {}) {
+    if (!dialog.open) opener = document.activeElement;
     showPick();
     if (!dialog.open) dialog.showModal();
-    if (remap && last) void inspect(last.file, last.config);
+    if (!remap || !last) return;
+    if (section === 'collection' && last.session && onLibraryChange) {
+      collectionOnly = true;
+      dialog.classList.add('im-collection-edit');
+      dialog.querySelector('h2').textContent = 'Change gene set collection';
+      ui.form.noValidate = true;
+      ui.name.textContent = last.file.name;
+      ui.build.textContent = 'Apply collection';
+      ui.catalog.disabled = false;
+      catalogOptions(ui.catalog, last.config.catalog);
+      restoreGMT(last.config);
+      ui.pick.hidden = true;
+      ui.form.hidden = false;
+      showCatalog();
+      ui.catalog.focus();
+      return;
+    }
+    void inspect(last.file, last.config, section);
   }
   function addGene() {
     const name = ui.gene.value.trim();
@@ -541,15 +623,72 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
     suggest('');
     chips();
   }
+  function restoreGMT(config) {
+    ui.gmtFile.value = '';
+    selectedGMT = config?.gmtFile || null;
+    ui.gmtName.textContent = selectedGMT?.name || '';
+    ui.gmt.value = config?.gmtText || '';
+  }
+  async function selectedCatalog(choice, curated, identifiers, signal) {
+    if (choice === 'reactome') {
+      return curated
+        .filter((item) => item.members.some((gene) => identifiers.has(gene)))
+        .map((item) => ({
+          ...item,
+          id: 'Reactome_2022:' + item.id,
+          source: 'Human Reactome_2022 (Enrichr)'
+        }));
+    }
+    if (choice === 'gmt') {
+      notify('Reading local GMT gene set definitions…');
+      const text = selectedGMT ? await selectedGMT.text() : ui.gmt.value;
+      signal.throwIfAborted();
+      const sets = parseGMT(text, { source: 'Local GMT', idPrefix: 'local' });
+      if (!sets.length) throw Error('Add at least one gene set with tab-separated members.');
+      return sets;
+    }
+    notify('Reading MSigDB gene set definitions…');
+    return loadCollection(choice, { signal });
+  }
+  async function applyCollection(active) {
+    const mounted = last;
+    const choice = ui.catalog.value;
+    const gmtText = ui.gmt.value,
+      gmtFile = selectedGMT;
+    const sameSource =
+      choice === mounted.config.catalog &&
+      (choice !== 'gmt' || (gmtText === mounted.config.gmtText && gmtFile === mounted.config.gmtFile));
+    if (!sameSource) {
+      const paths = await selectedCatalog(
+        choice,
+        mounted.curated,
+        mounted.identifiers,
+        catalogAbort.signal
+      );
+      if (active !== epoch || mounted !== last) return;
+      const patch = { collectionId: choice, pathways: paths };
+      if (onLibraryChange(patch, mounted.session) === false)
+        throw Error('The open study changed. Reopen its gene set collection.');
+      Object.assign(mounted.session, patch);
+      mounted.config = { ...mounted.config, catalog: choice, gmtText, gmtFile };
+    }
+    if (active === epoch) dismiss();
+  }
   async function build(event) {
     event.preventDefault();
-    if (ui.build.disabled || !worker) return;
+    if (ui.build.disabled || (!worker && !collectionOnly)) return;
     const active = epoch;
     try {
       error('');
+      lock(true);
+      catalogAbort = new AbortController();
+      if (collectionOnly) {
+        await applyCollection(active);
+        return;
+      }
       const gmtText = ui.gmt.value;
       const config = {
-        title: schema.name,
+        title: ui.title.value.trim() || schema.name,
         population: ui.population.value,
         visit: ui.visit.value,
         participant: ui.participant.value || null,
@@ -577,30 +716,35 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
         (!config.axisGenes.every((g) => geneIndex.has(g)) || config.axisGenes[0] === config.axisGenes[1])
       )
         throw Error('Choose two distinct measured genes or an existing embedding.');
-      lock(true);
-      catalogAbort = new AbortController();
       const choice = ui.catalog.value;
-      let catalog = [];
-      if (config.layer) {
-        if (choice === 'reactome') {
-          catalog = library
-            .filter((item) => item.members.some((gene) => geneIndex.has(gene)))
-            .map((item) => ({
-              ...item,
-              id: 'Reactome_2022:' + item.id,
-              source: 'Human Reactome_2022 (Enrichr)'
-            }));
-        } else if (choice === 'gmt') {
-          notify('Reading local GMT gene set definitions…');
-          const text = selectedGMT ? await selectedGMT.text() : gmtText;
-          if (epoch !== active) return;
-          catalog = parseGMT(text, { source: 'Local GMT', idPrefix: 'local' });
-          if (!catalog.length) throw Error('Add at least one gene set with tab-separated members.');
-        } else {
-          notify('Reading MSigDB gene set definitions…');
-          catalog = await loadCollection(choice, { signal: catalogAbort.signal });
-        }
+      if (
+        onLibraryChange &&
+        last?.file === file &&
+        last.session &&
+        Object.keys(config).every((k) => JSON.stringify(config[k]) === JSON.stringify(last.config[k]))
+      ) {
+        await applyCollection(active);
+        return;
       }
+      const matrix = schema.layers.find((m) => m.id === config.layer);
+      progress.start({
+        name: schema.name,
+        cells: schema.nObs,
+        features: matrix?.shape?.[1],
+        layer: config.layer,
+        baseline: config.baseline,
+        followup: config.followup,
+        metric: config.rankMetric
+      });
+      dialog.classList.add('im-scanning');
+      const stageHeading = progress.panel.querySelector('h2');
+      stageHeading.id = 'im-progress-title';
+      dialog.setAttribute('aria-labelledby', stageHeading.id);
+      dialog.scrollTop = 0;
+      progress.panel.querySelector('button').focus({ preventScroll: true });
+      const catalog = config.layer
+        ? await selectedCatalog(choice, library, geneIndex, catalogAbort.signal)
+        : [];
       if (epoch !== active) return;
       notify('Preparing your selected visits…');
       const result = await worker.request('build', { config });
@@ -608,10 +752,23 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       const ranked = result.ranking?.genes || [];
       const current = worker;
       const session =
-        ranked.length || catalog.length
+        config.layer ||
+        ranked.length ||
+        catalog.length ||
+        result.mapParticipants ||
+        result.mapFacetColumns.length
           ? {
               request: (type, args) => current.request(type, args),
               close: () => current.close(),
+              analysis: createGseaClient(file, config),
+              editable: true,
+              species,
+              collectionId: choice,
+              mapParticipants: result.mapParticipants,
+              mapFacetColumns: result.mapFacetColumns,
+              readMapFacet: (column) => current.request('mapFacet', { column }),
+              allGenes: geneNames,
+              sameFile: last?.file === file,
               genes: ranked,
               ranking: result.ranking,
               pathways: catalog
@@ -620,13 +777,20 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       await onStudy(result.study, result.points, false, session);
       if (epoch !== active) return;
       if (session) worker = null;
-      last = { file, config: { ...config, catalog: choice, gmtText, gmtFile: selectedGMT } };
+      last = {
+        file,
+        session,
+        curated: library,
+        identifiers: geneIndex,
+        config: { ...config, catalog: choice, gmtText, gmtFile: selectedGMT }
+      };
       dismiss();
     } catch (e) {
       if (epoch === active) {
         lock(false);
         notify('');
         error(e.message);
+        ui.build.focus({ preventScroll: true });
       }
     }
   }

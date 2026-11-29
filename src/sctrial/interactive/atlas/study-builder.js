@@ -1,4 +1,7 @@
+import { technicalColumn } from './study-detection.js';
+
 import { rankedCatalog } from './gene-ranking.js';
+import { pairedGeneRanking } from './paired-ranking.js';
 
 const binsPerFeature = 32;
 const visits = ['pre', 'post'];
@@ -92,7 +95,7 @@ function regions(labels, counts, prefix, missingLabel) {
   return index;
 }
 
-function selectCells(schema, config, cellData) {
+function selectCells(schema, config, cellData, readCoordinates = true) {
   const { columns, xy } = cellData;
   const visitColumn = columns[config.visit];
   const popColumn = columns[config.population];
@@ -112,7 +115,7 @@ function selectCells(schema, config, cellData) {
     missingParticipant: 0
   };
   const nVisit = [0, 0];
-  if (config.embedding && xy?.length !== 2 * schema.nObs)
+  if (readCoordinates && config.embedding && xy?.length !== 2 * schema.nObs)
     throw Error('The embedding does not contain two coordinates for every observation.');
   for (let row = 0; row < schema.nObs; row++) {
     const label = normalizedLabel(visitColumn[row]);
@@ -139,14 +142,14 @@ function selectCells(schema, config, cellData) {
   }
   if (!nVisit[0] || !nVisit[1]) throw Error('Each selected visit must contain at least one observation.');
   const populations = [],
-    arms = [{ id: 'all', label: armColumn ? 'All arms' : 'All cells' }];
+    arms = [{ id: 'all', label: armColumn ? 'All groups' : 'All cells' }];
   const popMap = regions(populations, popCounts, 'p', 'Missing population label');
   const armMap = regions(arms, armCounts, 'a', 'Missing arm label');
   const n = rows.length,
     popCodes = new Uint32Array(n),
     armCodes = new Uint32Array(n),
     visitCodes = new Uint8Array(n);
-  const coordinates = new Float64Array(n * 2);
+  const coordinates = readCoordinates ? new Float64Array(n * 2) : null;
   const people = personColumn ? new Array(n) : null;
   for (let i = 0; i < n; i++) {
     const row = rows[i];
@@ -154,7 +157,7 @@ function selectCells(schema, config, cellData) {
     if (armColumn) armCodes[i] = armMap.get(normalizedLabel(armColumn[row]));
     visitCodes[i] = Number(String(visitColumn[row]) === after);
     if (people) people[i] = normalizedLabel(personColumn[row]);
-    if (config.embedding) {
+    if (readCoordinates && config.embedding) {
       const x = xy[2 * row],
         y = xy[2 * row + 1];
       if (!Number.isFinite(x) || !Number.isFinite(y)) {
@@ -178,6 +181,65 @@ function selectCells(schema, config, cellData) {
     arms,
     audit,
     scopeIndices: arms.map((_, arm) => (arm ? [0, arm] : [0]))
+  };
+}
+
+// Codes follow the retained map rows. Missing annotations have an explicit
+// sentinel, irrespective of the order or text of the recorded labels.
+function encodeMapFacet(values, rows = null, boolean = false) {
+  const size = rows ? rows.length : values.length;
+  const codes = new Int32Array(size);
+  const labels = [];
+  const lookup = new Map();
+  let presentCount = 0;
+  for (let i = 0; i < size; i++) {
+    let label = normalizedLabel(values[rows ? rows[i] : i]);
+    if (label === null) {
+      codes[i] = -1;
+      continue;
+    }
+    if (boolean) {
+      if (label === '0' || label === 'false') label = 'False';
+      if (label === '1' || label === 'true') label = 'True';
+    }
+    presentCount++;
+    if (!lookup.has(label)) {
+      lookup.set(label, labels.length);
+      labels.push(label);
+    }
+    codes[i] = lookup.get(label);
+  }
+  return { codes, labels, presentCount };
+}
+
+function observationFacets(reader, cells, config) {
+  const mapped = new Set([config.participant, config.population, config.arm, config.visit]);
+  const columns = reader.schema.obsColumns.filter(({ name, kind, integer, isIndex, levelCount }) => {
+    const cellId = /^(?:(?:cell|obs|row)[ _.-]?(?:id|name|key)|(?:cell[ _.-]?)?barcodes?|uuid)$/i.test(name);
+    // Some H5ADs store discrete codes as integers rather than categoricals.
+    const discreteName = /(?:^|[ _.:-])(?:cluster|leiden|louvain|stage|grade|group|class|subtype|status|response|sample_id|donor_id|patient_id|participant_id)(?:s|_id|_code)?(?:$|[ _.:-])/i.test(name);
+    const grouping = ['categorical', 'string', 'boolean'].includes(kind) || (integer && discreteName);
+    return grouping && !mapped.has(name) && !isIndex && !technicalColumn(name) &&
+      !cellId && levelCount !== reader.schema.nObs;
+  });
+  const types = new Map(columns.map(({name, kind}) => [name, kind]));
+  const mapParticipants = cells.people && cells.participantIds.size
+    ? encodeMapFacet(cells.people)
+    : null;
+  async function readMapFacet(name) {
+    if (!types.has(name)) throw Error('Choose an available categorical observation column.');
+    const values = await reader.readColumn(name);
+    const {codes, labels, presentCount} = encodeMapFacet(values, cells.rows, types.get(name) === 'boolean');
+    // String columns have no stored category count. Discover per-cell IDs
+    // only when requested, without loading all observation columns on import.
+    if (labels.length > 1 && labels.length === presentCount)
+      throw Error(name + ' has a distinct value for every annotated cell in these visits. Choose a grouping column.');
+    return {codes, labels};
+  }
+  return {
+    mapParticipants: mapParticipants ? {codes: mapParticipants.codes, labels: mapParticipants.labels} : null,
+    mapFacetColumns: columns.map(({name}) => name),
+    readMapFacet
   };
 }
 
@@ -523,13 +585,9 @@ async function readPanel(reader, config, cells, panel, onProgress, libraryTotals
   return { captures, signals, maxima };
 }
 
-export async function createAtlasSession(reader, config, onProgress = () => {}) {
-  const fields = validateMapping(reader.schema, config);
-  onProgress('Reading observation annotations and coordinates…');
-  const cellData = await reader.readCells({ columns: fields, embedding: config.embedding || null });
-  const cells = selectCells(reader.schema, config, cellData);
-  let identifiers, moments, artifacts;
-  async function variables() {
+function variableReader(reader, config) {
+  let identifiers;
+  return async function variables() {
     if (!identifiers) {
       const names = await reader.genes(config.layer, config.symbolColumn || '');
       const index = new Map();
@@ -538,6 +596,25 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
     }
     return identifiers;
   }
+}
+
+export async function createPairedRankingSession(reader, config) {
+  const fields = validateMapping(reader.schema, config);
+  const data = await reader.readCells({columns: fields, embedding: null});
+  const cells = selectCells(reader.schema, config, data, false);
+  const variables = variableReader(reader, config);
+  const unit = normalizationUnits[config.normalization];
+  return {pairedRanking: (options, report = () => {}) =>
+    pairedGeneRanking(reader, config, cells, variables, unit, options, report)};
+}
+
+export async function createAtlasSession(reader, config, onProgress = () => {}) {
+  const fields = validateMapping(reader.schema, config);
+  onProgress('Reading observation annotations and coordinates…');
+  const cellData = await reader.readCells({ columns: fields, embedding: config.embedding || null });
+  const cells = selectCells(reader.schema, config, cellData);
+  let moments, artifacts;
+  const variables = variableReader(reader, config);
   const warnings = [];
   const panel = await panelFor(variables, config, warnings);
   const { captures, signals, maxima } = await readPanel(reader, config, cells, panel, onProgress);
@@ -644,6 +721,9 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
   }
   return {
     rankGenes, measure,
+    ...observationFacets(reader, cells, config),
+    pairedRanking: (options, report = () => {}) =>
+      pairedGeneRanking(reader, config, cells, variables, unit, options, report, moments?.totals),
     study: {
       study,
       arms: cells.arms,

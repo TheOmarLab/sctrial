@@ -27,7 +27,7 @@ function downloadRanking(ranking) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function createFeatureBrowser({ onChoose }) {
+export function createFeatureBrowser({ onChoose, onEditCollection }) {
   const dialog = element('dialog', null, 'feature-library');
   const heading = element('h2');
   heading.id = 'featureLibraryHeading';
@@ -38,12 +38,20 @@ export function createFeatureBrowser({ onChoose }) {
   const header = element('div', null, 'library-head');
   header.append(heading, close);
   const description = element('p');
+  const scope = element('div', null, 'library-scope');
+  scope.setAttribute('role', 'group');
+  scope.setAttribute('aria-label', 'Gene search scope');
+  const rankedButton = element('button', 'Ranked genes');
+  const measuredButton = element('button', 'All measured genes');
+  scope.append(rankedButton, measuredButton);
+  const changeCollection = element('button', 'Change collection', 'library-change');
+  changeCollection.type = 'button';
   const search = element('input');
   search.type = 'search';
   const info = element('div', null, 'library-info');
   const count = element('span');
   const save = element('button', 'Download ranked genes');
-  info.append(count, save);
+  info.append(count, save, changeCollection);
   const results = element('div', null, 'library-results');
   const nav = element('div', null, 'library-pages');
   const back = element('button', 'Previous');
@@ -52,10 +60,12 @@ export function createFeatureBrowser({ onChoose }) {
   nav.append(back, page, next);
   const status = element('p', '', 'library-status');
   status.setAttribute('role', 'status');
-  dialog.append(header, description, search, info, results, nav, status);
+  dialog.append(header, description, scope, search, info, results, nav, status);
   document.body.append(dialog);
   let library,
     kind,
+    geneScope = 'ranked',
+    rankByLabel = new Map(),
     records = [],
     matches = [],
     offset = 0,
@@ -75,21 +85,26 @@ export function createFeatureBrowser({ onChoose }) {
     back.disabled = offset === 0;
     next.disabled = end >= total;
     nav.hidden = total <= pageSize;
-    const nodes = matches.slice(offset, end).map(({ record, index }) => {
+    const nodes = matches.slice(offset, end).map((record) => {
+      const label = typeof record === 'string' ? record : record.label;
       const b = element('button', null, 'library-result');
       b.type = 'button';
-      b.append(element('span', record.label));
+      b.append(element('span', label));
       const detail = isGene
-        ? '#' + format.format(index + 1)
+        ? rankByLabel.has(label)
+          ? '#' + format.format(rankByLabel.get(label))
+          : 'Measured'
         : format.format(record.members.length) + ' genes';
       b.append(element('small', detail));
       b.onclick = async () => {
         if (busy) return;
-        const active = generation;
+        const active = generation,
+          source = library;
         setBusy(true);
-        status.textContent = 'Reading ' + record.label + ' across the selected visits…';
+        status.textContent = 'Reading ' + label + ' across the selected visits…';
         try {
-          const result = await library.request('measure', { feature: { ...record, kind } });
+          const feature = typeof record === 'string' ? { label, kind } : { ...record, kind };
+          const result = await source.request('measure', { feature });
           if (generation !== active || !dialog.open) return;
           onChoose(result);
           dialog.close();
@@ -112,17 +127,48 @@ export function createFeatureBrowser({ onChoose }) {
       .split(/[\s_]+/)
       .filter(Boolean);
     matches = [];
-    records.forEach((record, index) => {
-      const label = record.label.toUpperCase();
-      if (terms.every((t) => label.includes(t))) matches.push({ record, index });
+    records.forEach((record) => {
+      const label = (typeof record === 'string' ? record : record.label).toUpperCase();
+      if (terms.every((t) => label.includes(t))) matches.push(record);
     });
     offset = 0;
     render();
   }
-  close.onclick = () => dialog.close();
-  dialog.addEventListener('close', () => {
+  function setScope(value) {
+    geneScope = value;
+    const ranked = value === 'ranked';
+    records = (ranked ? library.genes : library.allGenes) || [];
+    heading.textContent = ranked ? 'Ranked genes' : 'Measured genes';
+    description.textContent = ranked
+      ? library.ranking?.method || 'Ranked across all cells at the selected visits.'
+      : 'Search all unique gene identifiers in the selected expression matrix.';
+    rankedButton.setAttribute('aria-pressed', String(ranked));
+    measuredButton.setAttribute('aria-pressed', String(!ranked));
+    search.setAttribute('aria-label', ranked ? 'Search ranked genes' : 'Search all measured genes');
+    status.textContent = '';
+    filter();
+  }
+  rankedButton.onclick = () => {
+    if (!busy && geneScope !== 'ranked') setScope('ranked');
+  };
+  measuredButton.onclick = () => {
+    if (!busy && geneScope !== 'measured') setScope('measured');
+  };
+  function closeBrowser() {
     generation++;
     setBusy(false);
+    if (dialog.open) dialog.close();
+  }
+  changeCollection.onclick = () => {
+    closeBrowser();
+    onEditCollection?.();
+  };
+  close.onclick = closeBrowser;
+  dialog.addEventListener('close', () => {
+    if (!dialog.open) {
+      generation++;
+      setBusy(false);
+    }
   });
   search.oninput = filter;
   back.onclick = () => {
@@ -135,26 +181,32 @@ export function createFeatureBrowser({ onChoose }) {
   };
   save.onclick = () => downloadRanking(library.ranking);
   return {
-    close() {
-      if (dialog.open) dialog.close();
-    },
-    open(session, type) {
+    close: closeBrowser,
+    open(session, type, options = {}) {
       library = session;
       kind = type;
-      records = type === 'gene' ? library.genes : library.pathways;
       generation++;
       setBusy(false);
-      heading.textContent = type === 'gene' ? 'Ranked genes' : 'Gene-set library';
-      description.textContent =
-        type === 'gene'
-          ? library.ranking?.method || 'Ranked across all cells at the selected visits.'
-          : [...new Set(records.map((r) => r.source).filter(Boolean))].join(' · ');
-      save.hidden = type !== 'gene' || !library.ranking;
-      search.setAttribute('aria-label', type === 'gene' ? 'Search ranked genes' : 'Search gene sets');
-      search.placeholder = type === 'gene' ? 'Search gene identifiers' : 'Search gene-set names';
+      const isGene = type === 'gene';
+      const ranked = library.genes || [];
+      const measured = library.allGenes || [];
+      rankByLabel = new Map(ranked.map((g, i) => [g.label, i + 1]));
+      scope.hidden = !isGene || !ranked.length || !measured.length;
+      save.hidden = !isGene || !library.ranking;
+      changeCollection.hidden = isGene || !library.editable || !onEditCollection;
+      search.placeholder = isGene ? 'Search gene identifiers' : 'Search gene-set names';
       search.value = '';
       status.textContent = '';
-      filter();
+      if (isGene) {
+        const preferred = options.scope === 'measured' && measured.length;
+        setScope(preferred || (!ranked.length && measured.length) ? 'measured' : 'ranked');
+      } else {
+        records = library.pathways;
+        heading.textContent = 'Gene-set library';
+        description.textContent = [...new Set(records.map((r) => r.source).filter(Boolean))].join(' · ');
+        search.setAttribute('aria-label', 'Search gene sets');
+        filter();
+      }
       if (!dialog.open) dialog.showModal();
       search.focus();
     }

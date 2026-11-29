@@ -262,6 +262,7 @@ export function createScene(
   let state = null,
     layout = null,
     signature = '',
+    visibility = '',
     raw = null,
     pointsRef = null,
     metaRef = null;
@@ -410,12 +411,16 @@ export function createScene(
     const arm = state.study.arms.findIndex((a) => a.id === state.arm);
     indexes = [[], []];
     grid = new Map();
+    hitLabels = [];
     const bins = state.study.populations.map(() => new Map());
+    const allowed = state.visiblePopulations
+      ? state.study.populations.map(p => state.visiblePopulations.has(p.id))
+      : null;
     for (let r = 0; r < layout.rows; r++) {
       if (arm > 0 && arms[r] !== arm) continue;
       const v = visits[r],
         p = pops[r];
-      if (v > 1 || p >= bins.length) continue;
+      if (v > 1 || p >= bins.length || (allowed && !allowed[p])) continue;
       indexes[v].push(r);
       const x = xy[r * 2],
         y = xy[r * 2 + 1],
@@ -435,6 +440,8 @@ export function createScene(
       b[1] += x;
       b[2] += y;
     }
+    canvas.dataset.visiblePre = indexes[0].length;
+    canvas.dataset.visiblePost = indexes[1].length;
     anchors = bins.map((bins, p) => {
       let best = null,
         local = -1;
@@ -483,7 +490,7 @@ export function createScene(
         let color = palette[p];
         if (signal || f >= 0)
           color =
-            focus || selected < 0
+            state.visiblePopulations || focus || selected < 0
               ? signalPalette[signal ? signal[r] : view.getUint8(r * layout.stride + signalOffset + f)]
               : [0.19, 0.27, 0.32];
         out[i] = xy[2 * r];
@@ -491,7 +498,7 @@ export function createScene(
         out[i + 2] = color[0];
         out[i + 3] = color[1];
         out[i + 4] = color[2];
-        out[i + 5] = focus ? 1 : 0;
+        out[i + 5] = focus || (state.visiblePopulations && state.layer !== 'composition') ? 1 : 0;
       });
       return out;
     });
@@ -506,7 +513,14 @@ export function createScene(
       invalidate();
       return;
     }
-    const fresh = pointsRef !== state.points || metaRef !== state.study;
+    // Replacing a gene-set collection may replace metadata while preserving
+    // the same map. Keep its camera and point coordinates in that case.
+    const fresh = pointsRef !== state.points || metaRef?.map !== state.study.map;
+    const nextVisibility = state.visiblePopulations
+      ? 'subset:' + state.study.populations.map(p => state.visiblePopulations.has(p.id) ? '1' : '0').join('')
+      : 'all';
+    const filterChanged = visibility !== nextVisibility;
+    visibility = nextVisibility;
     if (fresh) {
       zoom = 1;
       panX = 0;
@@ -517,9 +531,11 @@ export function createScene(
       pulseStart = -1;
       decode();
       pointsRef = state.points;
-      metaRef = state.study;
+    } else if (metaRef !== state.study) {
+      summaries = new Map(state.study.groups.map(g => [[g.arm, g.visit, g.population].join('|'), g]));
     }
-    if (fresh || old?.arm !== state.arm) buildIndex();
+    metaRef = state.study;
+    if (fresh || filterChanged || old?.arm !== state.arm) buildIndex();
     if (state.compare && !old?.compare) {
       clearHover();
       if (!lensUnit) {
@@ -529,13 +545,14 @@ export function createScene(
       }
     }
     const sig = [state.arm, state.pop, state.gene, state.pathway, state.layer].join('|');
-    if (fresh || sig !== signature) {
-      upload(!fresh && old?.arm === state.arm && !state.reduced);
+    if (fresh || filterChanged || sig !== signature) {
+      upload(!fresh && !filterChanged && old?.arm === state.arm && !state.reduced);
       signature = sig;
     }
     if (state.reduced) flight = null;
     if (
       state.reduced ||
+      filterChanged ||
       old?.visit !== state.visit ||
       old?.arm !== state.arm ||
       old?.compare !== state.compare
@@ -546,6 +563,7 @@ export function createScene(
     if (old && old.pop !== state.pop) pulseStart = state.reduced ? -1 : performance.now();
     if (
       fresh ||
+      filterChanged ||
       old?.arm !== state.arm ||
       old?.visit !== state.visit ||
       old?.pop !== state.pop ||
@@ -558,6 +576,13 @@ export function createScene(
       const population =
         state.study.populations.find((p) => p.id === state.pop)?.label || 'all populations';
       const timestep = state.study.visits.find((v) => v.id === state.visit)?.label || '';
+      if (!state.compare) {
+        delete canvas.dataset.lensInside;
+        delete canvas.dataset.lensCells;
+      }
+      const outer = state.visit === state.study.visits[1].id ? 1 : 0;
+      const innerLabel = state.study.visits[1 - outer].label;
+      const cellCount = indexes[outer].length.toLocaleString();
       canvas.setAttribute(
         'aria-label',
         'Cell coordinates in ' +
@@ -567,8 +592,10 @@ export function createScene(
           ', ' +
           population +
           (state.compare
-            ? '. Visit lens active. Drag the lens or use arrow keys to move it. Tap elsewhere to position it.'
+            ? '. Visit lens active. Inside: ' + innerLabel + '. Outside: ' + timestep +
+              '. Drag the lens or use arrow keys to move it. Tap elsewhere to position it.'
             : '. Drag or use arrow keys to pan.') +
+          ' ' + cellCount + ' cells in the displayed populations at ' + timestep + '.' +
           ' Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
       );
     }
@@ -649,7 +676,7 @@ export function createScene(
       const value =
         state.layer === 'composition'
           ? (m.fraction * 100).toFixed(1) + '%'
-          : selectedHere && Number.isFinite(signal?.mean)
+          : (selectedHere || state.visiblePopulations) && Number.isFinite(signal?.mean)
             ? 'mean ' + Intl.NumberFormat('en', { maximumSignificantDigits: 3 }).format(signal.mean)
             : '';
       const label = pop.label;
@@ -773,6 +800,10 @@ export function createScene(
   }
   function drawLens(g, lens) {
     const { x, y, r } = lens;
+    const outside = state.visit === state.study.visits[1].id ? 1 : 0;
+    const inside = 1 - outside;
+    const visit = state.study.visits[inside];
+    const accent = inside ? '#ffb77d' : '#8de6d6';
     g.save();
     g.lineWidth = 4;
     g.strokeStyle = 'rgba(3,15,23,.84)';
@@ -780,11 +811,11 @@ export function createScene(
     g.arc(x, y, r + 1, 0, Math.PI * 2);
     g.stroke();
     g.lineWidth = 1.5;
-    g.strokeStyle = '#9af0de';
+    g.strokeStyle = accent;
     g.beginPath();
     g.arc(x, y, r, 0, Math.PI * 2);
     g.stroke();
-    g.strokeStyle = 'rgba(187,244,235,.64)';
+    g.strokeStyle = accent;
     g.lineWidth = 1;
     for (let i = 0; i < 12; i++) {
       const a = (i * Math.PI) / 6,
@@ -796,35 +827,46 @@ export function createScene(
       g.lineTo(x + (r + 2 + l) * dx, y + (r + 2 + l) * dy);
       g.stroke();
     }
-    const outside = state.visit === state.study.visits[1].id ? 1 : 0;
-    const label = 'LENS  /  ' + state.study.visits[1 - outside].label.toUpperCase();
+    // Count captured cell centers in the aperture in the same coordinate space
+    // and population/arm index as the shader. Zooming changes the sampled area.
+    const scale = fit * zoom, wx = (x - projectX(0)) / scale, wy = (projectY(0) - y) / scale;
+    const radius = r / scale;
+    let count = 0;
+    const gx0 = Math.max(0, Math.floor((wx - radius + 0.5) * 72));
+    const gx1 = Math.min(72, Math.floor((wx + radius + 0.5) * 72));
+    const gy0 = Math.max(0, Math.floor((wy - radius + 0.5) * 72));
+    const gy1 = Math.min(72, Math.floor((wy + radius + 0.5) * 72));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      for (const row of grid.get(gx + gy * 128) || []) {
+        if (visits[row] !== inside) continue;
+        const dx = xy[2 * row] - wx, dy = xy[2 * row + 1] - wy;
+        if (dx * dx + dy * dy <= radius * radius) count++;
+      }
+    }
+    canvas.dataset.lensInside = visit.id;
+    canvas.dataset.lensCells = count;
+    const maxWidth = r * 1.6;
     g.font = '600 10px ui-monospace,monospace';
-    const lw = g.measureText(label).width + 16,
-      lh = 20;
-    const lx = clamp(x - lw / 2, 3, width - lw - 3);
-    const choices = [y + r - lh / 2, y - r - lh / 2, y + r - lh - 16].map((pos) =>
-      clamp(pos, 3, height - lh - 4)
-    );
-    const ly =
-      choices.find(
-        (pos) =>
-          !reserved.some(
-            (box) =>
-              lx < box.x + box.w + 3 &&
-              lx + lw > box.x - 3 &&
-              pos < box.y + box.h + 3 &&
-              pos + lh > box.y - 3
-          )
-      ) ?? choices[0];
-    g.fillStyle = '#0b252b';
-    g.strokeStyle = '#8ddccc';
+    let label = 'Inside · ' + visit.label;
+    if (g.measureText(label).width > maxWidth - 10) {
+      while (label.length > 1 && g.measureText(label + '…').width > maxWidth - 10) label = label.slice(0,-1);
+      label += '…';
+    }
+    const countText = count.toLocaleString() + (count === 1 ? ' cell' : ' cells');
+    const lw = Math.min(maxWidth, Math.max(g.measureText(label).width, g.measureText(countText).width) + 12);
+    const lx = x - lw / 2, ly = y + r * 0.5 - 14;
+    g.fillStyle = '#0b1821ed';
+    g.strokeStyle = accent;
     g.beginPath();
-    g.roundRect(lx, ly, lw, lh, 4);
-    g.fill();
-    g.stroke();
-    g.fillStyle = '#e0fff5';
+    g.roundRect(lx, ly, lw, 31, 5);
+    g.fill(); g.stroke();
+    g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.fillText(label, lx + 8, ly + lh / 2 + 0.5);
+    g.fillStyle = accent;
+    g.fillText(label, x, ly + 9);
+    g.font = '10px ui-monospace,monospace';
+    g.fillStyle = '#eef6f5';
+    g.fillText(countText, x, ly + 22);
     g.restore();
   }
   function render(now) {
@@ -864,7 +906,7 @@ export function createScene(
     drawAxes(hud);
     drawLabels(hud, now);
     if (lens) drawLens(hud, lens);
-    if (hover !== null && !state.compare) {
+    if (hover !== null) {
       const x = projectX(xy[hover * 2]),
         y = projectY(xy[hover * 2 + 1]);
       hud.strokeStyle = '#f7f5d9';
@@ -894,7 +936,10 @@ export function createScene(
       x = (pos.x - projectX(0)) / scale,
       y = (projectY(0) - pos.y) / scale;
     const near = 9 / scale,
-      cellVisit = state.visit === state.study.visits[1]?.id ? 1 : 0;
+      outside = state.visit === state.study.visits[1]?.id ? 1 : 0;
+    const lens = state.compare ? lensCircle() : null;
+    const inside = lens && Math.hypot(pos.x - lens.x, pos.y - lens.y) <= lens.r;
+    const cellVisit = inside ? 1 - outside : outside;
     let dist = near * near,
       best = null;
     for (
@@ -911,6 +956,10 @@ export function createScene(
         if (!rows) continue;
         for (const r of rows) {
           if (visits[r] !== cellVisit) continue;
+          if (lens) {
+            const rx = projectX(xy[r * 2]) - lens.x, ry = projectY(xy[r * 2 + 1]) - lens.y;
+            if ((rx * rx + ry * ry <= lens.r * lens.r) !== inside) continue;
+          }
           const dx = xy[r * 2] - x,
             dy = xy[r * 2 + 1] - y,
             d = dx * dx + dy * dy;
@@ -953,6 +1002,7 @@ export function createScene(
         yDomain[0] + (xy[row * 2 + 1] / sy + 0.5) * (yDomain[1] - yDomain[0])
       ];
       data.arm = state.study.arms[arms[row]]?.id;
+      data.visit = state.study.visits[visits[row]].id;
       const signal = currentSignal();
       if (state.layer !== 'composition' && (signal || f >= 0) && feature?.domain) {
         const q = signal ? signal[row] : view.getUint8(row * layout.stride + signalOffset + f);
@@ -1062,6 +1112,7 @@ export function createScene(
       if (Math.hypot(p.x - prev.ox, p.y - prev.oy) > 3) dragging = true;
       if (lensDrag?.id === e.pointerId) {
         if (dragging) {
+          clearHover();
           moveLens(p.x - lensDrag.ox, p.y - lensDrag.oy);
           canvas.style.cursor = 'grabbing';
         }
@@ -1078,6 +1129,7 @@ export function createScene(
       if (state.compare) {
         const l = lensCircle();
         canvas.style.cursor = Math.hypot(l.x - p.x, l.y - p.y) < l.r ? 'move' : 'crosshair';
+        inspect(p, hitAt(p));
         return;
       }
       const hit = hitAt(p);
@@ -1091,7 +1143,7 @@ export function createScene(
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (e.type === 'pointerup' && wasDown && !dragging && state?.points) {
-      if (state.compare) moveLens(p.x, p.y);
+      if (state.compare) {clearHover(); moveLens(p.x, p.y);}
       else {
         const hit = hitAt(p);
         if (hit) {
@@ -1122,11 +1174,12 @@ export function createScene(
     else if (e.key === 'Home' || e.key === '0') reset();
     else if (e.key === 'Enter') focusPopulation();
     else if (e.key === '[' || e.key === ']') {
-      const ps = state.study.populations,
-        i = ps.findIndex((p) => p.id === state.pop);
-      onSelect(ps[(i + (e.key === ']' ? 1 : -1) + ps.length) % ps.length].id);
+      const ps = state.study.populations.filter(p => !state.visiblePopulations || state.visiblePopulations.has(p.id));
+      const i = ps.findIndex(p => p.id === state.pop);
+      if (ps.length) onSelect(ps[(i + (e.key === ']' ? 1 : -1) + ps.length) % ps.length].id);
     } else if (e.key.startsWith('Arrow')) {
       if (state.compare) {
+        clearHover();
         const l = lensCircle(),
           step = e.shiftKey ? 32 : 14;
         moveLens(

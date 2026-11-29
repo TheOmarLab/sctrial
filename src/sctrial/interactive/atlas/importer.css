@@ -333,3 +333,301 @@
     text-overflow: ellipsis;
   }
 }
+.im-study-title {
+  display: block;
+  margin-bottom: 10px;
+}
+.im-study-title input {
+  display: block;
+  width: 100%;
+  padding: 7px 8px;
+  margin-top: 3px;
+  border: 1px solid #3a505b;
+  border-radius: 4px;
+  color: #edf7f3;
+  background: #101d26;
+  font: inherit;
+}
+.im-collection-edit .im-summary,
+.im-collection-edit .im-file button,
+.im-collection-edit .im-file span,
+.im-collection-edit .im-fold,
+.im-collection-edit .im-primary:not(.im-explore),
+.im-collection-edit .im-explore legend,
+.im-collection-edit .im-explore .im-gene-mode {
+  display: none;
+}
+.im-collection-edit .im-explore .im-grid {
+  grid-template-columns: 1fr;
+}
+.library-scope {
+  display: flex;
+  gap: 5px;
+  margin: 9px 0;
+}
+.library-scope button,
+.library-change {
+  padding: 5px 9px;
+  border: 1px solid #40515c;
+  border-radius: 4px;
+  color: #bdccce;
+  font-size: 12px;
+}
+.library-scope button[aria-pressed='true'] {
+  color: #bcf9df;
+  border-color: #6cc2a2;
+  background: #20392f;
+}
+.library-scope[hidden],
+.library-change[hidden] {
+  display: none;
+}
+
+.im-dialog.im-scanning {
+  color-scheme: dark;
+  padding: 0;
+  width: min(580px, calc(100% - 28px));
+  border: 1px solid #4c645c;
+  border-radius: 13px;
+  background: #0f191a;
+  box-shadow: 0 25px 110px #010a0bd9;
+}
+.im-scanning .im-head,
+.im-scanning > h2,
+.im-scanning [data-im='form'],
+.im-scanning > .im-status {
+  display: none;
+}
+.im-progress {
+  --im-ink: #d9ffb2;
+  padding: 24px clamp(20px, 5vw, 32px) 18px;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 7% 30%, #23453b99, transparent 57%),
+    linear-gradient(135deg, #162323, #101b1d 72%);
+}
+.im-scan-head,
+.im-scan-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+.im-scan-head {
+  font: 10px var(--mono, monospace);
+  color: #9fb2b1;
+}
+.im-scan-head [data-scan='file'] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.im-scan-tag {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--im-ink);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.im-scan-tag::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: #bfe99c;
+  border-radius: 50%;
+}
+.im-scan-hero {
+  display: grid;
+  grid-template-columns: 134px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  margin: 28px 0 25px;
+}
+.im-dial {
+  display: grid;
+  place-items: center;
+  width: 134px;
+  aspect-ratio: 1;
+  position: relative;
+  border-radius: 50%;
+  background: repeating-conic-gradient(from 0deg, #769588 0 1deg, transparent 1deg 6deg);
+}
+.im-dial::before {
+  content: '';
+  position: absolute;
+  inset: 4px;
+  border-radius: 50%;
+  border: 4px solid #152522;
+  background: conic-gradient(
+    from 0deg,
+    var(--im-ink) 0 var(--im-progress),
+    #345044 var(--im-progress) 100%
+  );
+}
+.im-dial-face {
+  position: absolute;
+  inset: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, #1f3730, #182924 75%);
+  border: 1px solid #4d6959;
+}
+.im-dial-face strong {
+  color: #e7ffce;
+  font: 500 31px/1.1 var(--mono, monospace);
+  letter-spacing: -0.075em;
+  font-variant-numeric: tabular-nums;
+}
+.im-dial-face span {
+  color: #a7bfa9;
+  font: 10px var(--sans, sans-serif);
+}
+.im-progress:not(.im-determinate) .im-dial::before {
+  background: conic-gradient(transparent 0deg, #516956 210deg, #d4f2a8 330deg, #2f483a 335deg);
+  animation: im-sweep 2.5s linear infinite;
+}
+.im-progress:not(.im-determinate) .im-dial-face {
+  background:
+    radial-gradient(circle, #c1e8a8 0 2px, transparent 2px),
+    repeating-radial-gradient(circle, transparent 0 13px, #7eaa8838 14px 15px), #172b24;
+}
+@keyframes im-sweep {
+  to {
+    transform: rotate(1turn);
+  }
+}
+.im-scan-eyebrow {
+  font: 10px var(--mono, monospace);
+  letter-spacing: 0.09em;
+  color: #99b8aa;
+  text-transform: uppercase;
+}
+.im-dialog .im-scan-readout h2 {
+  color: #f2f7e9;
+  font-size: clamp(24px, 3.6vw, 34px);
+  line-height: 1.04;
+  letter-spacing: -0.045em;
+  margin: 7px 0 8px;
+}
+.im-dialog .im-scan-readout p {
+  color: #afc0bb;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+}
+.im-scan-rail {
+  height: 4px;
+  background: #31463c;
+  border-radius: 4px;
+  overflow: hidden;
+}
+.im-scan-rail span {
+  display: block;
+  height: 100%;
+  width: var(--im-progress);
+  background: linear-gradient(90deg, #82bd9c, #d4f3a2);
+}
+.im-progress:not(.im-determinate) .im-scan-rail span {
+  width: 100%;
+  background: repeating-linear-gradient(115deg, #3c594b 0 5px, #304739 5px 10px);
+}
+.im-scan-native {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.im-scan-observed {
+  display: flex;
+  gap: clamp(14px, 4vw, 34px);
+  margin: 18px 0 21px;
+}
+.im-scan-observed div {
+  min-width: 0;
+}
+.im-scan-observed strong,
+.im-scan-observed span {
+  display: block;
+}
+.im-scan-observed strong {
+  font: 500 clamp(13px, 2.6vw, 18px) / 1.2 var(--mono, monospace);
+  color: #e6efe4;
+  overflow-wrap: anywhere;
+}
+.im-scan-observed span,
+.im-scan-foot > span {
+  color: #aebeb8;
+  font-size: 11px;
+}
+.im-scan-observed span {
+  margin-top: 4px;
+}
+.im-scan-foot {
+  border-top: 1px solid #304139;
+  padding-top: 12px;
+}
+.im-scan-foot > span {
+  font-family: var(--mono, monospace);
+  overflow-wrap: anywhere;
+}
+.im-scan-foot button {
+  border: 1px solid #54655a;
+  border-radius: 5px;
+  padding: 7px 14px;
+  color: #e3eddf;
+  font-size: 12px;
+}
+.im-scan-foot button:hover,
+.im-scan-foot button:focus-visible {
+  border-color: #cbe7b1;
+  background: #26362d;
+}
+@media (max-width: 480px) {
+  .im-progress {
+    padding: 20px 17px 14px;
+  }
+  .im-scan-hero {
+    grid-template-columns: 85px minmax(0, 1fr);
+    gap: 13px;
+    margin: 24px 0 22px;
+  }
+  .im-dial {
+    width: 85px;
+  }
+  .im-dial::before {
+    inset: 3px;
+    border-width: 2px;
+  }
+  .im-dial-face {
+    inset: 9px;
+  }
+  .im-dial-face strong {
+    font-size: 22px;
+  }
+  .im-scan-head {
+    font-size: 9px;
+  }
+  .im-scan-readout p {
+    font-size: 12px;
+  }
+  .im-scan-observed {
+    justify-content: space-between;
+    gap: 9px;
+  }
+  .im-scan-foot button {
+    min-height: 40px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .im-progress:not(.im-determinate) .im-dial::before {
+    animation: none;
+  }
+}

@@ -16,6 +16,7 @@ OUTPUT = HERE / "sctrial-interactive-preview.html"
 MIME = {
     ".bin": "application/octet-stream",
     ".gmt": "text/plain",
+    ".gz": "application/gzip",
     ".html": "text/html",
     ".js": "text/javascript",
     ".json": "application/json",

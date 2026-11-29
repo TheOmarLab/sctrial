@@ -2,6 +2,7 @@
 
 import ast
 import hashlib
+import json
 from pathlib import Path
 
 import pytest
@@ -62,6 +63,9 @@ def test_full_release_metadata(species, total, count, size, sha):
 def test_bundled_hallmarks_match_official_gmt(species, code, symbol, expected_sha):
     _, count, size, sha = records()[species, code]
     data = (DATA / f"{code}.v2026.2.{species}.symbols.gmt").read_bytes()
+    bundled = (DATA / "bundled-hallmarks.js").read_text(encoding="utf-8")
+    embedded = json.loads(bundled.split("export const hallmarks =", 1)[1].strip().rstrip(";"))
+    assert embedded[f"{species}:{code}"].encode("utf-8") == data
     assert size == len(data)
     assert hashlib.sha256(data).hexdigest() == sha == expected_sha
     rows = [line.split("\t") for line in data.decode("utf-8").splitlines()]
