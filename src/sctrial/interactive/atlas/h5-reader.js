@@ -1,4 +1,5 @@
 import h5wasm from './vendor/hdf5_hl.js';
+import { scanGeneMoments } from './gene-ranking.js';
 
 let mountSerial = 0;
 let library;
@@ -260,7 +261,7 @@ function cscReaders(sparse, targets, nObs) {
   });
 }
 
-async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', onBlock, onProgress }) {
+async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', onBlock, onProgress, libraryTotals }) {
   const [nObs, nVars] = layout.shape;
   if (!['counts', 'stored'].includes(scale)) throw Error('Choose the expression scale for this matrix.');
   if (!genes || !genes.length) throw Error('Choose at least one measured gene.');
@@ -291,7 +292,7 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
   // CSC count normalization needs every gene for each selected cell, including
   // genes outside the panel. Scan the sparse data in bounded contiguous reads.
   let cscTotals;
-  if (counts && layout.encoding === 'csc') {
+  if (counts && !libraryTotals && layout.encoding === 'csc') {
     cscTotals = new Float64Array(n);
     const total = sparse.data.shape[0];
     for (let a = 0; a < total; a += 1048576) {
@@ -317,7 +318,7 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
     const end = Math.min(n, offset + blockRows),
       length = end - offset;
     const result = new Float64Array(length * k);
-    const totals = counts && !cscTotals ? new Float64Array(length) : null;
+    const totals = counts && !cscTotals && !libraryTotals ? new Float64Array(length) : null;
     if (majorReaders) {
       const last = rowAt(end - 1);
       const write = (row, column, value) => {
@@ -362,23 +363,28 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
                 const c = targets.get(g);
                 if (counts || c !== undefined) {
                   const v = checkScalar(Number(val[t]), counts);
-                  if (counts) totals[j] += v;
+                  if (totals) totals[j] += v;
                   if (c !== undefined) result[j * k + c] += v;
                 }
               }
             }
           }
         } else {
+          // A contiguous dense matrix can span gigabytes. A single stored
+          // feature needs one column; request just that hyperslab. For wider
+          // panels group nearby columns to bound the number of reads.
+          const lo = Math.min(...genes), hi = Math.max(...genes) + 1;
+          const left = totals ? 0 : lo, right = totals ? nVars : hi;
           const data = layout.node.slice([
             [first, last],
-            [0, nVars]
+            [left, right]
           ]);
           for (let i = at; i < stop; i++) {
-            const base = (rowAt(i) - first) * nVars,
+            const base = (rowAt(i) - first) * (right - left),
               j = i - offset;
-            if (counts)
+            if (totals)
               for (let g = 0; g < nVars; g++) totals[j] += checkScalar(Number(data[base + g]), true);
-            for (const [g, c] of targets) result[j * k + c] = checkScalar(Number(data[base + g]), counts);
+            for (const [g, c] of targets) result[j * k + c] = checkScalar(Number(data[base + g - left]), counts);
           }
         }
         at = stop;
@@ -386,7 +392,7 @@ async function extractMatrix(layout, { indices: genes, rows, scale = 'stored', o
     }
     if (counts) {
       for (let j = 0; j < length; j++) {
-        const sum = cscTotals ? cscTotals[offset + j] : totals[j];
+        const sum = libraryTotals ? libraryTotals[offset + j] : cscTotals ? cscTotals[offset + j] : totals[j];
         if (!Number.isSafeInteger(sum))
           throw Error('A cell library size exceeds precise integer representation.');
         if (sum > 0)
@@ -458,7 +464,8 @@ export async function openH5ad(source) {
       matrices.set(id, {
         layout,
         frame,
-        meta: { id, shape: layout.shape, encoding: layout.encoding, geneColumns: frames.get(frame.path) }
+        meta: { id, shape: layout.shape, encoding: layout.encoding, geneColumns: frames.get(frame.path),
+          hasArtifactFlag: vectorLength(optional(frame, 'is_artifact')) === layout.shape[1] }
       });
     }
     register('X', optional(handle, 'X'), varFrame);
@@ -534,6 +541,23 @@ export async function openH5ad(source) {
           );
         } else xy = await extractMatrix(info.layout, { indices: [0, 1], scale: 'stored' });
         return { columns: annotation, xy };
+      },
+      geneMoments({ layer, rows, scale = 'stored', onProgress }) {
+        const matrix = matrices.get(layer);
+        if (!matrix) throw Error('Select an expression matrix before ranking genes.');
+        const { layout } = matrix;
+        const sparse = layout.encoding === 'dense' ? null : sparseArrays(layout);
+        return scanGeneMoments(layout, rows, scale === 'counts', sparse, onProgress);
+      },
+      artifactMask(layer) {
+        const m = matrices.get(layer);
+        if (!m?.meta.hasArtifactFlag) return null;
+        const values = columnValues(m.frame.get('is_artifact'), optional(optional(m.frame, '__categories'), 'is_artifact'));
+        return Uint8Array.from(values, (v) => {
+          if (v == null || /^(false|0)$/i.test(v)) return 0;
+          if (/^(true|1)$/i.test(v)) return 1;
+          throw Error('is_artifact must contain Boolean flags. Include all features to rank this matrix.');
+        });
       },
       readExpression({ layer, ...options }) {
         const m = matrices.get(layer);

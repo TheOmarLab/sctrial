@@ -1334,3 +1334,83 @@ body.map-expanded .field {
   font-family: var(--mono);
   overflow-wrap: anywhere;
 }
+
+.browse-features {
+  width: 100%;
+  margin: 4px 0 10px;
+  color: var(--mint, #82e4c6);
+  border: 1px solid #395a58;
+  background: #142a2d;
+  padding: 9px 12px;
+  text-align: left;
+  border-radius: 5px;
+}
+.feature-library {
+  width: min(560px, calc(100% - 24px));
+}
+.library-head,
+.library-info,
+.library-pages,
+.library-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.feature-library h2 {
+  margin: 0;
+}
+.library-head button {
+  font-size: 22px;
+}
+.feature-library input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #587278;
+  background: #0c181e;
+  border-radius: 6px;
+  color: inherit;
+}
+.library-info {
+  font-size: 13px;
+  color: #b1c4c9;
+  margin: 12px 0;
+}
+.library-info button,
+.library-pages button {
+  color: #8cdec7;
+}
+.library-results {
+  overflow: auto;
+  max-height: min(42svh, 340px);
+  border-block: 1px solid #33454e;
+}
+.library-result {
+  width: 100%;
+  text-align: left;
+  border-bottom: 1px solid #263940;
+  padding: 9px 3px;
+  line-height: 1.35;
+  font-size: 13px;
+}
+.library-result span {
+  overflow-wrap: anywhere;
+}
+.library-result small {
+  color: #9db4bb;
+  white-space: nowrap;
+}
+.library-result:hover,
+.library-result:focus-visible {
+  background: #253a40;
+}
+.library-pages {
+  margin-top: 12px;
+  font-size: 13px;
+}
+.library-pages button:disabled {
+  opacity: 0.4;
+}
+.library-status:empty {
+  display: none;
+}

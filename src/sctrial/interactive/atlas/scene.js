@@ -453,6 +453,10 @@ export function createScene(
   function featureId() {
     return state.layer === 'pathway' ? state.pathway : state.gene;
   }
+  function currentSignal() {
+    const active = state.lazySignals?.get(state.layer === 'pathway' ? 'pathway' : 'gene');
+    return active && active.id === featureId() ? active.values : null;
+  }
   function upload(animate) {
     const now = performance.now(),
       mix = colorMix(now);
@@ -469,6 +473,7 @@ export function createScene(
     const palette = state.study.populations.map((p) => rgb(p.color || '#89c9d4'));
     const selected = state.study.populations.findIndex((p) => p.id === state.pop);
     const f = state.layer === 'composition' ? -1 : layout.featureIds.indexOf(featureId());
+    const signal = state.layer !== 'composition' && currentSignal();
     layers = indexes.map((ids) => {
       const out = new Float32Array(ids.length * 6);
       ids.forEach((r, j) => {
@@ -476,10 +481,10 @@ export function createScene(
           p = pops[r],
           focus = p === selected;
         let color = palette[p];
-        if (f >= 0)
+        if (signal || f >= 0)
           color =
             focus || selected < 0
-              ? signalPalette[view.getUint8(r * layout.stride + signalOffset + f)]
+              ? signalPalette[signal ? signal[r] : view.getUint8(r * layout.stride + signalOffset + f)]
               : [0.19, 0.27, 0.32];
         out[i] = xy[2 * r];
         out[i + 1] = xy[2 * r + 1];
@@ -948,8 +953,9 @@ export function createScene(
         yDomain[0] + (xy[row * 2 + 1] / sy + 0.5) * (yDomain[1] - yDomain[0])
       ];
       data.arm = state.study.arms[arms[row]]?.id;
-      if (state.layer !== 'composition' && f >= 0 && feature?.domain) {
-        const q = view.getUint8(row * layout.stride + signalOffset + f);
+      const signal = currentSignal();
+      if (state.layer !== 'composition' && (signal || f >= 0) && feature?.domain) {
+        const q = signal ? signal[row] : view.getUint8(row * layout.stride + signalOffset + f);
         data.feature = feature.id;
         data.value = feature.domain[0] + (q / 255) * (feature.domain[1] - feature.domain[0]);
         data.quantized = true;

@@ -427,6 +427,7 @@ function pathway(state, groups, feature, choices) {
     ' across ' +
     safe(coverage) +
     ' member genes. Each visit value averages the scores across cells.</p>' +
+    (feature.source ? '<p>' + safe(feature.source) + '</p>' : '') +
     (source
       ? '<a href="https://reactome.org/content/detail/' +
         encodeURIComponent(source) +

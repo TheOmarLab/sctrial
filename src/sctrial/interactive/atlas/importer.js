@@ -1,27 +1,15 @@
 // File objects stay in this browser and are read only by the local HDF5 worker.
-const aliases = {
-  population: [
-    'cell_type',
-    'celltype',
-    'cell_type_label',
-    'cell_type_major',
-    'population',
-    'annotation',
-    'leiden'
-  ],
-  visit: ['visit', 'timepoint', 'time_point', 'visit_id', 'collection_time', 'time', 'day'],
-  participant: [
-    'participant_id',
-    'patient_id',
-    'donor_id',
-    'subject_id',
-    'participant',
-    'patient',
-    'donor',
-    'subject'
-  ],
-  arm: ['arm', 'treatment_arm', 'treatment_group', 'group', 'condition', 'treatment']
-};
+import {
+  detectRoles,
+  detectVisits,
+  matrixDefaults,
+  roles,
+  scaleFor,
+  speciesFor,
+  technicalColumn
+} from './study-detection.js';
+import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
+
 const measuredMarkers = ['GZMB', 'NKG7', 'ISG15', 'IFIT1', 'CD79A', 'MS4A1'];
 
 function workerClient(onProgress) {
@@ -77,35 +65,57 @@ const dialogHTML = `
   </section>
   <form data-im="form" hidden>
     <div class="im-file"><strong data-im="name"></strong><span data-im="size"></span><button type="button" data-im="replace">Change file</button></div>
-    <fieldset><legend>Study design</legend>
+    <div class="im-summary" data-im="summary" aria-label="Detected study metadata"></div>
+    <fieldset class="im-primary"><legend>Compare visits</legend>
       <div class="im-grid">
-        <label>Population column<select data-im="population" required></select></label>
-        <label>Visit column<select data-im="visit" required></select></label>
         <label>Reference visit<select data-im="baseline" required></select></label>
         <label>Comparison visit<select data-im="followup" required></select></label>
-        <label>Participant column <small>optional</small><select data-im="participant"></select></label>
-        <label>Arm column <small>optional</small><select data-im="arm"></select></label>
-      </div>
-      <small>For paired lines, choose an ID that identifies the same participant throughout the file.</small>
+      </div><small data-im="visitHint" hidden>Choose the order of the two observed visits.</small>
     </fieldset>
-    <fieldset><legend>Coordinates and expression</legend>
+    <fieldset class="im-primary"><legend>Explore in the atlas</legend>
       <div class="im-grid">
+        <label>Gene browser<select data-im="geneCatalog"><option value="top4000">Top 4,000 measured genes</option><option value="manual">Selected genes only</option></select></label>
+        <label>Gene set library<select data-im="catalog"></select></label>
+      </div>
+      <small data-im="catalogHint"></small>
+    </fieldset>
+    <details class="im-fold" data-im="advanced"><summary>Study design and matrix</summary>
+      <fieldset><legend class="im-sr">Metadata fields</legend><div class="im-grid">
+        <label>Population column<select data-im="population" required></select></label>
+        <label>Visit column<select data-im="visit" required></select></label>
+        <label>Participant column <small>optional</small><select data-im="participant"></select></label>
+        <label>Group by <small>optional</small><select data-im="arm"></select></label>
+      </div>
+      <label class="im-check" data-im="technicalRow"><input type="checkbox" data-im="technical"> Show technical and unnamed columns</label>
+      <small>Use a participant ID shared across visits for paired comparisons.</small></fieldset>
+      <fieldset><legend>Coordinates and measurements</legend><div class="im-grid">
         <label>Map coordinates<select data-im="embedding"></select></label>
         <label>Expression matrix<select data-im="layer"></select></label>
         <label>Gene identifiers<select data-im="symbols"></select></label>
-        <label>Expression scale<select data-im="normalization"><option value="as_is">Use nonnegative values as stored</option><option value="log1p">Already log1p-normalized</option><option value="counts">Raw counts → log1p per 10,000</option></select></label>
+        <label>Expression scale<select data-im="normalization"><option value="as_is">Nonnegative values as stored</option><option value="log1p">Stored log1p expression</option><option value="log1p_tpm">Stored log1p(TPM)</option><option value="tpm">Stored TPM</option><option value="counts">Raw counts → log1p per 10,000</option></select></label>
       </div>
       <div class="im-grid im-axis" data-im="axes" hidden>
         <label>Horizontal gene<input data-im="axisX" list="im-gene-suggestions" autocomplete="off"></label>
         <label>Vertical gene<input data-im="axisY" list="im-gene-suggestions" autocomplete="off"></label>
+      </div></fieldset>
+    </details>
+    <details class="im-fold" data-im="signalOptions"><summary>Gene and pathway options</summary>
+      <fieldset data-im="signals"><legend class="im-sr">Expression features</legend>
+      <div data-im="rankOptions">
+        <div class="im-grid"><label>Rank genes by<select data-im="rankMetric"><option value="variance">Expression variance across cells</option><option value="mean">Mean expression across cells</option></select></label></div>
+        <label class="im-check" data-im="artifactOption"><input data-im="includeArtifacts" type="checkbox" checked> Include genes marked as artifacts in the file</label>
+        <small>The ranking uses all cells included at the two selected visits.</small>
       </div>
-    </fieldset>
-    <fieldset data-im="signals"><legend>Genes and pathways</legend>
-      <label>Find a gene in this matrix</label>
-      <div class="im-add"><input data-im="gene" list="im-gene-suggestions" autocomplete="off" aria-label="Find a gene" placeholder="Type a gene identifier"><button type="button" data-im="add">Add gene</button></div>
+      <label for="im-gene">Pin a measured gene</label>
+      <div class="im-add"><input id="im-gene" data-im="gene" list="im-gene-suggestions" autocomplete="off" aria-label="Find a gene" placeholder="Gene identifier"><button type="button" data-im="add">Add gene</button></div>
       <datalist id="im-gene-suggestions"></datalist><div class="im-chips" data-im="chips"></div>
-      <div class="im-path-title">Human Reactome gene sets <small>2022</small></div><div class="im-paths" data-im="pathways"></div>
-      <details data-im="custom"><summary>Use your own gene sets</summary><label>GMT file <input type="file" data-im="gmtFile" accept=".gmt,.txt"></label><label>Or paste tab-separated GMT rows<textarea data-im="gmt" rows="3" spellcheck="false" placeholder="Name&#9;Description&#9;Gene1&#9;Gene2"></textarea></label><small>Gene identifiers must match the selected matrix.</small></details>
+      <div class="im-path-title">Pin a human Reactome pathway <small>2022</small></div><div class="im-paths" data-im="pathways"></div>
+      </fieldset>
+    </details>
+    <fieldset data-im="custom" hidden><legend>Local GMT library</legend>
+      <label>Choose a GMT file <input type="file" data-im="gmtFile" accept=".gmt,.txt"></label><small data-im="gmtName"></small>
+      <label>Or paste GMT rows<textarea data-im="gmt" rows="3" spellcheck="false" placeholder="Name&#9;Description&#9;Gene1&#9;Gene2"></textarea></label>
+      <small>Set members must match the selected gene identifiers.</small>
     </fieldset>
     <div class="im-actions"><button type="button" data-im="cancel">Cancel</button><button type="submit" data-im="build">Explore study</button></div>
   </form>
@@ -118,21 +128,27 @@ function setOptions(select, entries, selected) {
   if (entries.some(([value]) => value === selected)) select.value = selected;
 }
 
-function readGMT(text) {
-  return text
-    .split(/\r?\n/)
-    .filter((line) => line.trim())
-    .map((line, index) => {
-      const [label, , ...raw] = line.split('\t');
-      const members = [...new Set(raw.map((s) => s.trim()).filter(Boolean))];
-      if (!label?.trim() || !members.length)
-        throw Error(
-          'GMT row ' +
-            (index + 1) +
-            ' needs a name, a description field and at least one tab-separated gene.'
-        );
-      return { label: label.trim(), members };
-    });
+function catalogOptions(select, selected) {
+  select.replaceChildren(new Option('Three curated Reactome pathways', 'reactome'));
+  for (const [species, name] of [
+    ['Hs', 'Human'],
+    ['Mm', 'Mouse']
+  ]) {
+    const group = document.createElement('optgroup');
+    group.label = name + ' MSigDB ' + MSIGDB_RELEASE;
+    for (const item of CATALOG_COLLECTIONS.filter((row) => row.species === species)) {
+      const full = item.id.endsWith(':msigdb');
+      const label =
+        (full ? 'All ' + name.toLowerCase() + ' sets' : name + ' · ' + item.label) +
+        ' (' +
+        item.count.toLocaleString() +
+        ')';
+      group.append(new Option(label, item.id));
+    }
+    select.append(group);
+  }
+  select.append(new Option('My own GMT library', 'gmt'));
+  select.value = selected;
 }
 
 export function setupImporter({ onStudy, onStatus = () => {} }) {
@@ -146,7 +162,9 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
   let worker = null,
     file = null,
     schema = null,
-    library = [];
+    library = [],
+    catalogAbort = null,
+    species = '';
   let geneNames = [],
     geneIndex = new Set(),
     selectedGenes = new Set(),
@@ -158,8 +176,7 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
     genesTask = 0;
   let loadingVisits = false,
     loadingGenes = false,
-    loadingGMT = false,
-    gmtTask = 0;
+    selectedGMT = null;
 
   function notify(message) {
     ui.status.textContent = message || '';
@@ -169,17 +186,105 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
     ui.error.textContent = message || '';
     ui.error.hidden = !message;
   }
+  function showSummary() {
+    if (!schema) return;
+    const matrix = schema.layers.find((item) => item.id === ui.layer.value);
+    const details = [
+      ['Populations', ui.population.value || 'Choose a column'],
+      ['Participants', ui.participant.value || 'Unpaired'],
+      ...(ui.arm.value ? [['Group', ui.arm.value]] : []),
+      ['Map', ui.embedding.value || 'Gene coordinates'],
+      ...(matrix
+        ? [
+            [
+              'Expression',
+              ui.normalization.value === 'log1p_tpm'
+                ? 'log1p(TPM)'
+                : ui.normalization.value === 'tpm'
+                  ? 'TPM'
+                  : matrix.id.replace(/^layers\//, '')
+            ]
+          ]
+        : [])
+    ];
+    ui.summary.replaceChildren(
+      ...details.map(([field, value]) => {
+        const row = document.createElement('div');
+        const title = document.createElement('span');
+        const label = document.createElement('strong');
+        title.textContent = field;
+        label.textContent = value;
+        row.append(title, label);
+        return row;
+      })
+    );
+    ui.size.textContent =
+      schema.nObs.toLocaleString() +
+      ' cells' +
+      (matrix?.shape?.[1] ? ' × ' + matrix.shape[1].toLocaleString() + ' features' : '');
+  }
+  function updateColumns(defaults) {
+    const names = schema.obsColumns.map((item) => item.name);
+    ui.technicalRow.hidden = !names.some(technicalColumn);
+    for (const role of roles) {
+      const selected = defaults?.[role] ?? ui[role].value;
+      const visible = names.filter(
+        (name) => ui.technical.checked || !technicalColumn(name) || name === selected
+      );
+      const optional = role === 'arm' || role === 'participant';
+      const therapy =
+        role === 'arm'
+          ? visible.filter((name) => /^(?:characteristics[: ]+)?(?:therapy|treatment|regimen)$/i.test(name))
+          : [];
+      const other = visible.filter((name) => !therapy.includes(name));
+      const empty = role === 'arm' ? 'None · pool all cells' : optional ? 'None' : 'Choose a column';
+      setOptions(
+        ui[role],
+        [['', empty], ...therapy.map((n) => [n, n + ' · regimen']), ...other.map((n) => [n, n])],
+        selected
+      );
+    }
+    showSummary();
+  }
+  function showCatalog() {
+    const id = ui.catalog.value;
+    const item = CATALOG_COLLECTIONS.find((row) => row.id === id);
+    ui.custom.hidden = id !== 'gmt';
+    ui.catalogHint.replaceChildren();
+    if (item) {
+      const sentence = item.bundled
+        ? 'Included offline. '
+        : 'Downloads the gene set definitions from Broad Institute. ';
+      ui.catalogHint.append(sentence + 'Scores are computed on selection. ');
+      const link = document.createElement('a');
+      link.textContent = 'MSigDB terms';
+      link.href = 'https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      ui.catalogHint.append(link);
+    } else if (id === 'reactome') {
+      ui.catalogHint.textContent = 'Interferon, TCR and MHC class II gene sets from human Reactome.';
+    } else {
+      ui.catalogHint.textContent = 'Browse the gene sets in your GMT file and score them on selection.';
+    }
+    setReady();
+  }
   function setReady() {
+    ui.rankOptions.hidden = ui.geneCatalog.value !== 'top4000';
+    ui.visitHint.hidden =
+      !ui.visit.value ||
+      loadingVisits ||
+      Boolean(ui.baseline.value && ui.followup.value && ui.baseline.value !== ui.followup.value);
     ui.build.disabled =
       busy ||
       loadingVisits ||
       loadingGenes ||
-      loadingGMT ||
       !ui.visit.value ||
       !ui.population.value ||
       !ui.baseline.value ||
       !ui.followup.value ||
-      ui.baseline.value === ui.followup.value;
+      ui.baseline.value === ui.followup.value ||
+      (ui.catalog.value === 'gmt' && !selectedGMT && !ui.gmt.value.trim());
   }
   function lock(value) {
     busy = value;
@@ -189,9 +294,11 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
   }
   function release() {
     epoch++;
+    catalogAbort?.abort();
+    catalogAbort = null;
     worker?.close();
     worker = null;
-    loadingGenes = loadingVisits = loadingGMT = false;
+    loadingGenes = loadingVisits = false;
     lock(false);
   }
   function showPick() {
@@ -283,6 +390,8 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
         selectedGenes = new Set(measuredMarkers.filter((n) => geneIndex.has(n)).slice(0, 3));
       else selectedGenes = new Set([...selectedGenes].filter((n) => geneIndex.has(n)));
       ui.signals.hidden = !matrix;
+      if (!matrix) ui.geneCatalog.value = 'manual';
+      ui.geneCatalog.disabled = ui.catalog.disabled = !matrix;
       chips();
       paths();
       suggest('');
@@ -305,6 +414,7 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
   async function loadMatrix(previous, initial = false) {
     const layer = schema.layers.find((m) => m.id === ui.layer.value);
     const cols = layer?.geneColumns || [];
+    ui.artifactOption.hidden = !layer?.hasArtifactFlag;
     const preferred = cols.find((n) =>
       ['gene_symbols', 'gene_symbol', 'gene_name', 'feature_name', 'symbol'].includes(n.toLowerCase())
     );
@@ -313,13 +423,8 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       [['', 'Variable index'], ...cols.map((n) => [n, n])],
       previous?.symbolColumn ?? preferred ?? ''
     );
-    ui.normalization.value =
-      previous?.normalization ??
-      (/(^|\/)counts$/i.test(layer?.id || '')
-        ? 'counts'
-        : /(^|\/)log1p_norm$/i.test(layer?.id || '')
-          ? 'log1p'
-          : 'as_is');
+    ui.normalization.value = previous?.normalization ?? scaleFor(layer?.id);
+    showSummary();
     await loadGenes(previous, initial);
   }
   async function loadLevels(previous) {
@@ -334,18 +439,14 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       if (!ui.visit.value) return;
       const values = (await worker.request('levels', { name: ui.visit.value })).map(String);
       if (call !== levelsTask || active !== epoch) return;
-      const list = values.map((n) => [n, n]);
-      const before =
-        previous?.baseline ??
-        values.find((n) => /^(pre|baseline|pre.treatment|before|day[ _-]?0|t0|0)$/i.test(n)) ??
-        values[0];
-      const after =
-        previous?.followup ??
-        values.find((n) => n !== before && /^(post|follow.?up|on.treatment|after)$/i.test(n)) ??
-        values.find((n) => n !== before);
-      setOptions(ui.baseline, list, before);
-      setOptions(ui.followup, list, after);
-      if (values.length < 2) error('Choose a visit column with at least two observed values.');
+      const suggested = detectVisits(values);
+      const list = [['', 'Choose a visit'], ...values.map((n) => [n, n])];
+      setOptions(ui.baseline, list, previous?.baseline ?? suggested.baseline);
+      setOptions(ui.followup, list, previous?.followup ?? suggested.followup);
+      if (values.length < 2) {
+        ui.advanced.open = true;
+        error('Choose a visit column with at least two observed values.');
+      }
     } catch (e) {
       if (call === levelsTask && active === epoch) error(e.message);
     } finally {
@@ -374,21 +475,24 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       library = Array.isArray(library) ? library : [];
       ui.name.textContent = schema.name;
       ui.size.textContent = schema.nObs.toLocaleString() + ' cells';
-      dialog.querySelector('h2').textContent = 'Map your study';
-      const cols = schema.obsColumns.map((c) => c.name);
-      for (const key of Object.keys(aliases)) {
-        const recommended = aliases[key]
-          .map((alias) => cols.find((name) => name.toLowerCase() === alias))
-          .find(Boolean);
-        setOptions(
-          ui[key],
-          [
-            ['', key === 'arm' || key === 'participant' ? 'None' : 'Choose a column'],
-            ...cols.map((n) => [n, n])
-          ],
-          previous?.[key] ?? recommended ?? ''
-        );
-      }
+      dialog.querySelector('h2').textContent = 'Review your study';
+      const detected = detectRoles(schema.obsColumns);
+      const organismColumn = schema.obsColumns.find(({ name }) =>
+        /^(organism|species|organism_ontology_term_id)$/i.test(name)
+      );
+      species = organismColumn
+        ? speciesFor(await worker.request('levels', { name: organismColumn.name }))
+        : '';
+      if (epoch !== active) return;
+      ui.technical.checked = false;
+      updateColumns(previous || detected);
+      ui.advanced.open = !(ui.population.value && ui.visit.value);
+      ui.signalOptions.open = false;
+      ui.geneCatalog.value = previous?.geneCatalog || 'top4000';
+      ui.rankMetric.value = previous?.rankMetric || 'variance';
+      ui.includeArtifacts.checked = previous?.includeArtifacts !== false;
+      const defaultCatalog = species === 'Hs' ? 'Hs:h.all' : species === 'Mm' ? 'Mm:mh.all' : 'reactome';
+      catalogOptions(ui.catalog, previous?.catalog || defaultCatalog);
       const embs = schema.embeddings;
       const projection =
         previous?.embedding ?? embs.find((n) => n.toLowerCase().includes('umap')) ?? embs[0] ?? '';
@@ -400,13 +504,16 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       setOptions(
         ui.layer,
         matrices.length ? matrices.map((n) => [n, n]) : [['', 'No expression matrix']],
-        previous?.layer ?? (matrices.includes('layers/log1p_norm') ? 'layers/log1p_norm' : matrices[0])
+        previous?.layer ?? matrixDefaults(schema.layers)?.id
       );
       selectedPaths = new Set(previous?.pathways || []);
       ui.gmtFile.value = '';
+      selectedGMT = previous?.gmtFile || null;
+      ui.gmtName.textContent = selectedGMT?.name || '';
       ui.gmt.value = previous?.gmtText || '';
       ui.gene.value = '';
-      ui.custom.open = !!ui.gmt.value;
+      showCatalog();
+      if (!ui.embedding.value) ui.advanced.open = true;
       ui.form.hidden = false;
       await Promise.all([loadLevels(previous), loadMatrix(previous, true)]);
       if (epoch === active) notify('');
@@ -454,9 +561,12 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
         layer: ui.layer.value,
         symbolColumn: ui.symbols.value,
         normalization: ui.normalization.value,
+        geneCatalog: ui.geneCatalog.value,
+        rankMetric: ui.rankMetric.value,
+        includeArtifacts: ui.artifactOption.hidden || ui.includeArtifacts.checked,
         genes: [...selectedGenes],
         pathways: [...selectedPaths],
-        customPathways: readGMT(gmtText)
+        customPathways: []
       };
       if (ui.gene.value.trim()) throw Error('Add the gene you typed or clear the gene field.');
       const roles = [config.population, config.visit, config.participant, config.arm].filter(Boolean);
@@ -468,11 +578,49 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       )
         throw Error('Choose two distinct measured genes or an existing embedding.');
       lock(true);
+      catalogAbort = new AbortController();
+      const choice = ui.catalog.value;
+      let catalog = [];
+      if (config.layer) {
+        if (choice === 'reactome') {
+          catalog = library
+            .filter((item) => item.members.some((gene) => geneIndex.has(gene)))
+            .map((item) => ({
+              ...item,
+              id: 'Reactome_2022:' + item.id,
+              source: 'Human Reactome_2022 (Enrichr)'
+            }));
+        } else if (choice === 'gmt') {
+          notify('Reading local GMT gene set definitions…');
+          const text = selectedGMT ? await selectedGMT.text() : gmtText;
+          if (epoch !== active) return;
+          catalog = parseGMT(text, { source: 'Local GMT', idPrefix: 'local' });
+          if (!catalog.length) throw Error('Add at least one gene set with tab-separated members.');
+        } else {
+          notify('Reading MSigDB gene set definitions…');
+          catalog = await loadCollection(choice, { signal: catalogAbort.signal });
+        }
+      }
+      if (epoch !== active) return;
       notify('Preparing your selected visits…');
       const result = await worker.request('build', { config });
       if (epoch !== active) return;
-      await onStudy(result.study, result.points);
-      last = { file, config: { ...config, gmtText } };
+      const ranked = result.ranking?.genes || [];
+      const current = worker;
+      const session =
+        ranked.length || catalog.length
+          ? {
+              request: (type, args) => current.request(type, args),
+              close: () => current.close(),
+              genes: ranked,
+              ranking: result.ranking,
+              pathways: catalog
+            }
+          : null;
+      await onStudy(result.study, result.points, false, session);
+      if (epoch !== active) return;
+      if (session) worker = null;
+      last = { file, config: { ...config, catalog: choice, gmtText, gmtFile: selectedGMT } };
       dismiss();
     } catch (e) {
       if (epoch === active) {
@@ -498,11 +646,29 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
     if (e.dataTransfer.files.length) void inspect(e.dataTransfer.files[0]);
   });
   ui.visit.onchange = () => void loadLevels();
-  ui.baseline.onchange = ui.followup.onchange = ui.population.onchange = setReady;
+  ui.baseline.onchange = ui.followup.onchange = setReady;
+  ui.population.onchange =
+    ui.participant.onchange =
+    ui.arm.onchange =
+      () => {
+        showSummary();
+        setReady();
+      };
+  ui.technical.onchange = () => updateColumns();
+  ui.catalog.onchange = showCatalog;
+  ui.geneCatalog.onchange = setReady;
+  ui.gmt.oninput = () => {
+    selectedGMT = null;
+    ui.gmtFile.value = '';
+    ui.gmtName.textContent = '';
+    setReady();
+  };
   ui.layer.onchange = () => void loadMatrix();
   ui.symbols.onchange = () => void loadGenes();
+  ui.normalization.onchange = showSummary;
   ui.embedding.onchange = () => {
     ui.axes.hidden = !!ui.embedding.value;
+    showSummary();
   };
   ui.add.onclick = addGene;
   for (const input of [ui.gene, ui.axisX, ui.axisY]) input.oninput = () => suggest(input.value);
@@ -512,28 +678,12 @@ export function setupImporter({ onStudy, onStatus = () => {} }) {
       addGene();
     }
   };
-  ui.gmtFile.onchange = async () => {
-    const active = epoch,
-      call = ++gmtTask;
-    const chosen = ui.gmtFile.files[0];
-    loadingGMT = Boolean(chosen);
-    setReady();
-    if (!chosen) return;
-    ui.gmt.value = '';
+  ui.gmtFile.onchange = () => {
+    selectedGMT = ui.gmtFile.files[0] || null;
+    if (selectedGMT) ui.gmt.value = '';
+    ui.gmtName.textContent = selectedGMT?.name || '';
     error('');
-    try {
-      const text = await chosen.text();
-      if (active !== epoch || call !== gmtTask) return;
-      ui.gmt.value = text;
-      readGMT(text);
-    } catch (e) {
-      if (active === epoch && call === gmtTask) error(e.message);
-    } finally {
-      if (active === epoch && call === gmtTask) {
-        loadingGMT = false;
-        setReady();
-      }
-    }
+    setReady();
   };
   return {
     open,

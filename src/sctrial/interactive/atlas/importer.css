@@ -246,3 +246,90 @@
     min-height: 40px;
   }
 }
+.im-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px 14px;
+  margin: 14px 0 2px;
+}
+.im-summary div {
+  min-width: 0;
+}
+.im-summary span,
+.im-summary strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.im-summary span {
+  font-size: 11px;
+  color: #92aab4;
+}
+.im-summary strong {
+  margin-top: 3px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.im-dialog [data-im='catalogHint'] {
+  display: block;
+  margin: 7px 0 2px;
+  line-height: 1.45;
+}
+.im-dialog [data-im='catalogHint'] a {
+  color: #99e7cb;
+}
+.im-dialog details.im-fold {
+  border-top: 1px solid #35444d;
+  margin-top: 13px;
+  padding-top: 10px;
+}
+.im-fold > summary {
+  font-size: 13px;
+  font-weight: 550;
+  color: #d7e5e2;
+}
+.im-dialog .im-fold fieldset {
+  border-top: 0;
+  margin-top: 9px;
+  padding: 0;
+}
+.im-dialog .im-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+.im-check input {
+  accent-color: #66deb5;
+}
+.im-dialog [data-im='signals'] > label {
+  margin-top: 10px;
+}
+.im-dialog [data-im='custom'] label {
+  display: block;
+  margin-top: 7px;
+  color: #c4d4d7;
+  font-size: 12px;
+}
+.im-dialog [data-im='custom'] input {
+  display: block;
+  margin: 4px 0;
+  max-width: 100%;
+}
+.im-dialog .im-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+@media (max-width: 500px) {
+  .im-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .im-primary:nth-of-type(2) .im-grid {
+    grid-template-columns: 1fr;
+  }
+  .im-dialog select {
+    text-overflow: ellipsis;
+  }
+}

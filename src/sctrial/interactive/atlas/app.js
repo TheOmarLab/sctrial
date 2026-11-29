@@ -1,4 +1,5 @@
 import { setupImporter } from './importer.js';
+import { createFeatureBrowser } from './feature-library.js';
 import { createScene } from './scene.js';
 import { renderEvidence, selectEvidenceGene } from './evidence.js';
 import { createPathwayScene } from './pathway-scene.js';
@@ -63,6 +64,9 @@ let autoStart = null;
 let detailKey = '';
 let expanded = false;
 let importer;
+let studyLibrary = null;
+let featureBrowser;
+const lazySignals = new Map();
 let currentSummary;
 let mountVersion = 0;
 let zoom = 1;
@@ -266,6 +270,14 @@ function updateDetail() {
   }
   $('arm').value = state.arm;
   const quick = $('quickFeature');
+  const libraryButton = $('browseFeatures');
+  const catalog = state.layer === 'expression' ? studyLibrary?.genes : studyLibrary?.pathways;
+  libraryButton.hidden = state.layer === 'composition' || !catalog?.length;
+  if (!libraryButton.hidden)
+    libraryButton.textContent =
+      'Browse ' +
+      format.format(catalog.length) +
+      (state.layer === 'expression' ? ' ranked genes' : ' gene sets');
   $('quickFeatureWrap').hidden = state.layer === 'composition';
   if (state.layer !== 'composition') {
     const kind = state.layer === 'expression' ? 'gene' : 'pathway';
@@ -365,6 +377,15 @@ function stopPlayback() {
 }
 function update(fields) {
   if (!state) return;
+  if (
+    (fields.layer === 'expression' && !fields.gene && !state.gene) ||
+    (fields.layer === 'pathway' && !fields.pathway && !state.pathway)
+  ) {
+    const type = fields.layer === 'expression' ? 'gene' : 'pathway';
+    if (studyLibrary?.[type === 'gene' ? 'genes' : 'pathways']?.length)
+      featureBrowser.open(studyLibrary, type);
+    return;
+  }
   if (fields.member) {
     state = { ...state, member: fields.member };
     pathwayScene?.selectGene(fields.member);
@@ -431,6 +452,10 @@ function showModal(id) {
   if (!$(id).open) $(id).showModal();
 }
 function events() {
+  $('browseFeatures').addEventListener('click', () => {
+    stopPlayback();
+    featureBrowser.open(studyLibrary, state.layer === 'expression' ? 'gene' : 'pathway');
+  });
   $('openH5ad').addEventListener('click', () => {
     stopPlayback();
     importer.open();
@@ -514,7 +539,34 @@ function populationColor(index) {
       .padStart(2, '0');
   return '#' + [0, (-2 * Math.PI) / 3, (2 * Math.PI) / 3].map(channel).join('');
 }
-function mountStudy(study, points, demo = false) {
+function displayMeasuredFeature({ feature, groups, values }) {
+  const study = state.study;
+  if (
+    !(values instanceof Uint8Array) ||
+    values.length !== study.map.rows ||
+    groups.length !== study.groups.length
+  )
+    throw Error('The measurement does not match this visit selection.');
+  const keys = (g) => JSON.stringify([g.arm, g.visit, g.population]);
+  const measurements = new Map(groups.map((g) => [keys(g), g.signal]));
+  const aligned = study.groups.map((g) => measurements.get(keys(g)));
+  if (aligned.some((signal) => !signal))
+    throw Error('One or more population measurements are unavailable.');
+  const previous = lazySignals.get(feature.kind);
+  if (previous) {
+    study.features = study.features.filter((f) => f.id !== previous.id);
+    for (const group of study.groups) delete group.signals[previous.id];
+  }
+  lazySignals.set(feature.kind, { id: feature.id, values });
+  study.features.push(feature);
+  study.groups.forEach((g, i) => {
+    g.signals[feature.id] = aligned[i];
+  });
+  delete $('quickFeature').dataset.kind;
+  const isGene = feature.kind === 'gene';
+  update({ layer: isGene ? 'expression' : 'pathway', [isGene ? 'gene' : 'pathway']: feature.id });
+}
+function mountStudy(study, points, demo = false, library = null) {
   if (
     study.visits?.length !== 2 ||
     !study.arms?.length ||
@@ -526,6 +578,10 @@ function mountStudy(study, points, demo = false) {
     throw Error('This study does not contain a complete two-visit cell map.');
   }
   stopPlayback();
+  featureBrowser.close();
+  studyLibrary?.close();
+  studyLibrary = library;
+  lazySignals.clear();
   mountVersion++;
   detailKey = '';
   zoom = 1;
@@ -571,7 +627,9 @@ function mountStudy(study, points, demo = false) {
   $('atlasControls').inert = false;
   for (const button of document.querySelectorAll('button[data-layer]')) {
     const layer = button.dataset.layer;
-    button.disabled = (layer === 'expression' && !gene) || (layer === 'pathway' && !pathway);
+    button.disabled =
+      (layer === 'expression' && !gene && !library?.genes?.length) ||
+      (layer === 'pathway' && !pathway && !library?.pathways?.length);
     button.title = button.disabled
       ? layer === 'expression'
         ? 'No genes loaded for this study.'
@@ -582,6 +640,7 @@ function mountStudy(study, points, demo = false) {
   state = {
     study,
     points,
+    lazySignals,
     embeddingLabel: meta.embeddingLabel || (demo ? 'UMAP' : 'Embedding'),
     projection: 'members',
     member,
@@ -608,6 +667,7 @@ function mountStudy(study, points, demo = false) {
   }
 }
 async function start() {
+  featureBrowser = createFeatureBrowser({ onChoose: displayMeasuredFeature });
   scene = createScene($('map'), {
     onSelect: (id) => update({ pop: id }),
     onInspect: tooltip,

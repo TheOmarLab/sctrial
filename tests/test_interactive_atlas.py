@@ -127,10 +127,14 @@ def test_open_real_study(browser, public_h5ad, launcher):
             if not launcher:
                 page.get_by_role("button", name="Open H5AD").click()
                 page.get_by_label("Choose an H5AD file").set_input_files(str(path))
-            dlg = page.get_by_role("dialog", name="Map your study")
+            dlg = page.get_by_role("dialog", name="Review your study")
             expect(dlg).to_be_visible(timeout=30_000)
             expect(dlg.locator('[data-im="participant"]')).to_have_value("")
+            expect(dlg.locator('[data-im="population"]')).to_have_value("cell_type")
+            expect(dlg.locator('[data-im="geneCatalog"]')).to_have_value("top4000")
+            dlg.locator('[data-im="advanced"] summary').click()
             dlg.locator('[data-im="normalization"]').select_option("log1p")
+            dlg.locator('[data-im="signalOptions"] summary').click()
             dlg.locator('input[value="ifn_ab"]').check()
             dlg.get_by_role("button", name="Explore study").click()
             expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
@@ -171,6 +175,14 @@ def test_open_real_study(browser, public_h5ad, launcher):
                 expect(page.locator("[data-ev-bin]")).to_contain_text(
                     f"{visit} {expected[key]['bin2']:,}"
                 )
+            page.get_by_role("button", name="Browse 6 ranked genes").click()
+            catalog = page.get_by_role("dialog", name="Ranked genes")
+            catalog.get_by_role("searchbox").fill("GZMB")
+            catalog.get_by_role("button", name=re.compile("GZMB")).click()
+            expect(catalog).not_to_be_visible()
+            expect(page.locator(".ev-metric strong").first).to_contain_text(
+                f"{expected['post']['mean']:.2f}"
+            )
             page.get_by_role("button", name="Pathways", exact=True).click()
             assert sorted(page.locator(".pw-menu option").all_text_contents()) == ["IFIT1", "ISG15"]
             for visit, g in expected.items():

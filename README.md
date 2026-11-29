@@ -127,7 +127,7 @@ results = st.quick_did(
 
 ## Interactive workspace
 
-Open an H5AD in the cell atlas to compare two observed visits. Map your visit and population columns, select an embedding or two measured genes, and choose genes and pathway gene sets. The visit lens displays the other visit at the same coordinates. Map participant IDs to inspect paired cell fractions and an arm column to explore treatment groups.
+Open an H5AD in the cell atlas to compare two observed visits. Review the detected study fields and select an embedding or two measured genes. Browse up to 4,000 genes ranked by expression variance or mean, and search complete human or mouse MSigDB collections or a local GMT. The visit lens displays the other visit at the same coordinates. Map participant IDs to inspect paired cell fractions and an arm column to explore treatment groups.
 
 With this branch installed, open a file directly or launch without a filename to choose one in the browser.
 

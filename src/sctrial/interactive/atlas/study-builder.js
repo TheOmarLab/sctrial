@@ -1,8 +1,12 @@
+import { rankedCatalog } from './gene-ranking.js';
+
 const binsPerFeature = 32;
 const visits = ['pre', 'post'];
 const normalizationUnits = {
   counts: 'log1p(CP10K)',
   log1p: 'stored log1p expression',
+  log1p_tpm: 'log1p(TPM)',
+  tpm: 'TPM',
   as_is: 'stored expression'
 };
 
@@ -188,12 +192,16 @@ async function requestedSets(config) {
     if (!present(set.label) || !Array.isArray(set.members) || !set.members.length) {
       throw Error('Each custom pathway needs a name and a list of measured gene identifiers.');
     }
-    selected.push({ id: 'custom' + i, label: String(set.label), members: unique(set.members.map(String)) });
+    selected.push({
+      id: String(set.id || 'custom' + i), label: String(set.label),
+      members: unique(set.members.map(String)), accession: set.accession,
+      source: set.source, description: set.description
+    });
   }
   return selected;
 }
 
-async function panelFor(reader, config, warnings) {
+async function panelFor(variables, config, warnings) {
   const chosen = unique(config.genes || []),
     sets = await requestedSets(config);
   const axes = config.embedding ? [] : config.axisGenes;
@@ -201,9 +209,7 @@ async function panelFor(reader, config, warnings) {
     return { features: [], indices: [], axisCols: [], featureCols: [] };
   const unit = normalizationUnits[config.normalization];
   if (!unit) throw Error('Specify the measurement scale of the expression matrix.');
-  const names = await reader.genes(config.layer, config.symbolColumn || '');
-  const index = new Map();
-  for (let i = 0; i < names.length; i++) index.set(names[i], index.has(names[i]) ? -1 : i);
+  const { index } = await variables();
   function requireGene(gene) {
     if (!index.has(gene)) throw Error('Gene not found in the selected feature column: ' + gene);
     if (index.get(gene) < 0)
@@ -230,9 +236,10 @@ async function panelFor(reader, config, warnings) {
       members,
       memberCount: members.length,
       sourceMemberCount: set.members.length,
-      source: set.accession ? 'Human Reactome_2022 (Enrichr)' : 'User-provided gene set'
+      source: set.source || (set.accession ? 'Human Reactome_2022 (Enrichr)' : 'User-provided gene set'),
+      ...(set.description ? { description: set.description } : {})
     };
-    if (set.accession) {
+    if (/^R-[A-Z]{3}-[0-9]+$/.test(set.accession)) {
       feature.accession = set.accession;
       feature.url = 'https://reactome.org/content/detail/' + set.accession;
     }
@@ -395,9 +402,7 @@ function encodePoints(config, cells, panel, captures, signals, maxima) {
       const value = signals[i * nFeatures + f],
         fraction = maxima[f] ? value / maxima[f] : 0;
       view.setUint8(pos + valueOffset + f, Math.round(255 * fraction));
-      const bin = f * binsPerFeature + Math.min(binsPerFeature - 1, Math.floor(binsPerFeature * fraction));
-      pooled.bins[bin]++;
-      if (stratum) stratum.bins[bin]++;
+      recordBin(f, fraction, pooled, stratum);
     }
   }
   const map = {
@@ -409,6 +414,12 @@ function encodePoints(config, cells, panel, captures, signals, maxima) {
     yDomain
   };
   return { map, points };
+}
+
+function recordBin(f, fraction, pooled, stratum) {
+  const bin = f * binsPerFeature + Math.min(binsPerFeature - 1, Math.floor(binsPerFeature * fraction));
+  pooled.bins[bin]++;
+  if (stratum) stratum.bins[bin]++;
 }
 
 function pairedFractions(list, caps, pop) {
@@ -423,19 +434,19 @@ function pairedFractions(list, caps, pop) {
   });
 }
 
-function summarizeGroups(cells, panel, captures) {
+function summarizeGroups(cells, panel, captures, measurementsOnly = false) {
   const groups = [];
   const paired = [];
   for (const [arm, caps] of captures.entries()) {
     const matches = [...caps[0].people.keys()].filter((id) => caps[1].people.has(id));
     paired.push(matches.length);
     for (let pop = 0; pop < cells.populations.length; pop++) {
-      const pairs = pairedFractions(matches, caps, pop);
+      const pairs = measurementsOnly ? [] : pairedFractions(matches, caps, pop);
       for (const [v, visit] of visits.entries()) {
         const capture = caps[v],
           group = capture.populations.get(pop),
           n = group?.cells || 0;
-        const signals = {};
+        const signals = Object.create(null);
         for (const [f, feature] of panel.features.entries()) {
           let sumOfIndividualMeans = 0;
           if (group) for (const p of group.people.values()) sumOfIndividualMeans += p.sums[f] / p.cells;
@@ -476,13 +487,7 @@ function embeddingName(key) {
   return /^(umap|pca|tsne)$/i.test(base) ? base.toUpperCase() : base;
 }
 
-export async function buildAtlas(reader, config, onProgress = () => {}) {
-  const fields = validateMapping(reader.schema, config);
-  onProgress('Reading observation annotations and coordinates…');
-  const cellData = await reader.readCells({ columns: fields, embedding: config.embedding || null });
-  const cells = selectCells(reader.schema, config, cellData);
-  const warnings = [];
-  const panel = await panelFor(reader, config, warnings);
+async function readPanel(reader, config, cells, panel, onProgress, libraryTotals) {
   const captures = countCells(cells, panel),
     n = cells.rows.length,
     k = panel.features.length;
@@ -494,6 +499,7 @@ export async function buildAtlas(reader, config, onProgress = () => {}) {
     await reader.readExpression({
       layer: config.layer,
       indices: panel.indices,
+      libraryTotals,
       rows: cells.rows,
       scale: config.normalization === 'counts' ? 'counts' : 'stored',
       onBlock(block) {
@@ -514,6 +520,28 @@ export async function buildAtlas(reader, config, onProgress = () => {}) {
   panel.features.forEach((f, i) => {
     f.domain = [0, maxima[i]];
   });
+  return { captures, signals, maxima };
+}
+
+export async function createAtlasSession(reader, config, onProgress = () => {}) {
+  const fields = validateMapping(reader.schema, config);
+  onProgress('Reading observation annotations and coordinates…');
+  const cellData = await reader.readCells({ columns: fields, embedding: config.embedding || null });
+  const cells = selectCells(reader.schema, config, cellData);
+  let identifiers, moments, artifacts;
+  async function variables() {
+    if (!identifiers) {
+      const names = await reader.genes(config.layer, config.symbolColumn || '');
+      const index = new Map();
+      for (let i = 0; i < names.length; i++) index.set(names[i], index.has(names[i]) ? -1 : i);
+      identifiers = { names, index };
+    }
+    return identifiers;
+  }
+  const warnings = [];
+  const panel = await panelFor(variables, config, warnings);
+  const { captures, signals, maxima } = await readPanel(reader, config, cells, panel, onProgress);
+  const n = cells.rows.length;
   onProgress('Preparing cell coordinates and visit comparisons…');
   const { map, points } = encodePoints(config, cells, panel, captures, signals, maxima);
   const { groups, paired } = summarizeGroups(cells, panel, captures);
@@ -538,8 +566,8 @@ export async function buildAtlas(reader, config, onProgress = () => {}) {
         ' expression in ' +
         unit +
         '.',
-    expression: !panel.indices.length
-      ? 'No expression features were selected.'
+    expression: !config.layer
+      ? 'No expression matrix was selected.'
       : config.normalization === 'counts'
         ? 'Each cell was normalized to 10,000 counts using all features in the selected matrix, followed by log1p transformation.'
         : 'The atlas uses the values stored in the selected matrix in units of ' + unit + '.',
@@ -568,7 +596,54 @@ export async function buildAtlas(reader, config, onProgress = () => {}) {
     warnings,
     histogramBins: binsPerFeature
   };
+  async function rankGenes(report = () => {}, options = {}) {
+    const metric = options.metric ?? config.rankMetric ?? 'variance';
+    const includeArtifacts = options.includeArtifacts ?? config.includeArtifacts ?? true;
+    const { names } = await variables();
+    if (!moments) {
+      let previous = -1;
+      moments = await reader.geneMoments({
+        layer: config.layer, rows: cells.rows, scale: config.normalization === 'counts' ? 'counts' : 'stored',
+        onProgress(done, total) {
+          const percent = Math.floor(100 * done / total);
+          if (percent !== previous) {
+            report('Ranking genes across ' + n.toLocaleString() + ' cells · ' + percent + '%');
+            previous = percent;
+          }
+        }
+      });
+    }
+    if (!includeArtifacts && artifacts === undefined) artifacts = reader.artifactMask(config.layer);
+    return rankedCatalog(names, moments, artifacts, { metric, includeArtifacts, n, unit });
+  }
+  async function measure(request, report = () => {}) {
+    if (!['gene', 'pathway'].includes(request.kind)) throw Error('Choose a gene or a pathway.');
+    const isGene = request.kind === 'gene';
+    const issues = [];
+    const { index } = await variables();
+    const selected = {
+      ...config, embedding: true, genes: isGene ? [request.label] : [], pathways: [],
+      customPathways: isGene ? [] : [request]
+    };
+    const measured = await panelFor(variables, selected, issues);
+    if (!measured.features.length) throw Error(issues.join(' ') || 'No measured members in this pathway.');
+    const feature = measured.features[0];
+    if (isGene) feature.id = 'gene:' + index.get(feature.label);
+    const { captures: strata, signals: data, maxima: peak } =
+      await readPanel(reader, config, cells, measured, report, moments?.totals);
+    const values = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const arm = cells.armCodes[i], visit = cells.visitCodes[i], pop = cells.popCodes[i];
+      const fraction = peak[0] ? data[i] / peak[0] : 0;
+      values[i] = Math.round(255 * fraction);
+      recordBin(0, fraction, strata[0][visit].populations.get(pop), arm ? strata[arm][visit].populations.get(pop) : null);
+    }
+    const { groups: result } = summarizeGroups(cells, measured, strata, true);
+    return { feature, values, warnings: issues, groups: result.map(({arm, visit, population, signals}) =>
+      ({ arm, visit, population, signal: signals[feature.id] })) };
+  }
   return {
+    rankGenes, measure,
     study: {
       study,
       arms: cells.arms,
@@ -583,4 +658,9 @@ export async function buildAtlas(reader, config, onProgress = () => {}) {
     },
     points
   };
+}
+
+export async function buildAtlas(reader, config, onProgress) {
+  const { study, points } = await createAtlasSession(reader, config, onProgress);
+  return { study, points };
 }
