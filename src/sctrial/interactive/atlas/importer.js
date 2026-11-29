@@ -8,6 +8,8 @@ import {
   speciesFor,
   technicalColumn
 } from './study-detection.js';
+import { createImportedResults } from './imported-results.js';
+import { listPathways } from './curated-pathways.js';
 import { createImportProgress } from './import-progress.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
 
@@ -59,6 +61,7 @@ function workerClient(onProgress) {
 // Isolate permutation runs so stopping GSEA preserves the open atlas and its map worker.
 export function createGseaClient(file = null, config = null) {
   let client = null,
+    activeMapping = null,
     generation = 0;
   function close() {
     generation++;
@@ -67,8 +70,14 @@ export function createGseaClient(file = null, config = null) {
   }
   return {
     close,
-    async run(params, progress, signal) {
+    async run(params, progress, signal, mapping = config) {
       signal?.throwIfAborted();
+      const key = JSON.stringify(mapping);
+      if (key !== activeMapping) {
+        // Rankings are cached inside a worker and belong to one exact study design.
+        close();
+        activeMapping = key;
+      }
       const active = ++generation;
       client ??= workerClient(() => {});
       const thisClient = client;
@@ -77,7 +86,7 @@ export function createGseaClient(file = null, config = null) {
       };
       signal?.addEventListener('abort', stop, { once: true });
       try {
-        const result = await thisClient.request('gsea', { file, config, params }, progress);
+        const result = await thisClient.request('gsea', { file, config: mapping, params }, progress);
         result.detail = (id) => {
           if (active !== generation) throw Error('Run the current contrast again to inspect its curve.');
           return thisClient.request('gseaCurve', { setId: id });
@@ -99,6 +108,7 @@ const dialogHTML = `
   </section>
   <form data-im="form" hidden>
     <div class="im-file"><strong data-im="name"></strong><span data-im="size"></span><button type="button" data-im="replace">Change file</button></div>
+    <button class="im-stored-open" type="button" data-im="openStored" hidden>Open stored GSEA results</button>
     <div class="im-summary" data-im="summary" aria-label="Detected study metadata"></div>
     <fieldset class="im-primary"><legend>Compare visits</legend>
       <div class="im-grid">
@@ -144,7 +154,13 @@ const dialogHTML = `
       <label for="im-gene">Pin a measured gene</label>
       <div class="im-add"><input id="im-gene" data-im="gene" list="im-gene-suggestions" autocomplete="off" aria-label="Find a gene" placeholder="Gene identifier"><button type="button" data-im="add">Add gene</button></div>
       <datalist id="im-gene-suggestions"></datalist><div class="im-chips" data-im="chips"></div>
-      <div class="im-path-title">Pin a human Reactome pathway <small>2022</small></div><div class="im-paths" data-im="pathways"></div>
+      <section class="im-pin-sets" data-im="pinPanel" aria-label="Pin gene sets from this collection">
+        <label>Pin gene sets from this collection<input type="search" data-im="pathSearch" placeholder="Search gene sets"></label>
+        <div data-im="pathPins" class="im-chips" aria-label="Pinned gene sets"></div>
+        <small data-im="pathCount" role="status"></small>
+        <div class="im-paths" data-im="pathways"></div>
+        <div class="im-pages" data-im="pathPages" hidden><button type="button" data-im="pathBack">Previous</button><button type="button" data-im="pathNext">Next</button></div>
+      </section>
       </fieldset>
     </details>
     <fieldset data-im="custom" hidden><legend>Local GMT library</legend>
@@ -164,7 +180,7 @@ function setOptions(select, entries, selected) {
 }
 
 function catalogOptions(select, selected) {
-  select.replaceChildren(new Option('Three curated Reactome pathways', 'reactome'));
+  select.replaceChildren(new Option('No collection selected', 'none'), new Option('Three curated human Reactome pathways', 'reactome'));
   for (const [species, name] of [
     ['Hs', 'Human'],
     ['Mm', 'Mouse']
@@ -193,21 +209,25 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
   dialog.innerHTML = dialogHTML;
   document.body.append(dialog);
   const ui = Object.fromEntries([...dialog.querySelectorAll('[data-im]')].map((el) => [el.dataset.im, el]));
+  const openStored = createImportedResults();
   const suggestions = dialog.querySelector('datalist');
   const progress = createImportProgress(dismiss);
   ui.form.after(progress.panel);
   let worker = null,
     file = null,
     schema = null,
-    library = [],
-    catalogAbort = null,
     species = '',
     collectionOnly = false,
     opener = null;
   let geneNames = [],
     geneIndex = new Set(),
     selectedGenes = new Set(),
-    selectedPaths = new Set();
+    selectedPaths = new Map();
+  let collectionRead = null,
+    pinPage = 0,
+    pinnedCatalog = [],
+    gmtVersion = 0,
+    gmtNamespace;
   let last = null,
     busy = false,
     epoch = 0,
@@ -303,6 +323,8 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       ui.catalogHint.append(link);
+    } else if (id === 'none') {
+      ui.catalogHint.textContent = 'Use GSEA results stored in this file or choose a collection.';
     } else if (id === 'reactome') {
       ui.catalogHint.textContent = 'Interferon, TCR and MHC class II gene sets from human Reactome.';
     } else {
@@ -340,13 +362,12 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       dialog.setAttribute('aria-labelledby', 'im-title');
     }
     for (const field of ui.form.querySelectorAll('fieldset')) field.disabled = value;
-    ui.replace.disabled = value;
+    ui.openStored.disabled = ui.replace.disabled = value;
     setReady();
   }
   function release() {
     epoch++;
-    catalogAbort?.abort();
-    catalogAbort = null;
+    resetCatalogRead();
     worker?.close();
     worker = null;
     loadingGenes = loadingVisits = false;
@@ -395,30 +416,109 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       })
     );
   }
-  function paths() {
-    ui.pathways.replaceChildren(
-      ...library.map((item) => {
-        const label = document.createElement('label');
-        const checkbox = document.createElement('input');
-        checkbox.type = 'checkbox';
-        checkbox.value = item.id;
-        const overlap = item.members.reduce((n, g) => n + Number(geneIndex.has(g)), 0);
-        checkbox.disabled = !overlap;
-        if (!overlap) selectedPaths.delete(item.id);
-        checkbox.checked = selectedPaths.has(item.id);
-        checkbox.addEventListener('change', () => {
-          if (checkbox.checked) selectedPaths.add(item.id);
-          else selectedPaths.delete(item.id);
-        });
-        const title = document.createElement('span');
-        title.textContent = item.label;
-        const coverage = document.createElement('small');
-        coverage.textContent = overlap + '/' + item.members.length + ' genes';
-        label.append(checkbox, title, coverage);
-        return label;
-      })
-    );
+  function resetCatalogRead() {
+    collectionRead?.controller.abort();
+    collectionRead = null;
+    pinnedCatalog = [];
+    pinPage = 0;
+    ui.pathways.replaceChildren();
+    ui.pathPages.hidden = true;
+    ui.pathCount.textContent = '';
   }
+  function selectedCatalog() {
+    if (!collectionRead) {
+      const controller = new AbortController();
+      const request = { controller };
+      request.promise = readCatalog(ui.catalog.value, controller.signal).catch((e) => {
+        if (collectionRead === request) collectionRead = null;
+        throw e;
+      });
+      collectionRead = request;
+    }
+    return collectionRead.promise;
+  }
+  function pinChips() {
+    ui.pathPins.replaceChildren(...Array.from(selectedPaths, ([id, item]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item.label + ' ×';
+      button.title = item.source || item.label;
+      button.setAttribute('aria-label', 'Unpin ' + item.label);
+      button.onclick = () => {
+        selectedPaths.delete(id);
+        paths();
+        ui.pathSearch.focus();
+      };
+      return button;
+    }));
+  }
+  function paths() {
+    pinChips();
+    const query = ui.pathSearch.value.trim().toUpperCase().split(/[\s_]+/).filter(Boolean);
+    const matches = query.length
+      ? pinnedCatalog.filter(item => query.every(word => item.label.toUpperCase().includes(word)))
+      : pinnedCatalog;
+    const size = 20;
+    pinPage = Math.min(pinPage, Math.max(0, Math.ceil(matches.length / size) - 1));
+    const start = pinPage * size;
+    const end = Math.min(matches.length, start + size);
+    ui.pathCount.textContent = (end ? (start + 1) + '–' + end + ' of ' + matches.length.toLocaleString() : '0 matching') +
+      ' gene sets · ' + selectedPaths.size + ' pinned';
+    ui.pathways.replaceChildren(...matches.slice(start, end).map((item, i) => {
+      const label = document.createElement('label');
+      const checkbox = document.createElement('input');
+      checkbox.type = 'checkbox';
+      checkbox.value = item.id;
+      const overlap = item.members.reduce((n, g) => n + Number(geneIndex.has(g)), 0);
+      checkbox.disabled = !overlap;
+      checkbox.checked = selectedPaths.has(item.id);
+      checkbox.onchange = () => {
+        if (checkbox.checked) selectedPaths.set(item.id, item);
+        else selectedPaths.delete(item.id);
+        paths();
+        ui.pathways.querySelectorAll('input')[i]?.focus({preventScroll:true});
+      };
+      const title = document.createElement('span');
+      title.textContent = item.label;
+      const coverage = document.createElement('small');
+      coverage.textContent = overlap + '/' + item.members.length + ' measured';
+      label.append(checkbox, title, coverage);
+      return label;
+    }));
+    ui.pathPages.hidden = matches.length <= size;
+    ui.pathBack.disabled = !pinPage;
+    ui.pathNext.disabled = end >= matches.length;
+  }
+  async function showPinChoices() {
+    ui.pinPanel.hidden = !ui.layer.value || (ui.catalog.value === 'none' && !selectedPaths.size);
+    if (ui.pinPanel.hidden || !ui.signalOptions.open || collectionOnly || !dialog.open || ui.form.hidden) return;
+    if (ui.catalog.value === 'gmt' && !selectedGMT && !ui.gmt.value.trim()) {
+      ui.pathCount.textContent = 'Choose or paste a GMT to list its gene sets.';
+      return;
+    }
+    ui.pathCount.textContent = 'Reading collection…';
+    const pending = selectedCatalog();
+    try {
+      const sets = await pending;
+      if (collectionRead?.promise !== pending) return;
+      pinnedCatalog = sets;
+      paths();
+    } catch (e) {
+      if (e.name !== 'AbortError' && !collectionRead && dialog.open && !ui.form.hidden) ui.pathCount.textContent = e.message;
+    }
+  }
+  function changePinSource() {
+    resetCatalogRead();
+    ui.pathSearch.value = '';
+    pinChips();
+    showCatalog();
+    void showPinChoices();
+  }
+  ui.signalOptions.addEventListener('toggle', showPinChoices);
+  ui.pathSearch.oninput = () => { pinPage = 0; paths(); };
+  ui.pathSearch.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+  ui.pathBack.onclick = () => { if (pinPage) pinPage--; paths(); };
+  ui.pathNext.onclick = () => { pinPage++; paths(); };
   function suggest(text) {
     const query = text.toLowerCase();
     const found = [];
@@ -456,7 +556,10 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       if (!matrix) ui.geneCatalog.value = 'manual';
       ui.geneCatalog.disabled = ui.catalog.disabled = !matrix;
       chips();
-      paths();
+      for (const [id, item] of selectedPaths) {
+        if (!item.members.some(g => geneIndex.has(g))) selectedPaths.delete(id);
+      }
+      void showPinChoices();
       suggest('');
     } catch (e) {
       if (call === genesTask && active === epoch) {
@@ -534,30 +637,28 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       });
       const result = await worker.request('open', { file: source });
       if (epoch !== active) return;
-      ({ schema, pathways: library } = result);
-      library = Array.isArray(library) ? library : [];
+      schema = result.schema;
+      const stored = schema.storedGsea;
+      ui.openStored.hidden = !stored?.length;
+      if (stored?.length) {
+        const count = stored.reduce((n, record) => n + record.terms.length, 0);
+        ui.openStored.textContent = 'Open stored GSEA results (' + count.toLocaleString() + ' pathway results)';
+      }
       ui.name.textContent = schema.name;
       ui.title.value = previous?.title ?? schema.name;
       ui.size.textContent = schema.nObs.toLocaleString() + ' cells';
       dialog.querySelector('h2').textContent = previous ? 'Study settings' : 'Review your study';
       ui.build.textContent = previous ? 'Apply changes' : 'Explore study';
       const detected = detectRoles(schema.obsColumns);
-      const organismColumn = schema.obsColumns.find(({ name, kind, isIndex }) =>
-        !isIndex && ['string', 'categorical', 'numeric'].includes(kind) &&
-        /^(organism|species|organism_ontology_term_id)$/i.test(name)
-      );
-      species = organismColumn
-        ? speciesFor(await worker.request('levels', { name: organismColumn.name }).catch(() => []))
-        : '';
-      if (epoch !== active) return;
+      species = speciesFor([result.organism || '']);
       ui.technical.checked = false;
       updateColumns(previous || detected);
-      ui.advanced.open = (previous && section !== 'features') || !(ui.population.value && ui.visit.value);
+      ui.advanced.open = (previous && !['features', 'visits'].includes(section)) || !(ui.population.value && ui.visit.value);
       ui.signalOptions.open = section === 'features';
       ui.geneCatalog.value = previous?.geneCatalog || 'top4000';
       ui.rankMetric.value = previous?.rankMetric || 'variance';
       ui.includeArtifacts.checked = previous?.includeArtifacts !== false;
-      const defaultCatalog = species === 'Hs' ? 'Hs:h.all' : species === 'Mm' ? 'Mm:mh.all' : 'reactome';
+      const defaultCatalog = species === 'Hs' ? 'Hs:h.all' : species === 'Mm' ? 'Mm:mh.all' : 'none';
       catalogOptions(ui.catalog, previous?.catalog || defaultCatalog);
       const embs = schema.embeddings;
       const projection =
@@ -572,14 +673,18 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         matrices.length ? matrices.map((n) => [n, n]) : [['', 'No expression matrix']],
         previous?.layer ?? matrixDefaults(schema.layers)?.id
       );
-      selectedPaths = new Set(previous?.pathways || []);
+      selectedPaths = new Map((previous?.customPathways || []).map(item => [item.id, item]));
+      ui.pathSearch.value = '';
       restoreGMT(previous);
       ui.gene.value = '';
       showCatalog();
       if (!ui.embedding.value) ui.advanced.open = true;
       ui.form.hidden = false;
       await Promise.all([loadLevels(previous), loadMatrix(previous, true)]);
-      if (epoch === active) notify('');
+      if (epoch === active) {
+        notify('');
+        if (section === 'visits') ui.followup.focus();
+      }
     } catch (e) {
       if (active !== epoch) return;
       showPick();
@@ -593,6 +698,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
     if (!remap || !last) return;
     if (section === 'collection' && last.session && onLibraryChange) {
       collectionOnly = true;
+      ui.openStored.hidden = true;
       dialog.classList.add('im-collection-edit');
       dialog.querySelector('h2').textContent = 'Change gene set collection';
       ui.form.noValidate = true;
@@ -623,14 +729,16 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
     chips();
   }
   function restoreGMT(config) {
+    gmtNamespace = config?.gmtNamespace || ('local' + ++gmtVersion);
     ui.gmtFile.value = '';
     selectedGMT = config?.gmtFile || null;
     ui.gmtName.textContent = selectedGMT?.name || '';
     ui.gmt.value = config?.gmtText || '';
   }
-  async function selectedCatalog(choice, curated, signal) {
+  async function readCatalog(choice, signal) {
+    if (choice === 'none') return [];
     if (choice === 'reactome') {
-      return curated.map((item) => ({
+      return (await listPathways()).map((item) => ({
         ...item,
         id: 'Reactome_2022:' + item.id,
         source: 'Human Reactome_2022 (Enrichr)'
@@ -638,9 +746,10 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
     }
     if (choice === 'gmt') {
       notify('Reading local GMT gene set definitions…');
+      const prefix = gmtNamespace;
       const text = selectedGMT ? await selectedGMT.text() : ui.gmt.value;
       signal.throwIfAborted();
-      const sets = parseGMT(text, { source: 'Local GMT', idPrefix: 'local' });
+      const sets = parseGMT(text, { source: 'Local GMT', idPrefix: prefix });
       if (!sets.length) throw Error('Add at least one gene set with tab-separated members.');
       return sets;
     }
@@ -656,17 +765,13 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       choice === mounted.config.catalog &&
       (choice !== 'gmt' || (gmtText === mounted.config.gmtText && gmtFile === mounted.config.gmtFile));
     if (!sameSource) {
-      const paths = await selectedCatalog(
-        choice,
-        mounted.curated,
-        catalogAbort.signal
-      );
+      const paths = await selectedCatalog();
       if (active !== epoch || mounted !== last) return;
       const patch = { collectionId: choice, pathways: paths };
       if (onLibraryChange(patch, mounted.session) === false)
         throw Error('The open study changed. Reopen its gene set collection.');
       Object.assign(mounted.session, patch);
-      mounted.config = { ...mounted.config, catalog: choice, gmtText, gmtFile };
+      mounted.config = { ...mounted.config, catalog: choice, gmtText, gmtFile, gmtNamespace };
     }
     if (active === epoch) dismiss();
   }
@@ -677,7 +782,6 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
     try {
       error('');
       lock(true);
-      catalogAbort = new AbortController();
       if (collectionOnly) {
         await applyCollection(active);
         return;
@@ -700,8 +804,8 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         rankMetric: ui.rankMetric.value,
         includeArtifacts: ui.artifactOption.hidden || ui.includeArtifacts.checked,
         genes: [...selectedGenes],
-        pathways: [...selectedPaths],
-        customPathways: []
+        pathways: [],
+        customPathways: [...selectedPaths.values()]
       };
       if (ui.gene.value.trim()) throw Error('Add the gene you typed or clear the gene field.');
       const roles = [config.population, config.visit, config.participant, config.arm].filter(Boolean);
@@ -739,7 +843,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       dialog.scrollTop = 0;
       progress.panel.querySelector('button').focus({ preventScroll: true });
       const catalog = config.layer
-        ? await selectedCatalog(choice, library, catalogAbort.signal)
+        ? await selectedCatalog()
         : [];
       if (epoch !== active) return;
       notify('Preparing your selected visits…');
@@ -758,6 +862,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
               close: () => current.close(),
               analysis: createGseaClient(file, config),
               editable: true,
+              includeArtifacts: config.includeArtifacts,
               storedGsea: schema.storedGsea || [],
               readStoredGsea: (resultId) => current.request('storedGsea', { resultId }),
               species,
@@ -772,14 +877,14 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
               pathways: catalog
             }
           : null;
+      result.study.study.availableVisitCount = ui.baseline.options.length - 1;
       await onStudy(result.study, result.points, false, session);
       if (epoch !== active) return;
       if (session) worker = null;
       last = {
         file,
         session,
-        curated: library,
-        config: { ...config, catalog: choice, gmtText, gmtFile: selectedGMT }
+        config: { ...config, catalog: choice, gmtText, gmtFile: selectedGMT, gmtNamespace }
       };
       dismiss();
     } catch (e) {
@@ -791,6 +896,11 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       }
     }
   }
+  ui.openStored.onclick = () => {
+    const source = worker;
+    if (source && schema?.storedGsea?.length)
+      openStored(schema.name, schema.storedGsea, id => source.request('storedGsea', {resultId: id}));
+  };
   ui.form.addEventListener('submit', build);
   ui.close.onclick = ui.cancel.onclick = dismiss;
   dialog.addEventListener('cancel', (e) => {
@@ -816,13 +926,14 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         setReady();
       };
   ui.technical.onchange = () => updateColumns();
-  ui.catalog.onchange = showCatalog;
+  ui.catalog.onchange = changePinSource;
   ui.geneCatalog.onchange = setReady;
   ui.gmt.oninput = () => {
     selectedGMT = null;
     ui.gmtFile.value = '';
     ui.gmtName.textContent = '';
-    setReady();
+    gmtNamespace = 'local' + ++gmtVersion;
+    changePinSource();
   };
   ui.layer.onchange = () => void loadMatrix();
   ui.symbols.onchange = () => void loadGenes();
@@ -843,8 +954,9 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
     selectedGMT = ui.gmtFile.files[0] || null;
     if (selectedGMT) ui.gmt.value = '';
     ui.gmtName.textContent = selectedGMT?.name || '';
+    gmtNamespace = 'local' + ++gmtVersion;
     error('');
-    setReady();
+    changePinSource();
   };
   return {
     open,

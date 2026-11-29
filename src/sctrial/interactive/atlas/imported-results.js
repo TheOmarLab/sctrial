@@ -1,0 +1,101 @@
+// Inspect recorded enrichment before mapping observations or opening a matrix.
+import { renderEnrichmentPlot, resetEnrichmentPlot } from './enrichment-plots.js';
+
+export function createImportedResults() {
+  const dialog = document.createElement('dialog');
+  dialog.className = 'im-dialog im-records';
+  dialog.setAttribute('aria-labelledby', 'im-record-title');
+  dialog.innerHTML = `
+    <div class="im-head"><h2 id="im-record-title">Stored GSEA results</h2><button type="button" aria-label="Close stored results">×</button></div>
+    <p class="im-origin"></p>
+    <label>Pathway<select class="im-record-term"></select></label>
+    <p class="im-record-scope"></p>
+    <strong class="im-record-stat" role="status"></strong>
+    <div class="im-record-plot"></div>
+    <div class="im-pages"><button type="button" data-step="-1">Previous pathways</button><span class="im-record-page"></span><button type="button" data-step="1">Next pathways</button></div>`;
+  document.body.append(dialog);
+  const el = selector => dialog.querySelector(selector);
+  const select = el('select'), plot = el('.im-record-plot'), status = el('.im-record-stat');
+  const pages = el('.im-pages'), previous = el('[data-step="-1"]'), next = el('[data-step="1"]');
+  const pageSize = 12;
+  let session, active, term, offset, generation = 0;
+  async function load(source, id) {
+    if (!source.cache.has(id)) {
+      source.cache.set(id, source.read(id).then(table => ({...source.byId.get(id), ...table})).catch(e => {
+        source.cache.delete(id);
+        throw e;
+      }));
+    }
+    return source.cache.get(id);
+  }
+  function render() {
+    const source = session;
+    const row = active.rows.find(r => r.id === term);
+    select.value = JSON.stringify([active.id, term]);
+    const scope = active.scope || {};
+    el('.im-record-scope').textContent = [active.label, active.path,
+      scope.population, scope.arm, scope.contrast || [scope.baseline, scope.followup].filter(Boolean).join(' → ')
+    ].filter(Boolean).join(' · ');
+    const values = [
+      ['ES', row?.es], ['NES', row?.nes], ['FDR', row?.fdr],
+      [active.adjustedPLabel || 'Adjusted P', row?.adjustedP], ['Nominal P', row?.pValue]
+    ].filter(([, value]) => Number.isFinite(value));
+    status.textContent = values.map(([name, value]) => name + ' ' + Number(value.toPrecision(4))).join('  ·  ') || 'No recorded statistic for this pathway.';
+    const end = Math.min(offset + pageSize, active.rows.length);
+    pages.hidden = !active.rows.length;
+    previous.disabled = !offset;
+    next.disabled = end >= active.rows.length;
+    el('.im-record-page').textContent = (offset + 1) + '–' + end + ' of ' + active.rows.length.toLocaleString();
+    renderEnrichmentPlot(plot, {
+      records: source.records, record: active, rows: active.rows.slice(offset, end), selectedId: term,
+      loadRecord: id => load(source, id), onSelect: id => choose(active.id, id), onRecordSelect: choose
+    });
+  }
+  async function choose(id, rowId) {
+    if (!session) return;
+    const revision = ++generation;
+    status.textContent = 'Reading stored result…';
+    try {
+      const record = await load(session, id);
+      if (revision !== generation) return;
+      active = record;
+      const i = Math.max(0, record.rows.findIndex(row => row.id === rowId));
+      term = record.rows[i]?.id;
+      offset = pageSize * Math.floor(i / pageSize);
+      render();
+    } catch (e) {
+      if (revision !== generation) return;
+      resetEnrichmentPlot(plot);
+      pages.hidden = true;
+      el('.im-record-scope').textContent = '';
+      status.textContent = e.message;
+    }
+  }
+  select.onchange = () => { if (select.value) void choose(...JSON.parse(select.value)); };
+  for (const button of [previous, next]) button.onclick = () => {
+    const index = offset + Number(button.dataset.step) * pageSize;
+    const row = active?.rows[index];
+    if (row) void choose(active.id, row.id);
+  };
+  el('.im-head button').onclick = () => dialog.close();
+  dialog.onclose = () => {
+    generation++;
+    session = active = null;
+    resetEnrichmentPlot(plot);
+    select.replaceChildren();
+  };
+  return function open(name, records, read) {
+    session = {records, byId: new Map(records.map(r => [r.id, r])), cache: new Map(), read};
+    const groups = document.createDocumentFragment();
+    for (const record of records) {
+      const group = document.createElement('optgroup');
+      group.label = record.label + (record.path ? ' · ' + record.path : '');
+      for (const row of record.terms) group.append(new Option(row.label, JSON.stringify([record.id, row.id])));
+      groups.append(group);
+    }
+    select.replaceChildren(groups);
+    el('.im-origin').textContent = name;
+    dialog.showModal();
+    if (select.value) void choose(...JSON.parse(select.value));
+  };
+}

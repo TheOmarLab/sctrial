@@ -414,7 +414,11 @@
   align-items: center;
   gap: 6px;
 }
-.gs-result-actions [data-gs='add'] {
+.gsea-view [data-gs='storedItems'] {
+  max-height: 9rem;
+  overflow-y: auto;
+}
+.gs-result-actions [data-gs='view'] {
   color: #c5ffe2;
   background: #214137;
   border-color: #4d7969;

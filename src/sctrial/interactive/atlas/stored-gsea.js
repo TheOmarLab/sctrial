@@ -6,32 +6,36 @@ const canonical = (name) =>
     .replace(/[^a-z0-9]/g, '');
 const scopeNames = {
   population: ['population', 'celltype', 'cellpopulation'],
-  arm: ['arm', 'treatmentarm', 'studygroup'],
+  arm: ['arm', 'treatmentarm', 'studygroup', 'group'],
   baseline: ['baseline', 'baselinevisit', 'referencevisit'],
   followup: ['followup', 'followupvisit', 'comparisonvisit'],
   contrast: ['contrast', 'comparison'],
   collection: ['collection', 'genesetcollection', 'genelibrary', 'library'],
   method: ['method', 'nullmodel'],
-  analysis: ['analysis', 'analysisname'],
+  analysis: ['analysis', 'analysisname', 'cluster'],
   field: ['field', 'fieldname'],
   fieldValue: ['fieldvalue']
 };
 const resultNames = {
   label: ['term', 'pathway', 'genesetname', 'pathwayname', 'geneset', 'description'],
+  pathwayId: ['pathwayid', 'genesetid', 'termid', 'id'],
   nes: ['nes', 'normalizedenrichmentscore', 'normalisedenrichmentscore'],
   es: ['es', 'enrichmentscore'],
   pValue: ['nompval', 'nominalp', 'nominalpvalue', 'nominalpval', 'pval', 'pvalue'],
   fdr: ['fdrqval', 'fdrqvalue', 'fdr', 'qvalue', 'qval', 'bhadjustedp', 'bhadjustedpvalue', 'padjbh'],
-  adjustedP: ['padj', 'adjpval', 'adjustedp', 'adjustedpvalue', 'padjust'],
-  leadingEdge: ['leadgenes', 'leadingedge', 'leadingedgegenes', 'coreenrichment'],
-  matchedSize: ['matchedsize', 'matchedgenes', 'nmatched', 'matchedsetsize', 'size'],
+  adjustedP: ['padj', 'adjpval', 'adjustedp', 'adjustedpvalue', 'padjust', 'adjpvalue'],
+  leadingEdge: ['coreenrichment', 'leadgenes', 'leadingedgegenes', 'leadingedge'],
+  matchedSize: ['matchedsize', 'matchedgenes', 'nmatched', 'matchedsetsize', 'size', 'setsize'],
   sourceSize: ['sourcesize', 'sourcegenes', 'sourcegenecount'],
   tag: ['tag']
 };
 const clean = (v) => (v === null || v === undefined ? '' : String(v).trim());
-const skipField =
-  /^(?:rankgenesgroups|ssgsea|aucell|gsva|ucell|ora|overrepresentation|diffexp|differentialexpression)/;
-const positivePath = /(?:^|[^a-z])(?:gsea(?:py)?|fgsea|prerank(?:ed)?|res2d)(?:$|[^a-z])/i;
+// GSEApy ssGSEA can also contain ES and NES, but the rows describe samples.
+const singleSampleOrOra = /^(?:ssgsea|aucell|gsva|ucell|ora(?:results?)?$|overrepresentation|enrichr)/;
+function gseaPath(path) {
+  const words = path.replace(/([a-z])([A-Z])/g, '$1_$2').replace(/([A-Z])([A-Z][a-z])/g, '$1_$2');
+  return /(?:^|[^a-z])(?:gsea(?:py)?|fgsea|prerank(?:ed)?|res2d)(?:$|[^a-z])/i.test(words);
+}
 const genericIndexes = /^(?:\d+|[+-]?(?:\d+\.\d+|\d+e[+-]?\d+))$/i;
 function columnsOf(keys, aliases) {
   const actual = new Map(keys.map((key) => [canonical(key), key]));
@@ -58,7 +62,9 @@ function size(value) {
 }
 function genes(value, column) {
   const source = clean(value);
-  if (!source) return null;
+  // Broad and clusterProfiler also report a leading-edge summary as
+  // "tags=..., list=..., signal=..."; these are percentages, not gene IDs.
+  if (!source || /^(?:tags|list|signal)\s*=/i.test(source)) return null;
   // clusterProfiler core_enrichment uses slash; GSEApy Lead_genes uses semicolon.
   const delimiter = canonical(column) === 'coreenrichment' ? /\// : /[;,]/;
   return source
@@ -67,7 +73,8 @@ function genes(value, column) {
     .filter(Boolean);
 }
 function blocked(path) {
-  return path.split('/').some((p) => skipField.test(canonical(p)));
+  return path.split('/').some((p) => singleSampleOrOra.test(canonical(p)) ||
+    p.split(/[^a-z0-9]+/i).some((word) => singleSampleOrOra.test(canonical(word))));
 }
 function scalarScope(group, keys, adapters) {
   const result = {};
@@ -87,149 +94,253 @@ function scalarScope(group, keys, adapters) {
   return result;
 }
 
+// Every supported orientation exposes the same table interface. Only the term
+// names and contrast labels are needed to populate the menus on file open.
+const termKey = Symbol('pathway key');
+
+function recognized(columns, path) {
+  return Boolean(
+    (columns.nes || (columns.es && gseaPath(path))) &&
+    (gseaPath(path) || columns.fdr || columns.pValue || columns.adjustedP)
+  );
+}
+
+function inferAxes(keys) {
+  const columns = columnsOf(keys, resultNames);
+  const scopes = columnsOf(keys, scopeNames);
+  if (!columns.label) columns.label = columns.pathwayId || (keys.includes('NAME') ? 'NAME' : undefined);
+  // GSEApy uses Name for the method or phenotype and Term for the pathway.
+  const runName = keys.find((key) => key === 'Name' || key === 'name');
+  if (!scopes.analysis && runName && columns.label !== runName) scopes.analysis = runName;
+  return { columns, scopes };
+}
+
+function storedScalar(node) {
+  return node?.type === 'Dataset' && node.shape?.length === 0 && [0, 1, 3].includes(node.metadata.type);
+}
+
 export function storedGseaCatalog(uns, adapters) {
   const { attribute, vectorLength, columnValues } = adapters;
   const entries = new Map();
   const visited = new Set();
-  const resultCache = new Map();
+  let lastResult;
 
-  function inspectTable(group, keys, inherited, isDataframe) {
-    const columns = columnsOf(keys, resultNames);
-    if (!columns.nes) return false;
-    const n = vectorLength(group.get(columns.nes));
-    if (!n) return false;
-    const index = isDataframe ? attribute(group, '_index') : null;
-    if (!columns.label && keys.includes('NAME') && columns.tag) columns.label = 'NAME';
-    if (!columns.label && typeof index === 'string' && positivePath.test(group.path)) columns.label = index;
-    if (!columns.label || vectorLength(group.get(columns.label)) !== n) return false;
-    if (!positivePath.test(group.path) && !columns.fdr && !columns.pValue && !columns.adjustedP) return false;
-    const knownVector = (name) => vectorLength(group.get(name)) === n;
-    for (const [k, column] of Object.entries(columns)) if (!knownVector(column)) delete columns[k];
-    const scopes = columnsOf(keys, scopeNames);
-    // In GSEApy Name identifies a run or phenotype and Term identifies its pathway.
-    if (!scopes.analysis && keys.includes('Name') && columns.label !== 'Name') scopes.analysis = 'Name';
-    const legacyCategories = keys.includes('__categories') ? group.get('__categories') : null;
-    const categorical = legacyCategories ? new Set(legacyCategories.keys()) : new Set();
-    const values = (key) =>
-      columnValues(group.get(key), categorical.has(key) ? legacyCategories.get(key) : null);
+  function register(path, inherited, keys, sizeOf, values, index = null, fallbackLabels = null) {
+    const { columns, scopes } = inferAxes(keys);
+    if (!recognized(columns, path)) return false;
+    const count = sizeOf(columns.nes || columns.es);
+    if (!count) return false;
+    if (!columns.label && (gseaPath(path) || columns.nes)) columns.label = index;
+    if (!columns.label && fallbackLabels) columns.label = termKey;
+    const labels = columns.label === termKey ? fallbackLabels :
+      columns.label && sizeOf(columns.label) === count ? values(columns.label) : null;
+    if (!labels || labels.length !== count) return false;
+    // Generic RangeIndex positions do not identify pathways.
+    if ((columns.label === index || columns.label === termKey) &&
+        labels.every((v) => !clean(v) || genericIndexes.test(clean(v)))) return false;
+    for (const [k, col] of Object.entries(columns))
+      if (col !== termKey && (col == null || sizeOf(col) !== count)) delete columns[k];
+    if ([inherited.method, inherited.analysis, ...path.split('/')].some((k) => /^fgsea(?:$|[^a-z])/i.test(k))) {
+      if (!columns.fdr && canonical(columns.adjustedP) === 'padj') {
+        columns.fdr = columns.adjustedP;
+        delete columns.adjustedP;
+      }
+    }
     const dimensions = Object.entries(scopes)
-      .filter(([, name]) => knownVector(name))
+      .filter(([, name]) => sizeOf(name) === count)
       .map(([key, name]) => [key, values(name)]);
-    const labels = values(columns.label);
-    // A default pandas RangeIndex contains row numbers, not pathway identities.
-    if (index === columns.label && labels.every((x) => !clean(x) || genericIndexes.test(clean(x))))
-      return false;
     const grouped = new Map();
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < count; i++) {
       const scope = { ...inherited };
       for (const [key, field] of dimensions) {
         const value = clean(field[i]);
         if (value) scope[key] = value;
       }
-      if (
-        /^(?:ssgsea|gsva|aucell|ucell)$/i.test(scope.method || '') ||
-        /^(?:ssgsea|gsva|aucell|ucell)$/i.test(scope.analysis || '')
-      )
-        continue;
+      if ([scope.analysis, scope.method].some((value) => singleSampleOrOra.test(canonical(value)))) continue;
       const key = JSON.stringify(scope);
       if (!grouped.has(key)) grouped.set(key, { scope, indices: [] });
       grouped.get(key).indices.push(i);
     }
     let sequence = 0;
     for (const { scope, indices } of grouped.values()) {
-      const id = group.path + '#' + sequence++;
+      const id = path + '#' + sequence++;
       const method = scope.method || scope.analysis;
       const named = method && /^prerank(?:ed)?$/i.test(method) ? 'Preranked GSEA' : method;
-      const origin = group.path.split('/').slice(-2).join(' / ');
+      const origin = path.split('/').slice(-2).join(' / ');
       const title = scope.collection || named || origin;
       const label = [
-        title,
-        scope.population,
-        scope.arm,
+        title, scope.population, scope.arm,
         scope.contrast || (scope.baseline && scope.followup ? scope.baseline + ' → ' + scope.followup : null),
         scope.field && scope.fieldValue ? scope.field + ' · ' + scope.fieldValue : null
-      ]
-        .filter(Boolean)
-        .join(' · ');
+      ].filter(Boolean).join(' · ');
+      const terms = [];
+      const namedIndices = [];
+      for (const i of indices) {
+        const label = clean(labels[i]);
+        if (!label) continue;
+        terms.push({ id: id + '@' + i, label });
+        namedIndices.push(i);
+      }
+      // Keep row IDs stable when labels repeat or the file contains an unnamed row.
+      const fields = { ...columns };
+      if (fields.label === termKey) delete fields.label;
       const descriptor = {
-        id,
-        path: group.path,
-        label,
-        rowCount: indices.length,
-        scope,
-        columns,
-        fdrLabel: columns.fdr ?? null,
-        adjustedPLabel: columns.adjustedP ?? null
+        id, path, label, rowCount: indices.length, scope, columns: fields, terms,
+        fdrLabel: columns.fdr ?? null, adjustedPLabel: columns.adjustedP ?? null
       };
-      entries.set(id, { descriptor, indices, values });
+      entries.set(id, { descriptor, namedIndices, values });
     }
     return true;
   }
 
+  function inspectCompound(node, scope) {
+    if (node.shape?.length !== 1) return;
+    const members = node.metadata.compound_type?.members;
+    if (!members) return;
+    const keys = members.map((member) => member.name);
+    if (!recognized(inferAxes(keys).columns, node.path)) return;
+    const columns = new Map();
+    const values = (name) => {
+      if (!columns.has(name)) {
+        const { columns: resultFields, scopes } = inferAxes(keys);
+        const relevant = new Set([...Object.values(resultFields), ...Object.values(scopes)]);
+        const wanted = keys.map((key, index) => ({ key, index })).filter(({ key }) => relevant.has(key));
+        for (const { key } of wanted) columns.set(key, []);
+        for (let start = 0; start < node.shape[0]; start += 2048) {
+          const records = node.slice([[start, Math.min(start + 2048, node.shape[0])]]);
+          for (const row of records) {
+            for (const { key, index } of wanted) {
+              const value = row[index];
+              columns.get(key).push(value?.length === 1 && typeof value !== 'string' ? value[0] : value);
+            }
+          }
+        }
+      }
+      return columns.get(name);
+    };
+    register(node.path, scope, keys, () => node.shape[0], values);
+  }
+
   function inspect(group, inherited = {}) {
-    if (!group || group.type !== 'Group' || blocked(group.path)) return;
+    if (!group || blocked(group.path)) return;
+    if (group.type === 'Dataset') {
+      inspectCompound(group, inherited);
+      return;
+    }
+    if (group.type !== 'Group') return;
     const address = String(group.create_reference().ref_data);
     if (visited.has(address)) return;
     visited.add(address);
     const encoding = attribute(group, 'encoding-type');
-    const isDataframe = encoding === 'dataframe';
-    if (encoding && encoding !== 'dict' && !isDataframe) return;
+    const isFrame = encoding === 'dataframe';
+    if (encoding && encoding !== 'dict' && !isFrame) return;
     const keys = group.keys();
     const scope = group.path === '/uns' ? {} : { ...inherited, ...scalarScope(group, keys, adapters) };
-    if (inspectTable(group, keys, scope, isDataframe) || isDataframe) return;
+    if ([scope.method, scope.analysis].some((value) => singleSampleOrOra.test(canonical(value)))) return;
+    const index = attribute(group, '_index') ||
+      (gseaPath(group.path) ? keys.find((key) => key === '_index' || key === 'index') : null);
+    const sizeOf = (key) => vectorLength(group.get(key));
+    const legacy = keys.includes('__categories') ? group.get('__categories') : null;
+    const categories = new Set(legacy?.keys() || []);
+    const values = (key) => columnValues(group.get(key), categories.has(key) ? legacy.get(key) : null);
+    const regular = register(group.path, scope, keys, sizeOf, values, index);
+    if (isFrame) {
+      // In a transposed dataframe the statistic names occur in its index.
+      if (!regular && index) {
+        const metrics = values(index).map(clean);
+        if (!recognized(inferAxes(metrics).columns, group.path)) return;
+        const terms = keys.filter((key) => key !== index && sizeOf(key) === metrics.length);
+        const rows = terms.map(values);
+        register(group.path, scope, metrics, () => terms.length,
+          (key) => rows.map((row) => row[metrics.indexOf(key)]), null, terms);
+      }
+      return;
+    }
+
+    // pandas to_dict() stores one keyed dictionary per result column. Align
+    // every value by its row key; optional columns may be sparse or reordered.
+    const consumed = new Set();
+    const axes = inferAxes(keys);
+    const metric = axes.columns.nes || axes.columns.es;
+    const metricNode = metric && group.get(metric);
+    if (!regular && metricNode?.type === 'Group' && recognized(axes.columns, group.path) &&
+        [null, undefined, 'dict'].includes(attribute(metricNode, 'encoding-type'))) {
+      const all = new Set([...Object.values(axes.columns), ...Object.values(axes.scopes)]);
+      const dicts = keys.filter((key) => all.has(key) && group.get(key)?.type === 'Group');
+      const byKey = new Map(dicts.map((key) => [key, new Set(group.get(key).keys())]));
+      const rowKeys = [...new Set([axes.columns.label, axes.columns.nes, axes.columns.es]
+        .flatMap((key) => [...(byKey.get(key) || [])]))];
+      const isScalarTable = [axes.columns.nes, axes.columns.es].some((key) => {
+        const first = byKey.get(key)?.values().next().value;
+        return first !== undefined && storedScalar(group.get(key).get(first));
+      });
+      if (isScalarTable && register(group.path, scope, dicts, () => rowKeys.length, (key) => {
+            const column = group.get(key);
+            return rowKeys.map((k) => byKey.get(key).has(k) ? readCell(column.get(k)) : null);
+          }, null, rowKeys))
+        for (const key of dicts) consumed.add(key);
+    }
+
+    // GSEApy .results maps each pathway to scalar ES, NES and optional
+    // statistics. Keep the running enrichment and rank vectors out of memory.
+    const rowGroups = [], names = new Set();
     for (const key of keys) {
-      if (blocked(key) || ['scope', 'parameters', 'params', 'metadata', '__categories'].includes(key))
-        continue;
-      // Optional discovery may encounter unsupported user metadata. One such
-      // object must not suppress valid tables in its sibling groups.
+      if (consumed.has(key) || blocked(key) || key === '__categories') continue;
+      try {
+        const child = group.get(key);
+        if (child?.type !== 'Group' || ![null, undefined, 'dict'].includes(attribute(child, 'encoding-type'))) continue;
+        const childKeys = child.keys();
+        const { columns } = inferAxes(childKeys);
+        const score = columns.nes || columns.es;
+        if (!score || !recognized(columns, group.path) || !storedScalar(child.get(score))) continue;
+        for (const name of childKeys) names.add(name);
+        rowGroups.push({ key, node: child, keys: new Set(childKeys) });
+      } catch { /* Unrelated optional metadata can be unreadable. */ }
+    }
+    if (rowGroups.length && register(group.path, scope, [...names], () => rowGroups.length,
+      (key) => rowGroups.map((row) => row.keys.has(key) ? readCell(row.node.get(key)) : null),
+      null, rowGroups.map((row) => row.key)))
+      for (const row of rowGroups) consumed.add(row.key);
+
+    for (const key of keys) {
+      if (consumed.has(key) || blocked(key) || key === '__categories') continue;
       try {
         inspect(group.get(key), scope);
-      } catch {
-        /* unrelated or unsupported optional object */
-      }
+      } catch { /* A malformed optional object must not suppress its siblings. */ }
     }
   }
-  try {
-    inspect(uns);
-  } catch {
-    /* The atlas also supports studies without readable enrichment metadata. */
+
+  function readCell(node) {
+    if (storedScalar(node)) return node.value;
+    return vectorLength(node) !== null ? columnValues(node) : null;
   }
+
+  if (uns) inspect(uns);
 
   function read(id) {
     const item = entries.get(id);
     if (!item) throw Error('Choose a stored GSEA table from this H5AD.');
-    if (resultCache.has(id)) return resultCache.get(id);
-    const { descriptor, indices, values } = item;
-    const data = Object.fromEntries(
-      Object.entries(descriptor.columns).map(([key, name]) => [key, values(name)])
-    );
-    const rows = [];
-    let unnamedRows = 0;
-    for (const i of indices) {
-      const label = clean(data.label[i]);
-      if (!label) {
-        unnamedRows++;
-        continue;
-      }
+    if (lastResult?.id === id) return lastResult;
+    const { descriptor, namedIndices, values } = item;
+    const data = {};
+    for (const [key, field] of Object.entries(descriptor.columns)) {
+      if (key !== 'label') data[key] = values(field);
+    }
+    const rows = namedIndices.map((i, index) => {
       const matched = size(data.matchedSize?.[i]);
       const ratio = clean(data.tag?.[i]).match(/^\d+\s*\/\s*(\d+)$/);
-      rows.push({
-        id: descriptor.id + '@' + i,
-        label,
-        nes: number(data.nes[i]),
-        es: number(data.es?.[i]),
-        fdr: probability(data.fdr?.[i]),
-        adjustedP: probability(data.adjustedP?.[i]),
+      return {
+        ...descriptor.terms[index],
+        pathwayId: clean(data.pathwayId?.[i]) || null,
+        nes: number(data.nes?.[i]), es: number(data.es?.[i]),
+        fdr: probability(data.fdr?.[i]), adjustedP: probability(data.adjustedP?.[i]),
         pValue: probability(data.pValue?.[i]),
         leadingEdge: genes(data.leadingEdge?.[i], descriptor.columns.leadingEdge),
-        matchedSize: matched ?? (ratio ? size(ratio[1]) : null),
-        sourceSize: size(data.sourceSize?.[i])
-      });
-    }
-    const result = { ...descriptor, rows, unnamedRows };
-    resultCache.clear();
-    resultCache.set(id, result);
-    return result;
+        matchedSize: matched ?? (ratio ? size(ratio[1]) : null), sourceSize: size(data.sourceSize?.[i])
+      };
+    });
+    lastResult = { ...descriptor, rows, unnamedRows: descriptor.rowCount - rows.length };
+    return lastResult;
   }
   return { descriptors: [...entries.values()].map((x) => x.descriptor), read };
 }

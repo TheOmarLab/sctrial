@@ -1,5 +1,5 @@
 import { openH5ad } from './h5-reader.js';
-import { createAtlasSession, listPathways } from './study-builder.js';
+import { createAtlasSession } from './study-builder.js';
 import { analysisWorker } from './gsea-analysis.js';
 
 let reader;
@@ -15,7 +15,7 @@ self.onmessage = ({ data }) => {
       const transfer = [];
       if (type === 'open') {
         reader = await openH5ad(data.file);
-        result = { schema: reader.schema, pathways: await listPathways() };
+        result = { schema: reader.schema, organism: reader.studyMetadata().organism };
       } else if (type === 'storedGsea') {
         if (!reader) throw Error('Open an H5AD before loading its GSEA results.');
         result = await reader.readStoredGsea(data.resultId);

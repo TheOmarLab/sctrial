@@ -168,8 +168,7 @@
 body.show-result-plot .projection > :is(#field, #facetMaps),
 body.show-result-plot :is(#panelEvidence, #evidence),
 body.has-result-terms label.ev-select:has([data-ev-select='pathway']),
-body.has-result-terms label:has(> select[data-ev-select='pathway']),
-body.has-result-terms #quickFeatureWrap {
+body.has-result-terms label:has(> select[data-ev-select='pathway']) {
   display: none !important;
 }
 .results-controls[hidden],
@@ -196,7 +195,7 @@ body.show-result-plot #resultProjection > * {
   font-size: clamp(15px, 1.5vw, 24px);
   overflow-wrap: anywhere;
 }
-body.show-result-plot :is(#reference, #swapLens, .inspector-top, #choosePop, .selection-summary) {
+body.show-result-plot :is(#reference, #swapLens) {
   display: none;
 }
 

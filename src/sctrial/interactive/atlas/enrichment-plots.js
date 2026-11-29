@@ -90,12 +90,12 @@ function match(row, source, other, indexed, sourceIndex) {
     );
   return sameTable || (a && b) || (one && two) || catalogName ? x : null;
 }
-function toolbar(view, redraw) {
+function toolbar(view, redraw, metric) {
   const controls = tag('div', 'ep-toolbar');
   controls.setAttribute('role', 'group');
   controls.setAttribute('aria-label', 'Enrichment plot type');
   for (const [mode, title] of [
-    ['bars', 'NES bars'],
+    ['bars', metric.toUpperCase() + ' bars'],
     ['dots', 'Dot plot'],
     ['heatmap', 'Heatmap']
   ]) {
@@ -156,15 +156,15 @@ function dotSize(p) {
   const scaled = p <= 0 ? 1 : Math.min(1, Math.max(0, -Math.log10(p) / 4));
   return Math.sqrt(25 + (324 - 25) * scaled);
 }
-function series(container, props, view, redraw) {
+function series(container, props, view, redraw, metric) {
   const { rows, record, selectedId, onSelect } = props;
-  const max = axisMax(rows.map((r) => r.nes)),
+  const max = axisMax(rows.map((r) => r[metric])),
     dots = view.mode === 'dots';
   const probability = dots ? sizeChannel(rows, record, view, redraw, container) : null;
   const chart = tag('div', 'ep-series');
   chart.dataset.epPlot = view.mode;
   const heading = tag('div', 'ep-grid ep-scale');
-  heading.append(tag('span', '', 'Gene set'), scales(max), tag('span', '', 'NES'));
+  heading.append(tag('span', '', 'Gene set'), scales(max), tag('span', '', metric.toUpperCase()));
   if (dots && probability) heading.append(tag('span', 'ep-num-head', probability[1]));
   if (dots && probability) chart.classList.add('with-probability');
   chart.append(heading);
@@ -172,14 +172,14 @@ function series(container, props, view, redraw) {
     const b = action('', () => onSelect?.(row.id), 'term:' + row.id);
     b.className = 'ep-grid ep-series-row rp-row';
     b.dataset.epTerm = row.id;
-    b.dataset.epNes = finite(row.nes) ? String(row.nes) : '';
+    b.dataset[metric === 'nes' ? 'epNes' : 'epEs'] = finite(row[metric]) ? String(row[metric]) : '';
     b.setAttribute('aria-pressed', String(selectedId === row.id));
     b.append(tag('span', 'ep-term', row.label));
     const track = tag('span', 'ep-score-track');
-    if (finite(row.nes)) {
-      const pos = 50 + (50 * row.nes) / max;
+    if (finite(row[metric])) {
+      const pos = 50 + (50 * row[metric]) / max;
       const marker = tag('i', dots ? 'ep-score-dot' : 'ep-score-bar');
-      marker.style.setProperty('--ep-color', row.nes < 0 ? 'var(--ep-neg)' : 'var(--ep-pos)');
+      marker.style.setProperty('--ep-color', row[metric] < 0 ? 'var(--ep-neg)' : 'var(--ep-pos)');
       if (dots) {
         marker.style.left = pos + '%';
         const p = probability ? row[probability[0]] : null;
@@ -188,18 +188,18 @@ function series(container, props, view, redraw) {
       } else {
         marker.style.left = Math.min(50, pos) + '%';
         marker.style.width = Math.abs(pos - 50) + '%';
-        if (!row.nes) marker.classList.add('is-zero');
+        if (!row[metric]) marker.classList.add('is-zero');
       }
       track.append(marker);
     }
-    b.append(track, tag('strong', 'ep-num', finite(row.nes) ? score(row.nes) : '–'));
+    b.append(track, tag('strong', 'ep-num', finite(row[metric]) ? score(row[metric]) : '–'));
     const value = probability && row[probability[0]];
     if (dots && probability) b.append(tag('span', 'ep-num', finite(value) ? score(value) : '–'));
     b.setAttribute(
       'aria-label',
       row.label +
-        ', NES ' +
-        score(row.nes) +
+        ', ' + metric.toUpperCase() + ' ' +
+        score(row[metric]) +
         (dots && probability ? ', ' + probability[1] + ' ' + score(value) : '')
     );
     chart.append(b);
@@ -257,19 +257,19 @@ function choices(records, record, view, redraw) {
   controls.append(group, details);
   return controls;
 }
-function paintScore(td, row, max) {
-  td.dataset.epNes = finite(row?.nes) ? String(row.nes) : '';
-  if (!row || !finite(row.nes)) {
+function paintScore(td, row, max, metric) {
+  td.dataset[metric === 'nes' ? 'epNes' : 'epEs'] = finite(row?.[metric]) ? String(row[metric]) : '';
+  if (!row || !finite(row[metric])) {
     td.classList.add('ep-missing');
     td.textContent = '–';
     return;
   }
   const start = [31, 49, 57],
-    end = row.nes < 0 ? [179, 104, 61] : [28, 132, 115];
-  const v = Math.min(1, Math.abs(row.nes) / max);
+    end = row[metric] < 0 ? [179, 104, 61] : [28, 132, 115];
+  const v = Math.min(1, Math.abs(row[metric]) / max);
   const rgb = start.map((base, i) => Math.round(base + (end[i] - base) * v));
   td.style.setProperty('--ep-cell', 'rgb(' + rgb.join(',') + ')');
-  td.textContent = score(row.nes);
+  td.textContent = score(row[metric]);
 }
 function load(view, record, props, redraw) {
   if (record.rows) return record;
@@ -289,7 +289,7 @@ function load(view, record, props, redraw) {
     });
   return null;
 }
-function heatmap(container, props, view, redraw) {
+function heatmap(container, props, view, redraw, metric) {
   const { record, rows, selectedId, onSelect, onRecordSelect } = props;
   const records = props.records?.length ? props.records : [record];
   const byId = new Map(records.map((r) => [r.id, r]));
@@ -319,11 +319,11 @@ function heatmap(container, props, view, redraw) {
   );
   let limit = 0;
   for (const row of matrix)
-    for (const item of row) if (finite(item?.nes)) limit = Math.max(limit, Math.abs(item.nes));
+    for (const item of row) if (finite(item?.[metric])) limit = Math.max(limit, Math.abs(item[metric]));
   const max = axisMax([limit]);
   const legend = tag('div', 'ep-heat-legend');
   legend.append(
-    tag('span', '', 'NES'),
+    tag('span', '', metric.toUpperCase()),
     tag('span', '', score(-max)),
     tag('i', 'ep-ramp'),
     tag('span', '', score(max)),
@@ -334,11 +334,12 @@ function heatmap(container, props, view, redraw) {
   const wrapper = tag('div', 'ep-heat-scroll'),
     table = tag('table', 'ep-heat');
   table.dataset.epPlot = 'heatmap';
-  table.setAttribute('aria-label', 'Pathway normalized enrichment scores by recorded contrast');
+  const title = metric === 'nes' ? 'Normalized enrichment scores' : 'Enrichment scores';
+  table.setAttribute('aria-label', title + ' by recorded contrast');
   table.style.minWidth = 125 + columns.length * 72 + 'px';
   const caption = table.createCaption();
   caption.className = 'sr';
-  caption.textContent = 'Normalized enrichment scores across the selected result records';
+  caption.textContent = title + ' across the selected result records';
   const group = document.createElement('colgroup');
   const nameCol = document.createElement('col');
   nameCol.style.width = Math.max(23, 75 / Math.sqrt(Math.max(1, columns.length))) + '%';
@@ -369,7 +370,7 @@ function heatmap(container, props, view, redraw) {
       const actual = matrix[i][j],
         cell = tr.insertCell();
       if (!actual) {
-        paintScore(cell, null, max);
+        paintScore(cell, null, max, metric);
         cell.setAttribute('aria-label', row.label + ', ' + c.label + ', unavailable');
         return;
       }
@@ -382,11 +383,11 @@ function heatmap(container, props, view, redraw) {
         'cell:' + c.descriptor.id + ':' + actual.id
       );
       if (c.descriptor.id !== record.id && !onRecordSelect) b.disabled = true;
-      b.title = row.label + ' · ' + c.label + ' · NES ' + score(actual.nes);
+      b.title = row.label + ' · ' + c.label + ' · ' + metric.toUpperCase() + ' ' + score(actual[metric]);
       b.setAttribute('aria-label', b.title);
       b.dataset.epTerm = actual.id;
       b.dataset.epRecord = c.descriptor.id;
-      paintScore(b, actual, max);
+      paintScore(b, actual, max, metric);
       cell.append(b);
     });
   });
@@ -400,7 +401,7 @@ function heatmap(container, props, view, redraw) {
   else if (columns.some((c) => c.descriptor.id !== record.id && !c.lookup))
     container.append(tag('p', 'ep-caption', 'Reading selected records…'));
   container.append(
-    tag('p', 'ep-caption', 'Each column is one recorded contrast. Cells share the same NES color scale.')
+    tag('p', 'ep-caption', 'Each column is one recorded contrast. Cells share the same ' + metric.toUpperCase() + ' color scale.')
   );
 }
 export function resetEnrichmentPlot(container) {
@@ -438,10 +439,13 @@ export function renderEnrichmentPlot(container, props) {
       focus = container.contains(document.activeElement) ? document.activeElement.dataset.epControl : null;
     const scroll = container.querySelector('.ep-heat-scroll')?.scrollLeft || 0;
     const root = tag('div', 'ep-plot');
-    root.append(toolbar(view, redraw));
+    // Use one statistic for the whole plot, including every heatmap column.
+    const rows = current.record.rows || [];
+    const metric = rows.some((row) => finite(row.nes)) || !rows.some((row) => finite(row.es)) ? 'nes' : 'es';
+    root.append(toolbar(view, redraw, metric));
     if (!current.rows?.length) root.append(tag('p', 'ep-caption', 'No pathways on this page.'));
-    else if (view.mode === 'heatmap') heatmap(root, current, view, redraw);
-    else series(root, current, view, redraw);
+    else if (view.mode === 'heatmap') heatmap(root, current, view, redraw, metric);
+    else series(root, current, view, redraw, metric);
     container.replaceChildren(root);
     if (focus)
       Array.from(root.querySelectorAll('[data-ep-control]'))

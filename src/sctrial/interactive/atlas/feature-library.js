@@ -27,7 +27,7 @@ function downloadRanking(ranking) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function createFeatureBrowser({ onChoose, onEditCollection }) {
+export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
   const dialog = element('dialog', null, 'feature-library');
   const heading = element('h2');
   heading.id = 'featureLibraryHeading';
@@ -80,7 +80,7 @@ export function createFeatureBrowser({ onChoose, onEditCollection }) {
     const total = matches.length;
     const end = Math.min(offset + pageSize, total);
     const isGene = kind === 'gene';
-    count.textContent = format.format(total) + (isGene ? ' genes' : ' gene sets');
+    count.textContent = format.format(total) + (isGene ? ' genes' : ' pathway entries');
     page.textContent = total ? format.format(offset + 1) + '–' + format.format(end) : '0';
     back.disabled = offset === 0;
     next.disabled = end >= total;
@@ -94,10 +94,17 @@ export function createFeatureBrowser({ onChoose, onEditCollection }) {
         ? rankByLabel.has(label)
           ? '#' + format.format(rankByLabel.get(label))
           : 'Measured'
-        : format.format(record.members.length) + ' genes';
+        : record.recordId
+          ? record.source
+          : format.format(record.members.length) + ' genes';
       b.append(element('small', detail));
       b.onclick = async () => {
         if (busy) return;
+        if (record.recordId) {
+          closeBrowser();
+          onResult(record);
+          return;
+        }
         const active = generation,
           source = library;
         setBusy(true);
@@ -131,7 +138,8 @@ export function createFeatureBrowser({ onChoose, onEditCollection }) {
     matches = [];
     records.forEach((record) => {
       const label = (typeof record === 'string' ? record : record.label).toUpperCase();
-      if (terms.every((t) => label.includes(t))) matches.push(record);
+      const indexed = record.recordId ? label + ' ' + record.source.toUpperCase() : label;
+      if (terms.every((t) => indexed.includes(t))) matches.push(record);
     });
     offset = 0;
     render();
@@ -203,9 +211,11 @@ export function createFeatureBrowser({ onChoose, onEditCollection }) {
         const preferred = options.scope === 'measured' && measured.length;
         setScope(preferred || (!ranked.length && measured.length) ? 'measured' : 'ranked');
       } else {
-        records = library.pathways;
+        records = library.selectedFeatures.pathwayChoices();
         heading.textContent = 'Gene-set library';
-        description.textContent = [...new Set(records.map((r) => r.source).filter(Boolean))].join(' · ');
+        description.textContent = records.some((r) => r.recordId)
+          ? 'Choose a gene set for expression or a recorded pathway for its enrichment plot.'
+          : [...new Set(records.map((r) => r.source).filter(Boolean))].join(' · ');
         search.setAttribute('aria-label', 'Search gene sets');
         filter();
       }

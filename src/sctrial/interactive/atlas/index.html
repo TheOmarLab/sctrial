@@ -87,14 +87,29 @@
           <div class="rp-bottom"><span id="resultRange"></span><button type="button" id="resultPrev">Previous</button><button type="button" id="resultNext">Next</button></div>
         </section>
         <section id="facetMaps" aria-label="Faceted cell maps" hidden></section>
-        <div class="playback" role="group" aria-label="Contrast slider">
-          <label class="contrast-axis"><span>Slide by</span><select id="contrastAxis" aria-label="Slide by"></select></label>
-          <div class="track-group">
-            <div class="track-labels"><button type="button" data-visit="pre">First visit</button><span class="blend-label" id="blendLabel"></span><button type="button" data-visit="post">Second visit</button></div>
-            <input id="timeTrack" aria-label="Selected visit" type="range" min="0" max="100" step="1" value="0">
+        <div class="contrast-nav" role="group" aria-label="Browse study contrasts">
+          <div class="contrast-bar">
+            <label class="contrast-axis">Browse by <select id="contrastAxis"></select></label>
+            <button type="button" id="changeVisitPair" hidden>Change visit pair</button>
+            <button type="button" id="clearContrastGroup" hidden>Clear grouping</button>
+            <span id="contrastStatus" role="status"></span>
           </div>
+          <div class="contrast-controls">
+            <div class="contrast-picker">
+              <div id="contrastStops" class="contrast-stops" role="group" aria-label="Available values"></div>
+              <div class="contrast-jump" id="contrastJump" hidden>
+                <button type="button" id="contrastPrev" aria-label="Previous value">‹</button>
+                <select id="contrastValue" aria-label="Choose value"></select>
+                <span id="contrastPosition"></span>
+                <button type="button" id="contrastNext" aria-label="Next value">›</button>
+              </div>
+              <input id="timeTrack" aria-label="Visit" type="range" min="0" max="1" step="1" value="0">
+            </div>
+            <div class="contrast-lens">
           <button type="button" id="swapLens" class="mv-swap" title="Swap the visits inside and outside the lens" hidden>Swap visits</button>
           <button id="reference" class="ref-button" aria-pressed="false" title="Compare the two selected visits with a movable lens" aria-label="Visit lens"><span data-icon="lens"></span><span>Visit lens</span></button>
+            </div>
+          </div>
         </div>
       </div>
       <aside class="inspector" aria-label="Selected population and evidence">
@@ -110,9 +125,9 @@
         <button type="button" id="openGsea" class="gsea-entry" aria-haspopup="dialog" hidden><span data-icon="wave"></span><span>Paired GSEA</span><span aria-hidden="true">↗</span></button>
         <label id="firstPathwayWrap" class="ev-select" hidden><span>Pathway</span><select id="firstPathway" aria-label="Pathway"></select></label>
         <section id="resultsControls" class="results-controls" aria-label="Pathway results" hidden>
-          <label id="resultSourceWrap">Pathway source<select id="resultSet"></select></label>
+          <label id="resultSourceWrap">Result table<select id="resultSet"></select></label>
           <div id="resultList" hidden>
-            <label id="resultSearchWrap">Search results<input type="search" id="resultSearch" autocomplete="off" placeholder="Find a gene set"></label>
+            <label id="resultSearchWrap">Filter plotted terms<input type="search" id="resultSearch" autocomplete="off" placeholder="Find a gene set"></label>
             <label>Pathway<select id="resultTerm"></select></label>
             <div id="resultNumbers" class="result-numbers"></div>
             <p id="resultRecordScope"></p>

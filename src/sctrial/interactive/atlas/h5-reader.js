@@ -556,7 +556,13 @@ export async function openH5ad(source) {
     if (obs?.type !== 'Group' || varFrame?.type !== 'Group')
       throw Error('Choose an AnnData H5AD with obs and var dataframes.');
     const nObs = vectorLength(frameIndex(obs));
-    if (nObs === null || nObs === 0) throw Error('The H5AD observation index is missing or empty.');
+    if (nObs === null) throw Error('The H5AD observation index is missing.');
+    const stored = storedGseaCatalog(optional(handle, 'uns'), {
+      attribute, vectorLength, columnValues,
+      readScalar: (group, name) => boundedScalar(group, name, module, withBudget, 1024)
+    });
+    if (nObs === 0 && !stored.descriptors.some((record) => record.terms.length))
+      throw Error('The H5AD observation index is empty and no stored GSEA results were found.');
     const obsColumns = describeFrame(obs, nObs);
     const matrices = new Map(),
       frames = new Map();
@@ -600,10 +606,6 @@ export async function openH5ad(source) {
           maps.set(key, { node, cols: cols.slice(0, 2) });
       }
     }
-    const stored = storedGseaCatalog(optional(handle, 'uns'), {
-      attribute, vectorLength, columnValues,
-      readScalar: (group, name) => boundedScalar(group, name, module, withBudget, 1024)
-    });
     const schema = {
       storedGsea: stored.descriptors,
       name: source.name,

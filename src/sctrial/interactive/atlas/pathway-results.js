@@ -23,7 +23,15 @@ function scopeName(record) {
   );
 }
 
-export function createPathwayResults({ getStudy, activate, refresh, onMeasure, onRedo }) {
+export function createPathwayResults({
+  getStudy,
+  activate,
+  refresh,
+  onChoose,
+  onMeasure,
+  onPickFeature,
+  onRedo
+}) {
   const records = new Map();
   let session = null,
     active = null,
@@ -36,7 +44,8 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     lastScope = '',
     requested = '',
     sourceKey = '',
-    matches = new Map();
+    matches = new Map(),
+    runNumber = 0;
   function choices() {
     return [...records.values()];
   }
@@ -51,8 +60,14 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     requested = '';
     sourceKey = '';
     matches.clear();
+    const history = newSession?.sameFile ? choices().filter((r) => r.origin === 'computed') : [];
+    if (!newSession?.sameFile) runNumber = 0;
     records.clear();
-    for (const d of session?.storedGsea || []) records.set(d.id, { ...d, origin: 'stored' });
+    for (const d of session?.storedGsea || []) {
+      const menuLabel = 'H5AD · ' + d.label + (d.path && !d.label.includes(d.path) ? ' · ' + d.path : '');
+      records.set(d.id, { ...d, menuLabel, origin: 'stored' });
+    }
+    for (const r of history) records.set(r.id, r);
     $('resultFeedback').textContent = '';
     $('resultSearch').value = '';
     document.body.classList.remove('has-result-terms', 'show-result-plot');
@@ -73,10 +88,9 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     visible = order.filter((row) => row.label.toLowerCase().includes(query));
     term = visible.find((r) => r.id === chosen) || visible[0] || null;
     offset = term ? Math.floor(visible.indexOf(term) / pageSize) * pageSize : 0;
-    $('resultTerm').replaceChildren(...visible.map((r) => new Option(r.label, r.id)));
-    if (term) $('resultTerm').value = term.id;
   }
   async function choose(id, rowId) {
+    onChoose();
     const epoch = ++generation;
     if (!id) {
       requested = '';
@@ -101,7 +115,7 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
       refresh();
     } catch (e) {
       if (epoch === generation) {
-        requested = '';
+        requested = active?.id || '';
         refresh();
         $('measurementStatus').textContent = e.message;
       }
@@ -111,6 +125,7 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     const { visits = [], fieldScope } = record;
     const appeared = {
       ...record,
+      menuLabel: 'Run ' + ++runNumber + ' · ' + record.label,
       scope: {
         population: record.populationLabel,
         arm: record.armLabel,
@@ -123,7 +138,8 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     };
     records.set(appeared.id, appeared);
     sourceKey = '';
-    return choose(appeared.id);
+    session.selectedFeatures.indexResult(appeared);
+    refresh();
   }
   function definition() {
     if (!active || !term) return null;
@@ -138,7 +154,6 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     generation++;
     term = row;
     inPlot = true;
-    $('resultTerm').value = row.id;
     $('resultFeedback').textContent = '';
     offset = Math.floor(visible.indexOf(row) / pageSize) * pageSize;
     refresh();
@@ -196,26 +211,48 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     if (sourceKey !== ids) {
       sourceKey = ids;
       $('resultSet').replaceChildren(
-        new Option('Selected gene sets', ''),
-        ...all.map(
-          (r) => new Option((r.origin === 'stored' ? 'H5AD · ' : 'GSEA · ') + (r.label || scopeName(r)), r.id)
-        )
+        new Option('Gene set expression', ''),
+        ...all.map((r) => new Option(r.menuLabel, r.id))
       );
     }
     $('resultSet').value = requested;
     if (!has) return;
-    $('resultRecordScope').textContent = scopeName(active) + (active.path ? ' · ' + active.path : '');
-    const metrics = [['NES', term?.nes]];
+    const selector = session.selectedFeatures;
+    const current = term ? selector.resultKey(active.id, term.id) : '';
+    selector.bind($('resultTerm'), 'pathway', current, onPickFeature);
+    selector.bind($('quickFeature'), 'pathway', current, onPickFeature);
+    $('resultRecordScope').textContent = [
+      scopeName(active),
+      active.path,
+      active.mapping?.layer,
+      active.mapping?.normalization,
+      active.parameters?.nullModel === 'paired'
+        ? 'Paired visit swaps'
+        : active.parameters?.nullModel === 'preranked'
+          ? 'Size-matched gene sets'
+          : ''
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const metrics = [];
+    if (Number.isFinite(term?.nes)) metrics.push(['NES', term.nes]);
+    if (Number.isFinite(term?.es)) metrics.push(['ES', term.es]);
     if (Number.isFinite(term?.fdr)) metrics.push(['FDR', term.fdr]);
     else if (Number.isFinite(term?.adjustedP))
       metrics.push([active.adjustedPLabel || 'Adjusted P', term.adjustedP]);
     if (Number.isFinite(term?.pValue)) metrics.push(['Nominal P', term.pValue]);
-    $('resultNumbers').textContent = term ? metrics.map(([k, v]) => k + ' ' + fmt(v)).join('  ·  ') : '';
+    $('resultNumbers').textContent = term
+      ? metrics.map(([k, v]) => k + ' ' + fmt(v)).join('  ·  ') || 'Statistics unavailable for this term.'
+      : '';
     const set = definition();
     const canMap = Boolean(set && session?.allGenes?.length);
+    const useCurrentLibrary = canMap && active.origin === 'stored' && !term.members?.length;
     $('plotCellScore').disabled = !canMap;
+    $('plotCellScore').textContent = useCurrentLibrary ? 'Map current collection definition' : 'Cell map';
     $('plotCellScore').title = canMap
-      ? 'Measure the selected gene set in the H5AD expression matrix'
+      ? useCurrentLibrary
+        ? 'Use the full definition with this name in ' + (set.source || 'the selected collection')
+        : 'Measure the selected gene set in the H5AD expression matrix'
       : 'A measured expression matrix and a matching full gene-set definition are required.';
     $('plotEnrichment').setAttribute('aria-pressed', String(inPlot));
     $('plotCellScore').setAttribute('aria-pressed', String(!inPlot));
@@ -229,7 +266,6 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     }
   };
   $('resultSet').onchange = (e) => void choose(e.target.value);
-  $('resultTerm').onchange = (e) => pickTerm(e.target.value);
   $('resultPrev').onclick = () => {
     offset = Math.max(0, offset - pageSize);
     paintPlot();
@@ -284,6 +320,10 @@ export function createPathwayResults({ getStudy, activate, refresh, onMeasure, o
     terms: () => visible,
     pickTerm,
     plotting: () => Boolean(active && inPlot),
+    cancelRead() {
+      generation++;
+      requested = active?.id || '';
+    },
     exit() {
       generation++;
       requested = '';

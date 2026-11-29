@@ -213,6 +213,7 @@ def test_native_h5ad_participant_and_observation_panel_evidence(chromium_browser
             genes.locator("option", has_text=re.compile("^" + re.escape(outside) + "$"))
         ).to_have_count(1)
 
+        available_terms = 50
         for mode, column, values in (
             ("participantVisit", "participant_id", [paired, baseline_only]),
             ("obsVisit", "cd8_state", ["CD8_B", "Missing value"]),
@@ -313,7 +314,9 @@ def test_native_h5ad_participant_and_observation_panel_evidence(chromium_browser
                 initial_pathway = page.locator("#firstPathway")
                 expect(initial_pathway).to_be_visible()
                 expect(initial_pathway).to_have_value("")
-                expect(initial_pathway.locator('option:not([value=""])')).to_have_count(50)
+                expect(initial_pathway.locator('option:not([value=""])')).to_have_count(
+                    available_terms
+                )
                 expect(entry).to_be_visible()
                 entry.click()
                 gsea = page.get_by_role("dialog", name="Gene set enrichment")
@@ -332,6 +335,8 @@ def test_native_h5ad_participant_and_observation_panel_evidence(chromium_browser
                     expect(gsea.locator('[data-gs="cohort"]')).to_contain_text(
                         f"{len(pair_ids)} paired participants", timeout=150_000
                     )
+                    count_text = gsea.locator('[data-gs="tableTitle"]').inner_text()
+                    available_terms += int(re.search(r"[\d,]+", count_text)[0].replace(",", ""))
                     for v in ("Pre", "Post"):
                         n = (paired_cells.visit == v).sum()
                         wording = f"{n:,} cells at {v}" if v == "Pre" else f"{n:,} at {v}"

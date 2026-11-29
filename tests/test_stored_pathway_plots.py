@@ -130,3 +130,37 @@ def test_saved_enrichment_tables_and_cross_arm_plots(atlas_browser, public_h5ad,
         expect(page.locator("#resultRecordScope")).to_contain_text("unspecified")
         page.get_by_role("button", name="Populations", exact=True).click()
         expect(enrichment).to_be_hidden()
+
+
+def test_open_recorded_results_without_cell_mapping(atlas_browser, tmp_path):
+    from playwright.sync_api import expect
+
+    # A summary-only export of the recorded GSE169246 enrichment table.
+    report = ad.AnnData()
+    report.uns["gsea"] = {"res2d": pd.DataFrame(RECORDED, columns=COLUMNS)}
+    path = tmp_path / "GSE169246_enrichment.h5ad"
+    report.write_h5ad(path)
+    with atlas.serve() as (server, _), atlas_browser.new_context(reduced_motion="reduce") as ctx:
+        page = ctx.new_page()
+        page.goto(server.origin)
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(str(path))
+        opener = page.get_by_role("button", name="Open stored GSEA results (4 pathway results)")
+        opener.click()
+        viewer = page.get_by_role("dialog", name="Stored GSEA results")
+        select = viewer.get_by_role("combobox", name="Pathway", exact=True)
+        expect(select.locator("option")).to_have_count(4)
+        for arm, name, nes, *_ in RECORDED:
+            option = select.locator("optgroup").filter(
+                has=page.get_by_role("option", name=name, exact=True)
+            ).all()
+            group = next(g for g in option if arm in g.get_attribute("label"))
+            select.select_option(group.get_by_role("option", name=name, exact=True).get_attribute("value"))
+            button = viewer.get_by_role("button", name=re.compile(re.escape(name) + ", NES"))
+            expect(button).to_have_attribute("aria-pressed", "true")
+            expect(button).to_have_attribute("data-ep-nes", str(nes))
+        viewer.get_by_role("button", name="Heatmap").click()
+        expect(viewer.get_by_role("table")).to_be_visible()
+        viewer.get_by_role("button", name="Close stored results").click()
+        expect(opener).to_be_focused()
+        expect(page.locator("[data-im=build]")).to_be_disabled()

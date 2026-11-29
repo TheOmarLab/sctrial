@@ -642,7 +642,16 @@ export function renderEvidence(element, state, onChange) {
   const { study, layer, arm, pop, visit, gene, pathway: pathwayId } = state;
   const key = JSON.stringify([layer, arm, pop, visit, gene, pathwayId]);
   const previous = cache.get(element);
-  if (previous?.study === study && previous.key === key) return;
+  if (previous?.study === study && previous.key === key) {
+    // The evidence is unchanged when a GSEA run adds terms or a feature read fails.
+    // Synchronize its existing picker without rebuilding the chart or moving focus.
+    const select = element.querySelector('[data-ev-select]');
+    if (select && state.selectedFeatures) {
+      const kind = select.dataset.evSelect;
+      state.selectedFeatures.bind(select, kind, state[kind], (field, id) => onChange({ [field]: id }));
+    }
+    return;
+  }
   if (!study?.groups) return;
   const active = element.contains(document.activeElement) ? document.activeElement?.dataset.evSelect : null;
   const selectedMember = element.querySelector('[data-ev-member][aria-pressed="true"]');

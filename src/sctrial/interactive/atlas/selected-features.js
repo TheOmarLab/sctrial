@@ -1,12 +1,43 @@
 // Selection definitions live for one study session. Active per-cell maps are
 // owned by the atlas and can be replaced without removing selectable features.
 export function createSelectedFeatures(session, initialFeatures = []) {
+  const pinnedPathways = initialFeatures.filter((f) => f.kind === 'pathway');
   const definitions = { gene: new Map(), pathway: new Map() };
   const byLabel = { gene: new Map(), pathway: new Map() };
   const version = { gene: 0, pathway: 0 };
   const controls = new WeakMap();
   const requests = new Map();
   const savedSelect = new Map();
+  // A result belongs to a particular run and contrast, even when another
+  // collection or a gene-set definition has exactly the same pathway name.
+  const resultGroups = new Map();
+  const resultOptions = new Map();
+  function resultKey(recordId, termId) {
+    return JSON.stringify(['gsea', recordId, termId]);
+  }
+  function indexResult(record) {
+    if (resultGroups.has(record.id)) return;
+    const group = { label: record.menuLabel, items: [] };
+    for (const row of record.terms || record.rows || []) {
+      const option = {
+        id: resultKey(record.id, row.id),
+        label: row.label,
+        recordId: record.id,
+        rowId: row.id,
+        source: group.label
+      };
+      resultOptions.set(option.id, option);
+      group.items.push(option);
+    }
+    resultGroups.set(record.id, group);
+    version.pathway++;
+  }
+  function pathwayChoices() {
+    return [...definitions.pathway.values(), ...resultOptions.values()];
+  }
+  function pathwayCount() {
+    return definitions.pathway.size + resultOptions.size;
+  }
   function add(kind, item) {
     if (!item?.id || !item.label) return;
     const existing = definitions[kind].get(item.id);
@@ -38,7 +69,7 @@ export function createSelectedFeatures(session, initialFeatures = []) {
   function remember(feature, selection = null) {
     if (!feature?.kind) return;
     const original = selection && selection.label === feature.label ? selection : feature;
-    add(feature.kind, {...original, id: feature.id, label: feature.label});
+    add(feature.kind, { ...original, id: feature.id, label: feature.label });
 
     if (feature.kind === 'gene' && byLabel.gene.get(feature.label) !== feature.id) {
       byLabel.gene.set(feature.label, feature.id);
@@ -50,15 +81,28 @@ export function createSelectedFeatures(session, initialFeatures = []) {
     definitions.pathway.clear();
     byLabel.pathway.clear();
     version.pathway++;
+    for (const feature of pinnedPathways) add('pathway', feature);
     addCollection(sets);
   }
   function bind(select, kind, activeId, onPick) {
     const current = controls.get(select);
     if (!current || current.kind !== kind || current.version !== version[kind]) {
       const options = document.createDocumentFragment();
+      const hasResults = kind === 'pathway' && resultGroups.size > 0;
+      const collection = hasResults ? document.createElement('optgroup') : options;
+      if (hasResults) collection.label = 'Gene sets for expression';
       for (const [id, item] of definitions[kind]) {
         if (kind === 'gene' && byLabel.gene.get(item.label) !== id) continue;
-        options.append(new Option(item.label, id));
+        collection.append(new Option(item.label, id));
+      }
+      if (hasResults) {
+        if (collection.childElementCount) options.append(collection);
+        for (const group of resultGroups.values()) {
+          const optgroup = document.createElement('optgroup');
+          optgroup.label = group.label;
+          for (const item of group.items) optgroup.append(new Option(item.label, item.id));
+          options.append(optgroup);
+        }
       }
       select.replaceChildren(options);
       controls.set(select, { kind, version: version[kind] });
@@ -90,8 +134,23 @@ export function createSelectedFeatures(session, initialFeatures = []) {
     if (requests.has(key)) return requests.get(key);
     const measurement = session.request('measure', { feature });
     requests.set(key, measurement);
-    try { return await measurement; }
-    finally { if (requests.get(key) === measurement) requests.delete(key); }
+    try {
+      return await measurement;
+    } finally {
+      if (requests.get(key) === measurement) requests.delete(key);
+    }
   }
-  return { bind, attach, resolve, remember, setCollection, measure };
+  return {
+    bind,
+    attach,
+    resolve,
+    remember,
+    setCollection,
+    measure,
+    pathwayChoices,
+    pathwayCount,
+    indexResult,
+    resultKey,
+    resultOption: (id) => resultOptions.get(id)
+  };
 }

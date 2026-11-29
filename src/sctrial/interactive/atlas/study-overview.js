@@ -154,7 +154,7 @@ function references(meta, info, demo) {
     addFact(grid, 'pmid', 'PubMed', link('https://pubmed.ncbi.nlm.nih.gov/' + pmid + '/', pmid));
   return grid.childElementCount ? parent : null;
 }
-function measurement(state, info, library) {
+function measurement(state, info, library, enrichment) {
   const study = state.study,
     meta = study.study,
     m = meta.mapping || {};
@@ -201,6 +201,13 @@ function measurement(state, info, library) {
         ' gene sets' +
         (label(pathways[0]?.source) ? ' · ' + pathways[0].source : '')
     );
+  for (const [origin, title] of [['stored', 'GSEA stored in file'], ['computed', 'GSEA run in atlas']]) {
+    const records = enrichment.filter(record => record.origin === origin);
+    if (!records.length) continue;
+    const total = records.reduce((n, record) => n + (record.terms?.length ?? record.rows.length), 0);
+    addFact(grid, origin + 'Gsea', title, number.format(total) + ' pathway results in ' +
+      records.length + (records.length === 1 ? ' result table' : ' result tables'));
+  }
   return grid.childElementCount ? parent : null;
 }
 function methods(study, library) {
@@ -233,7 +240,7 @@ function methods(study, library) {
   details.append(list);
   return details;
 }
-export function renderStudyOverview(container, state, library = null, panel = null) {
+export function renderStudyOverview(container, state, library = null, panel = null, enrichment = []) {
   if (!container) return;
   container.replaceChildren();
   if (!state?.study) return;
@@ -252,7 +259,7 @@ export function renderStudyOverview(container, state, library = null, panel = nu
   fragment.append(stats, visitPanel(state, meta, panel));
   const ref = references(meta, info, state.demo);
   if (ref) fragment.append(ref);
-  const measurementSection = measurement(state, info, library);
+  const measurementSection = measurement(state, info, library, enrichment);
   if (measurementSection) fragment.append(measurementSection);
   const m = meta.mapping;
   if (m) {

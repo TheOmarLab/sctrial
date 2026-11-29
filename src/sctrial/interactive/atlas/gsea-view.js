@@ -201,7 +201,7 @@ function plotCurve(canvas, curve) {
 }
 const markup = `
   <div class="gs-head"><div><h2 id="gsTitle">Gene set enrichment</h2><p data-gs="scope"></p></div><button type="button" data-gs="close" aria-label="Close GSEA">×</button></div>
-  <section class="gs-methods" data-gs="stored" hidden><h3>GSEA results in this H5AD</h3><div data-gs="storedItems"></div></section>
+  <section class="gs-methods" data-gs="stored" hidden><h3>Available GSEA results</h3><div data-gs="storedItems"></div></section>
   <form class="gs-form" data-gs="form">
     <label>Gene set collection<select data-gs="collection" required></select></label>
     <label>Null model<select data-gs="model"><option value="paired">Paired visit swaps</option><option value="preranked">Size-matched gene sets</option></select></label>
@@ -220,7 +220,7 @@ const markup = `
   <p class="gs-method-hint" data-gs="hint"></p><button type="button" class="gs-remap" data-gs="remap" hidden>Change study settings</button>
   <p data-gs="progress" class="gs-status" role="status" aria-live="polite"></p>
   <div class="gs-result" data-gs="result" hidden>
-    <div class="gs-result-head"><div><h3>Top pathways</h3><p data-gs="cohort"></p></div><div class="gs-result-actions"><button type="button" data-gs="add" hidden>Add results to Pathways</button><button type="button" data-gs="export">Download TSV</button></div></div>
+    <div class="gs-result-head"><div><h3>Top pathways</h3><p data-gs="cohort"></p></div><div class="gs-result-actions"><button type="button" data-gs="view" hidden>View in Pathways</button><button type="button" data-gs="export">Download TSV</button></div></div>
     <p data-gs="discoveries" class="gs-discoveries"></p>
     <div class="gs-charts" data-gs="charts"></div>
     <p class="gs-caption">Bars show the largest absolute normalized enrichment scores (NES) within each direction.</p>
@@ -233,7 +233,7 @@ const markup = `
     <details class="gs-methods"><summary>Analysis details</summary><p data-gs="method"></p><p data-gs="coverage"></p><a href="https://docs.gsea-msigdb.org/GSEA/GSEA_User_Guide/" target="_blank" rel="noopener noreferrer">GSEA User Guide ↗</a></details>
   </div>`;
 
-export function createGseaView({ run, onAddResults }) {
+export function createGseaView({ run, onComplete, onView }) {
   const dialog = elem('dialog', null, 'gsea-view');
   dialog.setAttribute('aria-labelledby', 'gsTitle');
   dialog.innerHTML = markup;
@@ -253,24 +253,22 @@ export function createGseaView({ run, onAddResults }) {
     record,
     previousCollection,
     completedInScope = false,
-    adding = false,
-    added = false,
     runVersion = 0;
   function runLabel() {
     if (completedInScope) return 'Redo GSEA';
     return context?.storedResults?.length ? 'Run new GSEA' : 'Run GSEA';
   }
   function storedTables() {
-    const records = context?.storedResults || [];
+    const records = context?.availableResults?.() || [];
     ui.stored.hidden = !records.length || typeof context.onOpenStored !== 'function';
     ui.storedItems.replaceChildren();
     if (ui.stored.hidden) return;
     for (const item of records) {
-      const button = elem('button', item.label || item.path || 'Stored GSEA results');
+      const button = elem('button', item.menuLabel || item.label);
       button.type = 'button';
       button.dataset.storedId = item.id;
-      if (Number.isInteger(item.rowCount))
-        button.append(document.createTextNode(' · ' + count(item.rowCount) + ' pathways'));
+      const n = item.rowCount ?? item.rows?.length;
+      if (Number.isInteger(n)) button.append(document.createTextNode(' · ' + count(n) + ' pathways'));
       button.onclick = () => {
         const open = context.onOpenStored;
         dismiss();
@@ -323,6 +321,7 @@ export function createGseaView({ run, onAddResults }) {
       origin: 'computed',
       label,
       studyTitle,
+      mapping: context.mapping,
       population,
       populationLabel,
       arm,
@@ -340,40 +339,13 @@ export function createGseaView({ run, onAddResults }) {
     };
     // Official collection IDs can be reloaded; local or mixed definitions have no durable URL.
     if (['local', 'active'].includes(known)) snapshot.rerunCollection = library;
-    if (completed.detail)
-      snapshot.detail = async (id) => {
-        const current = () => {
-          if (version !== runVersion) throw Error('Redo GSEA to inspect this earlier enrichment curve.');
-        };
-        current();
-        const curve = await completed.detail(id);
-        current();
-        return curve;
-      };
     return snapshot;
   }
-  async function addResults() {
-    if (!record || !onAddResults || adding || added) return;
-    const current = record;
-    adding = true;
-    ui.add.disabled = true;
-    try {
-      await onAddResults(current);
-      if (record === current) {
-        added = true;
-        ui.add.textContent = 'Added to Pathways';
-        ui.progress.textContent = count(current.rows.length) + ' tested pathways added.';
-      }
-    } catch (error) {
-      if (record === current) ui.progress.textContent = error.message || 'Could not add these results.';
-    } finally {
-      if (record === current) {
-        adding = false;
-        ui.add.disabled = added;
-      }
-    }
-  }
-  ui.add.onclick = addResults;
+  ui.view.onclick = () => {
+    if (!record) return;
+    dismiss();
+    onView(record.id, selected?.id);
+  };
   const resize = new ResizeObserver(() => {
     const canvas = ui.detail.querySelector('canvas');
     if (canvas && curve) plotCurve(canvas, curve);
@@ -444,10 +416,7 @@ export function createGseaView({ run, onAddResults }) {
   function resetResults() {
     result = null;
     record = null;
-    added = adding = false;
-    ui.add.hidden = true;
-    ui.add.disabled = false;
-    ui.add.textContent = 'Add results to Pathways';
+    ui.view.hidden = true;
     selected = null;
     curve = null;
     detailGeneration++;
@@ -600,8 +569,7 @@ export function createGseaView({ run, onAddResults }) {
     const method =
       p.nullModel === 'paired' ? 'Within-participant visit swaps' : 'Size-matched gene-set permutations';
     ui.method.textContent =
-      (c.method ||
-        'Genes are ranked by mean within-participant change in population-specific expression.') +
+      (c.method || 'Genes are ranked by mean within-participant change in population-specific expression.') +
       ' Positive NES indicates enrichment toward higher expression at ' +
       post +
       '. Negative NES indicates enrichment toward higher expression at ' +
@@ -649,7 +617,7 @@ export function createGseaView({ run, onAddResults }) {
         ' The requested permutation budget was ' + count(p.requestedPermutations) + '.';
     ui.tableTitle.textContent = 'All tested pathways (' + count(result.rows.length) + ')';
     ui.result.hidden = false;
-    ui.add.hidden = !onAddResults || !record?.rows.length;
+    ui.view.hidden = !record?.rows.length;
     const first = pathways();
     offset = 0;
     showTable();
@@ -711,12 +679,14 @@ export function createGseaView({ run, onAddResults }) {
         if (pending === controller) ui.progress.textContent = String(message || '');
       };
       progress('Computing paired gene ranks…');
-      const completed = await run(args, progress, controller.signal);
+      const completed = await run(args, progress, controller.signal, context.mapping);
       if (controller.signal.aborted || pending !== controller) return;
       result = completed;
       record = snapshot(completed, args, library, id, version);
+      onComplete(record);
+      storedTables();
       completedInScope = true;
-      ui.progress.textContent = '';
+      ui.progress.textContent = count(record.rows.length) + ' tested pathways available in the Pathway menu.';
       present();
     } catch (error) {
       if (!controller.signal.aborted && pending === controller)
@@ -790,7 +760,8 @@ export function createGseaView({ run, onAddResults }) {
         next.armLabel === context.armLabel &&
         next.unavailableReason === context.unavailableReason &&
         JSON.stringify(next.fieldScope) === JSON.stringify(context.fieldScope) &&
-        next.visits.join('\0') === context.visits.join('\0');
+        next.visits.join('\0') === context.visits.join('\0') &&
+        JSON.stringify(next.mapping) === JSON.stringify(context.mapping);
       context = next;
       storedTables();
       if (!same) {
@@ -805,7 +776,13 @@ export function createGseaView({ run, onAddResults }) {
         }
       }
       if (next.redo) restoreRun(next.redo);
-      ui.scope.textContent = [context.populationLabel, context.armLabel, context.visits.join(' → ')]
+      ui.scope.textContent = [
+        context.populationLabel,
+        context.armLabel,
+        context.visits.join(' → '),
+        context.mapping?.layer,
+        context.mapping?.normalization
+      ]
         .filter(Boolean)
         .join(' · ');
       lock(false);

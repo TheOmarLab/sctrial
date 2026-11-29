@@ -623,17 +623,32 @@ export function createMapViews({
     const display = displayedMode(),
       changeView = display === 'change';
     const activeArm = state.study.arms.findIndex((a) => a.id === state.arm);
+    const codes =
+      kind === 'participants'
+        ? state.mapParticipants.codes
+        : kind === 'fieldValues'
+          ? config.fieldData.codes
+          : kind === 'arms'
+            ? d.arm
+            : null;
     const selected = config.facets && new Set(config.facets);
+    let present = null;
+    if (config.focusOnly && activeArm > 0 && codes) {
+      present = new Set();
+      for (let r = 0; r < codes.length; r++)
+        if (d.arm[r] === activeArm) present.add(codes[r]);
+    }
     const all = kind
       ? rowsFor(kind).filter(
           (r) =>
-            (!selected || selected.has(r.id)) &&
+            (!selected || selected.has(r.id)) && (!present || present.has(Number(r.id))) &&
             (kind !== 'arms' || activeArm <= 0 || Number(r.id) === activeArm)
         )
       : [null];
-    const size = both && !changeView ? 3 : 6;
-    page = Math.min(page, Math.max(0, Math.ceil(all.length / size) - 1));
-    sliderLevels = ['participants', 'fieldValues'].includes(kind) ? all : [];
+    const size = config.focusOnly ? 1 : both && !changeView ? 3 : 6;
+    if (config.focusOnly) page = Math.max(0, all.findIndex((r) => r.id === selectedFacet));
+    else page = Math.min(page, Math.max(0, Math.ceil(all.length / size) - 1));
+    sliderLevels = kind ? all : [];
     sliderPageSize = size;
     const currentFacets = all.slice(page * size, (page + 1) * size);
     const groups = new Map();
@@ -661,14 +676,6 @@ export function createMapViews({
     }
     const selectedPops = config.populationIds && new Set(config.populationIds);
     const visible = state.study.populations.map((p) => !selectedPops || selectedPops.has(p.id));
-    const codes =
-      kind === 'participants'
-        ? state.mapParticipants.codes
-        : kind === 'fieldValues'
-          ? config.fieldData.codes
-          : kind === 'arms'
-            ? d.arm
-            : null;
     // A group or cell-type change refits once. Both visits and every selected
     // group contribute to the bounds, including cells on other pages.
     const focusIndex = state.study.populations.findIndex((p) => p.id === state.pop);
@@ -887,7 +894,7 @@ export function createMapViews({
       ui.ruler.replaceChildren();
     }
     ui.hit.textContent = '';
-    ui.paging.hidden = !kind || all.length <= size;
+    ui.paging.hidden = config.focusOnly || !kind || all.length <= size;
     ui.prev.disabled = page === 0;
     ui.next.disabled = (page + 1) * size >= all.length;
     ui.page.textContent =
@@ -1278,8 +1285,45 @@ export function createMapViews({
   return {
     open,
     showArmChanges,
-    sliderGroups() {
-      return config.mode === 'single' ? [] : sliderLevels;
+    get showingChange() {
+      return config.mode !== 'single' && displayedMode() === 'change';
+    },
+    showVisitDensity() {
+      populationDisplay = 'density';
+      viewKey = '';
+      setState(state);
+    },
+    get contrastGroup() {
+      const kind = dimension(config.mode);
+      if (!kind) return null;
+      const id = kind === 'participants' ? 'participant' : kind === 'fieldValues' ? 'obs:' + config.field : 'arm';
+      return { id, items: sliderLevels, focused: Boolean(config.focusOnly) };
+    },
+    async browseDimension(id, stillCurrent) {
+      const participant = id === 'participant';
+      const fieldName = participant ? '' : id.slice(4);
+      if ((participant && dimension(config.mode) === 'participants') ||
+          (!participant && dimension(config.mode) === 'fieldValues' && config.field === fieldName)) return;
+      const prior = config;
+      const study = state.study;
+      const fieldData = participant ? null : await state.readMapFacet(fieldName);
+      if (!stillCurrent() || prior !== config || study !== state.study) return;
+      const values = participant ? state.mapParticipants : fieldData;
+      if (!values || values.codes.length !== study.map.rows)
+        throw Error('Group labels are not aligned to the cells in this map.');
+      // A single map stays single when browsing a participant or another obs
+      // field. In a grid, keep the user's single-visit or paired-visit layout.
+      const focusOnly = Boolean(prior.focusOnly || prior.mode === 'single');
+      const byVisit = bothVisits(prior.mode);
+      const mode = (participant ? 'participant' : 'obs') + (byVisit ? 'Visit' : '');
+      selectedFacet = null;
+      config = { mode, populationIds: prior.populationIds, facets: null, field: fieldName, fieldData, focusOnly };
+      applyConfig(false);
+    },
+    clearContrastGroup() {
+      selectedFacet = null;
+      config = { ...initial(), populationIds: config.populationIds };
+      applyConfig(false);
     },
     selectSliderGroup(id) {
       if (config.mode === 'single') return false;

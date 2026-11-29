@@ -160,7 +160,21 @@ def test_open_real_study(browser, public_h5ad, launcher):
             dlg.locator('[data-im="signalOptions"] summary').click()
             dlg.get_by_label("Find a gene", exact=True).fill("GZMB")
             dlg.get_by_role("button", name="Add gene").click()
-            dlg.locator('input[value="ifn_ab"]').check()
+            # The collection shown in the settings picker follows the chosen library.
+            library_choice = dlg.locator('[data-im="catalog"]')
+            library_choice.select_option("Hs:h.all")
+            expect(dlg.locator('[data-im="pathCount"]')).to_contain_text("of 50")
+            search = dlg.get_by_role("searchbox", name="Pin gene sets from this collection")
+            search.fill("HALLMARK_INTERFERON")
+            expect(dlg.locator('[data-im="pathways"] input')).to_have_count(2)
+            dlg.locator('input[value="Hs:h.all:HALLMARK_INTERFERON_ALPHA_RESPONSE"]').check()
+            library_choice.select_option("reactome")
+            expect(search).to_have_value("")
+            expect(dlg.locator('[data-im="pathCount"]')).to_contain_text(
+                "of 3 gene sets · 1 pinned"
+            )
+            dlg.get_by_role("button", name="Unpin HALLMARK_INTERFERON_ALPHA_RESPONSE").click()
+            dlg.locator('input[value="Reactome_2022:ifn_ab"]').check()
             dlg.get_by_role("button", name="Explore study").click()
             expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
             expect(page.locator("#cohortCells")).to_have_text(f"{expected['pre']['all_cells']:,}")
@@ -256,6 +270,19 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
                 const original = Worker.prototype.postMessage;
                 Worker.prototype.postMessage = function(message, ...rest) {
                   if (message?.type === "build") window.atlasBuilds++;
+                  if (message?.type === "measure" && window.holdNextMeasurement) {
+                    window.holdNextMeasurement = false;
+                    window.releaseMeasurement = () => new Promise(resolve => {
+                      const done = event => {
+                        if (event.data.id !== message.id || event.data.progress) return;
+                        this.removeEventListener("message", done);
+                        resolve();
+                      };
+                      this.addEventListener("message", done);
+                      original.call(this, message, ...rest);
+                    });
+                    return;
+                  }
                   return original.call(this, message, ...rest);
                 };"""
             )
@@ -288,7 +315,11 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
             measure("HALLMARK_INTERFERON_ALPHA_RESPONSE")
             chosen = page.locator("#evidence").get_by_label("Pathway", exact=True)
             expect(chosen.locator("option")).to_have_count(50)
+            # An arm change while a real H5AD read is waiting must keep the new selection.
+            page.evaluate("window.holdNextMeasurement = true")
             chosen.select_option(label="HALLMARK_INTERFERON_GAMMA_RESPONSE")
+            page.locator("#arm").select_option(index=1)
+            page.evaluate("window.releaseMeasurement()")
             expect(page.locator("#quickFeature option:checked")).to_have_text(
                 "HALLMARK_INTERFERON_GAMMA_RESPONSE"
             )
@@ -299,6 +330,27 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
             # ISG15 is the one matched member in this released six-gene matrix.
             expect(page.locator(".pw-menu option")).to_have_text(["ISG15"])
 
+            # None of the six released marker channels belongs to this Hallmark set.
+            chosen.select_option(label="HALLMARK_ADIPOGENESIS")
+            expect(page.locator("#measurementStatus")).to_contain_text(re.compile("match|measured"))
+            expect(chosen.locator("option:checked")).to_have_text(
+                "HALLMARK_INTERFERON_ALPHA_RESPONSE"
+            )
+            expect(page.locator("#quickFeature option:checked")).to_have_text(
+                "HALLMARK_INTERFERON_ALPHA_RESPONSE"
+            )
+            expect(page.locator(".pw-menu option")).to_have_text(["ISG15"])
+            # A late worker response cannot reopen Pathways after switching sections.
+            page.evaluate("window.holdNextMeasurement = true")
+            chosen.select_option(label="HALLMARK_INTERFERON_GAMMA_RESPONSE")
+            page.get_by_role("button", name="Populations", exact=True).click()
+            page.evaluate("window.releaseMeasurement()")
+            expect(page.locator('[data-layer="composition"]')).to_have_attribute(
+                "aria-pressed", "true"
+            )
+            expect(page.locator("#measurementStatus")).to_have_text("")
+
+            page.get_by_role("button", name="Pathways", exact=True).click()
             for members in (["GZMB", "NKG7"], ["CD79A", "MS4A1"]):
                 page.locator("#editCollection").click()
                 collection = page.get_by_role("dialog", name="Change gene set collection")
@@ -310,7 +362,7 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
                 expect(collection).to_be_hidden()
                 # The second GMT reuses the same name for a different measured
                 # panel. Its predecessor must disappear before it can be selected.
-                expect(page.locator('button[data-layer="composition"]')).to_have_attribute(
+                expect(page.locator('button[data-layer="pathway"]')).to_have_attribute(
                     "aria-pressed", "true"
                 )
                 measure("Measured marker panel")
