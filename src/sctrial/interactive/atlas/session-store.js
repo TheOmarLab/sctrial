@@ -44,8 +44,68 @@ async function sourceValue(source) {
   return {kind: 'launcher', name: source.name, size: source.size, url: source.url, key: await launcherKey(source.session)};
 }
 
+// Some WebKit storage contexts accept standard IndexedDB records but reject File
+// and Blob values. A dedicated worker can read the original bytes synchronously
+// in each request callback, keeping one atomic transaction open for the entire copy.
+const blockSize = 4 * 1024 * 1024;
+if (typeof DedicatedWorkerGlobalScope !== 'undefined' && self instanceof DedicatedWorkerGlobalScope) {
+  self.onmessage = async ({data}) => {
+    let db;
+    try {
+      const {database, id, file, config} = data;
+      db = await requestValue(indexedDB.open(database));
+      const reader = new FileReaderSync();
+      await transaction(db, ['meta', 'studies', 'sources'], 'readwrite', async tx => {
+        const sources = tx.objectStore('sources');
+        for (let offset = 0; offset < file.size; offset += blockSize) {
+          const bytes = reader.readAsArrayBuffer(file.slice(offset, offset + blockSize));
+          await requestValue(sources.add(bytes, [id, offset]));
+        }
+        sources.add({kind: 'fileBlocks', name: file.name, lastModified: file.lastModified,
+          size: file.size, type: file.type, blockSize}, id);
+        tx.objectStore('studies').add(config, id);
+        tx.objectStore('meta').put(id, 'active');
+      });
+      self.postMessage({saved: true});
+    } catch (e) {
+      self.postMessage({error: e.message, name: e.name});
+    } finally {
+      db?.close();
+    }
+  };
+}
+
+async function copyFileBlocks(id, file, config) {
+  const writer = new Worker(import.meta.url, {type: 'module'});
+  try {
+    await new Promise((resolve, reject) => {
+      writer.onmessage = ({data}) => data.saved ? resolve() : reject(new DOMException(data.error, data.name));
+      writer.onerror = event => reject(Error(event.message || 'The local file storage worker could not start.'));
+      writer.postMessage({database: namespace, id, file, config});
+    });
+  } finally {
+    writer.terminate();
+  }
+}
+
+async function restoredSource(sources, id, source) {
+  if (source.kind === 'fileBlocks') {
+    const parts = [];
+    for (let offset = 0; offset < source.size; offset += source.blockSize) {
+      const bytes = await requestValue(sources.get([id, offset]));
+      if (bytes?.byteLength !== Math.min(source.blockSize, source.size - offset))
+        throw Error('The saved H5AD byte blocks are incomplete.');
+      parts.push(new Blob([bytes]));
+    }
+    return new File(parts, source.name, {type: source.type, lastModified: source.lastModified});
+  }
+  if (source.kind !== 'file') return source;
+  return source.file.name === source.name ? source.file
+    : new File([source.file], source.name, {lastModified: source.lastModified});
+}
+
 export function createSessionStore() {
-  let opening = null;
+  let opening = null, fileCapability = null;
   const collectionIds = new WeakMap();
   function newId() {
     return Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
@@ -75,6 +135,24 @@ export function createSessionStore() {
     }).catch(error => { opening = null; throw error; });
     return opening;
   }
+  function supportsFiles(db, file) {
+    if (!fileCapability) {
+      fileCapability = transaction(db, ['sources'], 'readwrite', async tx => {
+        const sources = tx.objectStore('sources');
+        const key = 'probe-' + newId();
+        // Test only storage support here; the saved study always includes every byte.
+        const probe = new File([file.slice(0, 1)], file.name, {lastModified: file.lastModified});
+        await requestValue(sources.add(probe, key));
+        sources.delete(key);
+        return true;
+      }).catch(error => {
+        if (['UnknownError', 'DataCloneError', 'NotSupportedError'].includes(error.name)) return false;
+        fileCapability = null;
+        throw error;
+      });
+    }
+    return fileCapability;
+  }
   async function writeExisting(id, stores, work) {
     if (!id) return false;
     return transaction(await database(), ['studies', ...stores], 'readwrite', async tx => {
@@ -87,11 +165,16 @@ export function createSessionStore() {
     async createStudy(source, config) {
       const id = newId();
       const savedSource = await sourceValue(source);
-      await transaction(await database(), ['meta', 'studies', 'sources'], 'readwrite', tx => {
-        tx.objectStore('studies').add(config, id);
-        tx.objectStore('sources').add(savedSource, id);
-        tx.objectStore('meta').put(id, 'active');
-      });
+      const db = await database();
+      if (source instanceof Blob && !await supportsFiles(db, source)) {
+        await copyFileBlocks(id, source, config);
+      } else {
+        await transaction(db, ['meta', 'studies', 'sources'], 'readwrite', async tx => {
+          await requestValue(tx.objectStore('sources').add(savedSource, id));
+          tx.objectStore('studies').add(config, id);
+          tx.objectStore('meta').put(id, 'active');
+        });
+      }
       rememberTab(id);
       return id;
     },
@@ -115,10 +198,7 @@ export function createSessionStore() {
           requestValue(tx.objectStore('collections').index('study').getAll(id))
         ]);
         if (!storedSource || !config) return null;
-        const source = storedSource.kind === 'file'
-          ? storedSource.file.name === storedSource.name ? storedSource.file
-            : new File([storedSource.file], storedSource.name, {lastModified: storedSource.lastModified})
-          : storedSource;
+        const source = await restoredSource(tx.objectStore('sources'), id, storedSource);
         rememberTab(id);
         const definitions = new Map(collections.map(c => [c.id, c.definitions]));
         const runs = rows.map(entry => {
@@ -157,6 +237,7 @@ export function createSessionStore() {
       if (!id) return;
       await transaction(await database(), ['meta', 'studies', 'sources', 'views', 'runs', 'collections'], 'readwrite', async tx => {
         for (const name of ['studies', 'sources', 'views']) tx.objectStore(name).delete(id);
+        tx.objectStore('sources').delete(IDBKeyRange.bound([id], [id, []]));
         for (const name of ['runs', 'collections']) {
           const rows = tx.objectStore(name);
           const keys = await requestValue(rows.index('study').getAllKeys(id));

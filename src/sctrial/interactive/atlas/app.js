@@ -184,6 +184,16 @@ function sessionReady(library) {
     url.hash = '';
     history.replaceState(history.state, '', url.href);
   }
+  if (library.resultsOnly && !state) {
+    document.body.classList.add('results-only-study');
+    $('sourceLabel').textContent = 'H5AD study';
+    $('atlasTitle').textContent = library.filename;
+    document.title = 'sctrial · ' + library.filename;
+    $('studySubtitle').textContent = 'Stored GSEA results';
+    $('resumeStoredResults').hidden = false;
+    $('openNotes').disabled = false;
+    $('instrument').setAttribute('aria-busy', 'false');
+  }
   sessionStatus('This browser can restore the study and its completed GSEA runs after refresh.', 'saved', library);
   $('sessionNotice').hidden = true;
   checkpoint.schedule();
@@ -683,7 +693,7 @@ function setExpanded(value) {
   if (value) window.scrollTo(0, 0);
 }
 function showModal(id) {
-  if (!state) return;
+  if (!state && !(id === 'notes' && savedLibrary?.resultsOnly)) return;
   if (id === 'populationDialog') updatePopList();
   if (id === 'notes') refreshStudyOverview();
   if (!$(id).open) $(id).showModal();
@@ -786,6 +796,12 @@ function events() {
   $('browseFeatures').addEventListener('click', () => {
     featureBrowser.open(studyLibrary, state.layer === 'expression' ? 'gene' : 'pathway');
   });
+  $('resumeStoredResults').onclick = async () => {
+    try {
+      const saved = await sessionStore.getActive();
+      if (!saved || !await importer.restore(saved)) importer.open();
+    } catch (error) { reportSessionError(error.message); }
+  };
   $('openH5ad').addEventListener('click', () => {
     importer.open();
   });
@@ -968,6 +984,8 @@ function mountStudy(study, points, demo = false, library = null) {
   ) {
     throw Error('This study does not contain a complete two-visit cell map.');
   }
+  document.body.classList.remove('results-only-study');
+  $('resumeStoredResults').hidden = true;
   featureBrowser.close();
   gseaView.close();
   pendingExport?.abort();
@@ -1046,7 +1064,7 @@ function mountStudy(study, points, demo = false, library = null) {
   $('findMeasuredGene').disabled = !library?.allGenes?.length;
   $('editCollection').disabled = !meta.mapping?.layer;
   $('openNotes').disabled = false;
-  $('atlasControls').inert = false;
+  $('atlasControls').inert = document.body.classList.contains('restoring-study');
   for (const button of document.querySelectorAll('button[data-layer]')) {
     const layer = button.dataset.layer;
     button.disabled =
@@ -1110,7 +1128,7 @@ function mountStudy(study, points, demo = false, library = null) {
   render();
   scene.reset();
   $('busy').hidden = true;
-  $('instrument').setAttribute('aria-busy', 'false');
+  $('instrument').setAttribute('aria-busy', String($('atlasControls').inert));
   if (restore) void measureSelection(kind, restore.id);
   if (demo && location.hash === '#arm-change') {
     mapViews.showArmChanges();
@@ -1332,6 +1350,8 @@ async function start() {
       library.sessionId = null;
       savingLibraries.delete(library);
       checkpoint.clear();
+      $('resumeStoredResults').hidden = true;
+      if (library.resultsOnly && !state) $('studySubtitle').textContent = 'Local copy cleared. Open an H5AD to view its results.';
       sessionStatus('Saved session cleared from this device.', 'cleared', library);
     } catch (error) { reportSessionError(error.message); }
   };
@@ -1343,6 +1363,8 @@ async function start() {
     }
     if (saved && initial === mountVersion) {
       checkpoint.suspend(true);
+      document.body.classList.add('restoring-study');
+      $('restoreStatus').hidden = false;
       $('busy').textContent = 'Restoring your saved study…';
       try {
         if (await importer.restore(saved)) {
@@ -1357,7 +1379,13 @@ async function start() {
         return;
       } finally {
         checkpoint.suspend(false);
-        if (state && !state.demo) checkpoint.schedule();
+        document.body.classList.remove('restoring-study');
+        $('restoreStatus').hidden = true;
+        if (state) {
+          $('atlasControls').inert = false;
+          $('instrument').setAttribute('aria-busy', 'false');
+          if (!state.demo) checkpoint.schedule();
+        }
       }
     }
   }

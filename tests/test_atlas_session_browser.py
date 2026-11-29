@@ -42,6 +42,7 @@ def reload_saved(page, title):
     page.on("request", track)
     page.reload()
     expect(page.locator("#atlasTitle")).to_have_text(title, timeout=120_000)
+    expect(page.locator("#instrument")).to_have_attribute("aria-busy", "false", timeout=120_000)
     expect(page.get_by_role("dialog", name="Review your study")).to_be_hidden()
     page.remove_listener("request", track)
     assert not demo_requests
@@ -88,7 +89,7 @@ def test_refresh_restores_native_gene_participant_and_gsea_panels(
 
         choose_population("CTL")
         page.get_by_role("button", name="Gene expression", exact=True).click()
-        gene = page.get_by_label("Gene", exact=True)
+        gene = page.get_by_role("combobox", name="Gene", exact=True)
         gene.select_option(label="GZMB")
         browse = page.get_by_role("combobox", name="Browse by", exact=True)
         browse.select_option("participant")

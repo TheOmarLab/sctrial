@@ -306,3 +306,10 @@
   border: 1px solid var(--stroke);
   border-radius: .35rem;
 }
+
+.restoring-study :is(#atlasControls, #studyStats, #resultStats) {
+  visibility: hidden;
+}
+.results-only-study :is(#atlasControls, .study-footer) {
+  display: none;
+}

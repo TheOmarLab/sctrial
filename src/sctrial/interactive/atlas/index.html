@@ -29,12 +29,14 @@
   </nav>
 </header>
 <main id="instrument" aria-busy="true">
+  <p id="restoreStatus" class="session-notice" role="status" hidden>Restoring your saved study and plot selections…</p>
   <p id="sessionNotice" class="session-notice" role="status" hidden></p>
   <section class="intro" aria-labelledby="atlasTitle">
     <div>
       <div class="kicker"><span class="status-square"></span> <span id="sourceLabel">sctrial</span></div>
       <h1 id="atlasTitle">Cell atlas</h1>
       <p class="subtitle" id="studySubtitle"></p>
+      <button id="resumeStoredResults" type="button" class="ref-button" hidden>Open saved GSEA results</button>
     </div>
     <div class="current-view" id="studyStats" aria-label="Selected map summary" hidden>
       <p id="viewScope" class="view-scope"></p>
