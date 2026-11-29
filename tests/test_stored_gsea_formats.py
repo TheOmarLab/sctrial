@@ -1,5 +1,7 @@
 """Verify native H5AD result layouts against published-study enrichment values."""
 
+import json
+
 import anndata as ad
 import numpy as np
 import pandas as pd
@@ -68,11 +70,41 @@ def check_stored_menu(page, path, tables):
         choice = current.locator(f'optgroup[label*="{record["path"]}"] option').filter(
             has_text=term["label"]
         )
-        current.select_option(choice.get_attribute("value"))
+        value = choice.get_attribute("value")
+        assert json.loads(value) == ["gsea", record["id"], term["id"]]
+        switching_arms = current is not first
+        if switching_arms:
+            # Hold the real second read so the chart cannot pass using the first
+            # arm's selected pathway, which has exactly the same label.
+            page.evaluate(
+                """id => {
+              const post = Worker.prototype.postMessage;
+              Worker.prototype.postMessage = function(message, ...args) {
+                if (message.type === 'storedGsea' && message.resultId === id) {
+                  Worker.prototype.postMessage = post;
+                  window.releaseStudyRead = () => post.call(this, message, ...args);
+                } else post.call(this, message, ...args);
+              };
+            }""",
+                record["id"],
+            )
+        current.select_option(value)
+        if switching_arms:
+            page.wait_for_function("typeof window.releaseStudyRead === 'function'")
+            expect(page.locator("#resultProjection")).to_be_hidden()
+            expect(page.locator("#resultsControls")).to_have_attribute("aria-busy", "true")
+            page.evaluate("window.releaseStudyRead()")
+        expect(page.locator("#resultRecordScope")).to_contain_text(record["path"])
+        expect(page.locator("#resultRecordScope")).to_contain_text(record["scope"]["arm"])
+        expect(page.locator("#resultTerm")).to_have_value(value)
         bars = page.locator("#resultBars [data-ep-plot=bars]")
         bar = bars.get_by_role("button", name=term["label"] + ", NES", exact=False)
         expect(bar).to_have_attribute("aria-pressed", "true")
-        assert float(bar.get_attribute("data-ep-nes")) == pytest.approx(term["nes"])
+        observed = next(
+            row[2] for row in RECORDED if row[:2] == (record["scope"]["arm"], term["label"])
+        )
+        assert term["nes"] == observed
+        assert float(bar.get_attribute("data-ep-nes")) == observed
         current = page.locator("#resultTerm")
         expect(current.locator(options)).to_have_count(total)
 
@@ -144,9 +176,10 @@ def test_discover_every_term_in_stored_result_orientations(atlas_browser, public
         assert table["index"] == [{"id": r["id"], "label": r["label"]} for r in result["rows"]]
         assert len({r["id"] for r in result["rows"]}) == len(result["rows"])
         if result["path"] == "/uns/gsea_missing_nes":
-            source_rows = full[full.arm == result["scope"]["arm"]]
-            assert len(result["rows"]) == len(source_rows)
-            for row, (_, original) in zip(result["rows"], source_rows.iterrows()):
+            source_rows = full[full.arm == result["scope"]["arm"]].set_index("pathway")
+            assert {row["label"] for row in result["rows"]} == set(source_rows.index)
+            for row in result["rows"]:
+                original = source_rows.loc[row["label"]]
                 assert row["nes"] == (None if pd.isna(original.NES) else original.NES)
             continue
         source_paths.append(result["path"])

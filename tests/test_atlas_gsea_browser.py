@@ -8,7 +8,7 @@ chromium_browser = atlas.browser
 public_h5ad = atlas.public_h5ad
 
 
-def test_public_molecular_actions_request_a_source_h5ad(chromium_browser):
+def test_public_molecular_tabs_open_in_place_until_user_chooses_a_file(chromium_browser):
     from playwright.sync_api import expect
 
     with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as ctx:
@@ -28,12 +28,17 @@ def test_public_molecular_actions_request_a_source_h5ad(chromium_browser):
             expect(dialog).to_be_hidden()
 
         expect(entry).to_be_hidden()
-        page.get_by_role("button", name="Gene expression", exact=True).click()
+        expression = page.get_by_role("button", name="Gene expression", exact=True)
+        expression.click()
+        expect(dialog).to_be_hidden()
+        expect(expression).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#pathwayEmpty")).to_contain_text("expression matrix")
+        page.get_by_role("button", name="Open a study with expression").click()
         dismiss_file_picker()
         expect(entry).to_be_hidden()
         pathways = page.get_by_role("button", name="Pathways", exact=True)
         pathways.click()
-        dismiss_file_picker()
+        expect(dialog).to_be_hidden()
         expect(pathways).to_have_attribute("aria-pressed", "true")
         expect(entry).to_be_visible()
         entry.click()

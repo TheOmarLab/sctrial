@@ -96,6 +96,7 @@ export function collectPanelEvidence(
     codes,
     facets,
     exactValues = null,
+    filter = null,
     measurementPending = false,
     measurementError = null
   }
@@ -107,6 +108,7 @@ export function collectPanelEvidence(
     data.arm.length !== n ||
     data.pop.length !== n ||
     (codes && codes.length !== n) ||
+    (filter && filter.codes.length !== n) ||
     (exactValues && exactValues.length !== n)
   )
     throw Error('Panel measurements and map rows are not aligned.');
@@ -156,7 +158,7 @@ export function collectPanelEvidence(
     byIndex.set(index, { ends: [pair.pre, pair.post], acc: [accumulator(), accumulator()] });
   }
   for (let row = 0; row < n; row++) {
-    if (arm > 0 && data.arm[row] !== arm) continue;
+    if ((arm > 0 && data.arm[row] !== arm) || (filter && filter.codes[row] !== filter.code)) continue;
     const bucket = byIndex.get(codes ? codes[row] : 0);
     if (!bucket) continue;
     const v = data.visit[row],
@@ -184,7 +186,7 @@ export function collectPanelEvidence(
   }
   for (const [index, pair] of results) {
     const { ends, acc } = byIndex.get(index);
-    const sameScope = !kind || kind === 'arms';
+    const sameScope = !filter && (!kind || kind === 'arms');
     for (const [v, end] of ends.entries()) {
       const a = acc[v];
       const group = study.groups.find(

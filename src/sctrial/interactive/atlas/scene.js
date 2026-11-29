@@ -271,7 +271,7 @@ export function createScene(
     previousLayers = null,
     indexes = [],
     grid = new Map(),
-    anchors = [],
+    anchorsByVisit = [[], []],
     hitLabels = [],
     summaries = new Map();
   let colorStart = -1;
@@ -412,15 +412,17 @@ export function createScene(
     indexes = [[], []];
     grid = new Map();
     hitLabels = [];
-    const bins = state.study.populations.map(() => new Map());
+    const binsByVisit = indexes.map(() => state.study.populations.map(() => new Map()));
     const allowed = state.visiblePopulations
       ? state.study.populations.map(p => state.visiblePopulations.has(p.id))
       : null;
+    const scope = state.sceneFilter;
     for (let r = 0; r < layout.rows; r++) {
+      if (scope && scope.codes[r] !== scope.code) continue;
       if (arm > 0 && arms[r] !== arm) continue;
       const v = visits[r],
         p = pops[r];
-      if (v > 1 || p >= bins.length || (allowed && !allowed[p])) continue;
+      if (v > 1 || p >= state.study.populations.length || (allowed && !allowed[p])) continue;
       indexes[v].push(r);
       const x = xy[r * 2],
         y = xy[r * 2 + 1],
@@ -430,7 +432,7 @@ export function createScene(
       if (!grid.has(k)) grid.set(k, []);
       grid.get(k).push(r);
       const k2 = (gx >> 1) + (gy >> 1) * 64;
-      const m = bins[p];
+      const m = binsByVisit[v][p];
       let b = m.get(k2);
       if (!b) {
         b = [0, 0, 0];
@@ -442,20 +444,24 @@ export function createScene(
     }
     canvas.dataset.visiblePre = indexes[0].length;
     canvas.dataset.visiblePost = indexes[1].length;
-    anchors = bins.map((bins, p) => {
-      let best = null,
-        local = -1;
-      for (const [key, b] of bins) {
-        let score = b[0];
-        for (const offset of [-65, -64, -63, -1, 1, 63, 64, 65])
-          score += (bins.get(key + offset)?.[0] || 0) * 0.3;
-        if (score > local) {
-          local = score;
-          best = b;
-        }
+    anchorsByVisit = binsByVisit.map(populationBins => populationBins.map(populationAnchor));
+  }
+  function populationAnchor(bins, p) {
+    let best = null,
+      local = -1;
+    for (const [key, b] of bins) {
+      let score = b[0];
+      for (const offset of [-65, -64, -63, -1, 1, 63, 64, 65])
+        score += (bins.get(key + offset)?.[0] || 0) * 0.3;
+      if (score > local) {
+        local = score;
+        best = b;
       }
-      return best ? { p, x: best[1] / best[0], y: best[2] / best[0] } : null;
-    });
+    }
+    return best ? { p, x: best[1] / best[0], y: best[2] / best[0] } : null;
+  }
+  function visitAnchors() {
+    return anchorsByVisit[state.visit === state.study.visits[1].id ? 1 : 0];
   }
   function featureId() {
     return state.layer === 'pathway' ? state.pathway : state.gene;
@@ -519,7 +525,9 @@ export function createScene(
     const nextVisibility = state.visiblePopulations
       ? 'subset:' + state.study.populations.map(p => state.visiblePopulations.has(p.id) ? '1' : '0').join('')
       : 'all';
-    const filterChanged = visibility !== nextVisibility;
+    const filterChanged = visibility !== nextVisibility ||
+      old?.sceneFilter?.codes !== state.sceneFilter?.codes ||
+      old?.sceneFilter?.code !== state.sceneFilter?.code;
     visibility = nextVisibility;
     if (fresh) {
       zoom = 1;
@@ -540,7 +548,7 @@ export function createScene(
       clearHover();
       if (!lensUnit) {
         const index = state.study.populations.findIndex((p) => p.id === state.pop),
-          a = anchors[index];
+          a = visitAnchors()[index];
         if (a) moveLens(projectX(a.x), projectY(a.y));
       }
     }
@@ -602,6 +610,15 @@ export function createScene(
     invalidate();
   }
   function group(p, visit = state.visit) {
+    if (state.sceneFilter) {
+      const stratum = state.scenePanel?.[visit];
+      if (!stratum) return null;
+      const cells = stratum.populationCounts[p];
+      const feature = featureId();
+      const signals = state.study.populations[p].id === state.pop && feature
+        ? { [feature]: { mean: stratum.mean } } : null;
+      return { cells, fraction: stratum.totalCells ? cells / stratum.totalCells : null, signals };
+    }
     return summaries.get([state.arm, visit, state.study.populations[p].id].join('|'));
   }
   function alphaMix() {
@@ -653,7 +670,7 @@ export function createScene(
   function drawLabels(g, now) {
     hitLabels = [];
     const selected = state.study.populations.findIndex((p) => p.id === state.pop);
-    const ranked = anchors
+    const ranked = visitAnchors()
       .filter(Boolean)
       .filter((a) => (group(a.p)?.cells || 0) > 0)
       .sort(
@@ -883,7 +900,10 @@ export function createScene(
       onCamera({ zoom, panX, panY });
       if (t >= 1) flight = null;
     }
-    const size = clamp(2.75 * Math.pow(Math.min(width, height) / 520, 0.2) * Math.pow(zoom, 0.55), 1.9, 10);
+    // Keep point diameters comparable across the two visits of a filtered group.
+    const largestVisit = Math.max(1, indexes[0].length, indexes[1].length);
+    const diameter = state.sceneFilter ? clamp(95 / Math.sqrt(largestVisit), 2.75, 5.5) : 2.75;
+    const size = clamp(diameter * Math.pow(Math.min(width, height) / 520, 0.2) * Math.pow(zoom, 0.55), 1.9, 10);
     const mix = colorMix(now);
     if (mix >= 1) {
       colorStart = -1;
@@ -1064,7 +1084,7 @@ export function createScene(
   }
   function focusPopulation() {
     if (!state?.points) return;
-    const a = anchors[state.study.populations.findIndex((p) => p.id === state.pop)];
+    const a = visitAnchors()[state.study.populations.findIndex((p) => p.id === state.pop)];
     if (a) centerOn(a.x, a.y, 2.1);
   }
   listen(canvas, 'dblclick', (e) => {

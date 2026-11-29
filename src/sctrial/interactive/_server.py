@@ -9,8 +9,9 @@ import re
 import secrets
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from importlib.resources import files
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
+from ._export import PendingDownloads, StudyDownload
 from ._study import LocalStudy
 
 
@@ -28,6 +29,7 @@ class WorkspaceServer(ThreadingHTTPServer):
         atlas_page = self.atlas.joinpath("index.html").read_bytes()
         self.document = atlas_page
         self.workbook = document
+        self.downloads = PendingDownloads()
         self.file_stamp = None
         if study is not None:
             info = study.path.stat()
@@ -43,6 +45,10 @@ class WorkspaceServer(ThreadingHTTPServer):
         super().__init__(("127.0.0.1", port), WorkspaceHandler)
         self.host_header = f"127.0.0.1:{self.server_port}"
         self.origin = f"http://{self.host_header}"
+
+    def server_close(self) -> None:
+        self.downloads.close()
+        super().server_close()
 
 
 class WorkspaceHandler(BaseHTTPRequestHandler):
@@ -97,6 +103,9 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _source_changed(self, info: os.stat_result) -> bool:
+        return (info.st_ino, info.st_size, info.st_mtime_ns) != self.server.file_stamp
+
     def _source(self, head_only: bool = False) -> None:
         # Browser workers read only the required byte ranges of the launcher file.
         study = self.server.study
@@ -106,7 +115,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         try:
             with study.path.open("rb") as source:
                 info = os.fstat(source.fileno())
-                if (info.st_ino, info.st_size, info.st_mtime_ns) != self.server.file_stamp:
+                if self._source_changed(info):
                     self._json(409, {"error": "The source file changed. Reopen the study."})
                     return
                 size = info.st_size
@@ -145,6 +154,69 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         except (BrokenPipeError, ConnectionResetError):
             pass
 
+    def _prepare_download(self, study: LocalStudy) -> None:
+        if self.headers.get_content_type() != "application/octet-stream":
+            self._json(415, {"error": "Send HDF5 export pages as binary data."})
+            return
+        try:
+            info = study.path.stat()
+            if self._source_changed(info):
+                self._json(409, {"error": "The source file changed. Reopen the study."})
+                return
+            item = StudyDownload.read(
+                self.rfile, int(self.headers.get("Content-Length", 0)), info.st_size
+            )
+            token = self.server.downloads.add(item)
+            self._json(200, {"url": "/local/h5ad/download/" + token})
+        except ValueError as error:
+            self._json(400, {"error": str(error)})
+        except OSError:
+            self._json(409, {"error": "The launcher could not prepare the download."})
+
+    def _download(self, token: str) -> None:
+        # Native browser downloads cannot set request headers. The authenticated
+        # POST issued this one-time token for an attachment on this loopback server.
+        study = self.server.study
+        if study is None:
+            self._json(404, {"error": "No local file is open."})
+            return
+        item = self.server.downloads.take(token)
+        if item is None:
+            self._json(404, {"error": "This H5AD download expired. Download the study again."})
+            return
+        started = False
+        try:
+            path = study.path
+            with path.open("rb") as source:
+                if self._source_changed(os.fstat(source.fileno())):
+                    self._json(409, {"error": "The source file changed. Reopen the study."})
+                    return
+                name = path.stem.removesuffix("_with_gsea") + "_with_gsea.h5ad"
+                self.send_response(200)
+                self.send_header(
+                    "Content-Disposition", "attachment; filename*=UTF-8''" + quote(name, safe="")
+                )
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(item.size))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.end_headers()
+                started = True
+                sent = 0
+                for block in item.chunks(source):
+                    sent += len(block)
+                    if sent == item.size and self._source_changed(os.fstat(source.fileno())):
+                        raise OSError("The source file changed during export.")
+                    self.wfile.write(block)
+        except OSError:
+            if started:
+                self.close_connection = True
+            else:
+                self._json(409, {"error": "The source file could not be read. Reopen the study."})
+        finally:
+            item.patches.close()
+
     def do_HEAD(self) -> None:
         if not self._trusted(api=True):
             return
@@ -155,6 +227,11 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         route = urlsplit(self.path).path
+        download = re.fullmatch(r"/local/h5ad/download/([A-Za-z0-9_-]{43})", route)
+        if download:
+            if self._trusted():
+                self._download(download[1])
+            return
         if not self._trusted(api=route.startswith("/local/")):
             return
         if route in {"/", "/index.html"}:
@@ -200,6 +277,9 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             return
         if self.server.study is None:
             self._json(404, {"error": "Launch the worksheet with an H5AD to use local model fits."})
+            return
+        if urlsplit(self.path).path == "/local/h5ad/export":
+            self._prepare_download(self.server.study)
             return
         actions = {
             "/local/study": self.server.study.prepare,

@@ -58,6 +58,26 @@ function workerClient(onProgress) {
   };
 }
 
+async function readStoredResult(client, resultId) {
+  const record = await client.request('storedGsea', {resultId});
+  if (record.hasStoredCurves)
+    record.readCurve = rowId => client.request('storedGseaCurve', {resultId, rowId});
+  return record;
+}
+
+async function exportH5ad(file, runs, progress, signal) {
+  signal.throwIfAborted();
+  const writer = workerClient(progress);
+  const stop = () => writer.close();
+  signal.addEventListener('abort', stop, { once: true });
+  try {
+    return await writer.request('exportH5ad', { file, runs });
+  } finally {
+    signal.removeEventListener('abort', stop);
+    writer.close();
+  }
+}
+
 // Isolate permutation runs so stopping GSEA preserves the open atlas and its map worker.
 export function createGseaClient(file = null, config = null) {
   let client = null,
@@ -851,6 +871,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
       if (epoch !== active) return;
       const ranked = result.ranking?.genes || [];
       const current = worker;
+      const sourceFile = file;
       const session =
         config.layer ||
         ranked.length ||
@@ -859,12 +880,14 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
         result.mapFacetColumns.length || schema.storedGsea?.length
           ? {
               request: (type, args) => current.request(type, args),
+              filename: sourceFile.name,
+              exportH5ad: (runs, progress, signal) => exportH5ad(sourceFile, runs, progress, signal),
               close: () => current.close(),
               analysis: createGseaClient(file, config),
               editable: true,
               includeArtifacts: config.includeArtifacts,
               storedGsea: schema.storedGsea || [],
-              readStoredGsea: (resultId) => current.request('storedGsea', { resultId }),
+              readStoredGsea: (resultId) => readStoredResult(current, resultId),
               species,
               collectionId: choice,
               mapParticipants: result.mapParticipants,
@@ -899,7 +922,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {} })
   ui.openStored.onclick = () => {
     const source = worker;
     if (source && schema?.storedGsea?.length)
-      openStored(schema.name, schema.storedGsea, id => source.request('storedGsea', {resultId: id}));
+      openStored(schema.name, schema.storedGsea, id => readStoredResult(source, id));
   };
   ui.form.addEventListener('submit', build);
   ui.close.onclick = ui.cancel.onclick = dismiss;

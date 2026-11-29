@@ -576,19 +576,30 @@ export async function createPairedRankingSession(reader, config) {
   const cells = selectCells(reader.schema, config, data, false);
   const variables = variableReader(reader, config);
   const unit = normalizationUnits[config.normalization];
-  let cachedField;
+  const facetSource = observationFacets(reader, cells, config);
+  const cachedFields = new Map();
+  async function fieldCodes(field) {
+    if (!cachedFields.has(field.column)) {
+      const data = await facetSource.readMapFacet(field.column);
+      cachedFields.set(field.column, data);
+    }
+    const { labels, codes } = cachedFields.get(field.column);
+    const code = field.code;
+    if (!Number.isInteger(code) || code < -1 || code >= labels.length ||
+        (code === -1 ? !codes.includes(-1) : labels[code] !== field.label))
+      throw Error('The selected map field no longer matches the study.');
+    return codes;
+  }
   return {async pairedRanking(options, report = () => {}) {
+    if (options.analysisScope !== 'overall' && options.populationLabel != null) {
+      const population = cells.populations.find(item => item.label === options.populationLabel);
+      if (!population) throw Error('The selected cell type is absent from this run’s population mapping and visit pair.');
+      options = { ...options, population: population.id };
+    }
     const field = options.fieldScope;
     if (field) {
-      if (!cachedField || cachedField.column !== field.column) {
-        const data = await observationFacets(reader, cells, config).readMapFacet(field.column);
-        cachedField = { ...data, column: field.column };
-      }
-      const code = field.code;
-      if (!Number.isInteger(code) || code < -1 || code >= cachedField.labels.length ||
-          (code === -1 ? !cachedField.codes.includes(-1) : cachedField.labels[code] !== field.label))
-        throw Error('The selected map field no longer matches the study.');
-      options = { ...options, fieldCodes: cachedField.codes };
+      options = { ...options, fieldCodes: await fieldCodes(field) };
+      if (field.and) options.secondFieldCodes = await fieldCodes(field.and);
     }
     return pairedGeneRanking(reader, config, cells, variables, unit, options, report);
   }};
@@ -687,6 +698,54 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
     if (!includeArtifacts && artifacts === undefined) artifacts = reader.artifactMask(config.layer);
     return rankedCatalog(names, moments, artifacts, { metric, includeArtifacts, n, unit });
   }
+  async function scopedMembers({members, population, codes, code}) {
+    const pop = cells.populations.findIndex(p => p.id === population);
+    if (pop < 0 || codes?.length !== cells.rows.length || !Number.isInteger(code))
+      throw Error('This grouping no longer matches the observations in the open study.');
+    const {index} = await variables();
+    const indices = members.map(gene => index.get(gene));
+    if (!indices.length || indices.some(column => !Number.isInteger(column) || column < 0))
+      throw Error('The pathway members do not match the selected expression matrix.');
+    const selected = [];
+    for (let i = 0; i < cells.rows.length; i++)
+      if (cells.popCodes[i] === pop && codes[i] === code) selected.push(i);
+    const groups = cells.arms.map(() => ['pre', 'post'].map(() =>
+      ({cells: 0, sums: new Float64Array(indices.length)})));
+    if (selected.length) {
+      const totals = moments?.totals;
+      let rowsRead = 0;
+      await reader.readExpression({
+        layer: config.layer,
+        rows: Uint32Array.from(selected, i => cells.rows[i]),
+        indices,
+        libraryTotals: totals && Float64Array.from(selected, i => totals[i]),
+        scale: config.normalization === 'counts' ? 'counts' : 'stored',
+        onBlock({offset, rowCount, values}) {
+          if (offset !== rowsRead || values.length !== rowCount * indices.length)
+            throw Error('The expression block does not match the selected observations.');
+          for (let r = 0; r < rowCount; r++) {
+            const i = selected[offset + r];
+            const arm = cells.armCodes[i], visit = cells.visitCodes[i];
+            for (const scope of cells.scopeIndices[arm]) {
+              const group = groups[scope][visit];
+              group.cells++;
+              for (let j = 0; j < indices.length; j++) {
+                const value = values[r * indices.length + j];
+                if (!Number.isFinite(value) || value < 0) throw Error('Choose a nonnegative expression matrix.');
+                group.sums[j] += value;
+              }
+            }
+          }
+          rowsRead += rowCount;
+        }
+      });
+      if (rowsRead !== selected.length) throw Error('The selected expression rows are incomplete.');
+    }
+    return groups.flatMap((pair, arm) => pair.map((group, visit) => ({
+      arm: cells.arms[arm].id, visit: visit ? 'post' : 'pre', cells: group.cells,
+      memberMeans: group.cells ? group.sums.map(sum => sum / group.cells) : null
+    })));
+  }
   async function measure(request, report = () => {}) {
     if (!['gene', 'pathway'].includes(request.kind)) throw Error('Choose a gene or a pathway.');
     const isGene = request.kind === 'gene';
@@ -714,7 +773,7 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
       ({ arm, visit, population, signal: signals[feature.id] })) };
   }
   return {
-    rankGenes, measure,
+    rankGenes, measure, scopedMembers,
     readMapSignal: async (feature) => (await measure(feature)).exactValues,
     ...observationFacets(reader, cells, config),
     pairedRanking: (options, report = () => {}) =>

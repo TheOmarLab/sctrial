@@ -4,7 +4,7 @@ import { storedGseaCatalog } from './stored-gsea.js';
 
 let mountSerial = 0;
 let library;
-function hdf5Library() {
+export function hdf5Library() {
   if (!library) {
     library = h5wasm.ready
       .then(async (module) => {
@@ -34,7 +34,7 @@ const dimension = (value) => {
 
 // A local CLI session supplies an authenticated, loopback-only range endpoint.
 // A dropped File uses WORKERFS directly. Neither path materializes the whole file.
-function rangeReader(source) {
+export function localStudyEndpoint(source) {
   const endpoint = new URL(source.url, self.location.href);
   if (
     endpoint.origin !== self.location.origin ||
@@ -44,6 +44,11 @@ function rangeReader(source) {
     !source.session
   )
     throw Error('Invalid local H5AD endpoint.');
+  return endpoint;
+}
+
+export function rangeReader(source) {
+  const endpoint = localStudyEndpoint(source);
   const blockSize = 1024 * 1024,
     cache = new Map();
   const size = dimension(source.size);
@@ -267,7 +272,10 @@ function matrixLayout(node) {
   return { node, encoding, shape };
 }
 
+// H5AD inputs are read-only. Every gene block and scope can share the validated sparse index.
+const sparseIndex = new WeakMap();
 function sparseArrays(layout) {
+  if (sparseIndex.has(layout)) return sparseIndex.get(layout);
   const { node, shape, encoding } = layout;
   const pointers = node.get('indptr').value,
     indices = node.get('indices'),
@@ -289,7 +297,9 @@ function sparseArrays(layout) {
     if (dimension(pointers[i]) < Number(pointers[i - 1]))
       throw Error('Invalid sparse matrix row or column pointers.');
   }
-  return { pointers, indices, data };
+  const arrays = { pointers, indices, data };
+  sparseIndex.set(layout, arrays);
+  return arrays;
 }
 
 function checkScalar(value, counts) {
@@ -638,6 +648,7 @@ export async function openH5ad(source) {
       readColumn,
       listStoredGsea: () => stored.descriptors,
       readStoredGsea: stored.read,
+      readStoredGseaCurve: stored.readCurve,
       studyMetadata() {
         if (metadata) return metadata;
         const declared = declaredStudyMetadata(handle, module, withBudget);

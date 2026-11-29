@@ -55,10 +55,15 @@ export function createImportedResults() {
     if (!session) return;
     const revision = ++generation;
     status.textContent = 'Reading stored result…';
+    if (id !== active?.id) {
+      plot.hidden = pages.hidden = true;
+      el('.im-record-scope').textContent = '';
+    }
     try {
       const record = await load(session, id);
       if (revision !== generation) return;
       active = record;
+      plot.hidden = false;
       const i = Math.max(0, record.rows.findIndex(row => row.id === rowId));
       term = record.rows[i]?.id;
       offset = pageSize * Math.floor(i / pageSize);

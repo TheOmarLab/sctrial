@@ -117,10 +117,7 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
     return split.value === 'visit' || active !== arms[0] || arms.length === 1 ? [active] : arms.slice(1);
   }
   function readValues(arm, visit) {
-    const group = state.study.groups.find(
-      (g) => g.population === state.pop && g.arm === arm.id && g.visit === visit.id
-    );
-    return group?.cells ? group.signals?.[model.feature.id]?.memberMeans : null;
+    return model.valuesFor(arm.id, visit.id);
   }
   function setSelected(gene) {
     selected = gene || '';
@@ -342,7 +339,7 @@ export function createMemberPlots(root, { onChoose, onChartChange }) {
       allGroups.length;
     title.textContent = model.feature.label;
     const pop = state.study.populations.find((p) => p.id === state.pop)?.label;
-    scope.textContent = [pop, nf.format(model.entries.length) + ' measured genes']
+    scope.textContent = [pop, model.focus, nf.format(model.entries.length) + ' measured genes']
       .filter(Boolean)
       .join(' · ');
     legend.replaceChildren();

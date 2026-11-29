@@ -206,9 +206,11 @@ function nice(value) {
 }
 // Coordinate bins have one physical side length. The denominator is every captured cell
 // in that facet and visit, regardless of which cell types are drawn on the map.
-function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex) {
-  const groups = new Map();
-  for (const facet of facets) groups.set(Number(facet?.id ?? 0), { totals: [0, 0], bins: new Map() });
+function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex, filter) {
+  const facetIds = new Set(facets.map(facet => Number(facet?.id ?? 0)));
+  // The coordinate bins and color limits are shared across browser values and
+  // panels. Each individual facet, value and visit has its own denominator.
+  const strata = new Map();
   const xspan = layout.xDomain[1] - layout.xDomain[0],
     yspan = layout.yDomain[1] - layout.yDomain[0];
   const x0 = bounds.xDomain[0],
@@ -220,8 +222,16 @@ function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex)
     height = Math.max(1, Math.ceil(dy / side));
   for (let row = 0; row < data.pop.length; row++) {
     if (activeArm > 0 && activeArm !== data.arm[row]) continue;
-    const group = groups.get(codes ? codes[row] : 0);
-    if (!group) continue;
+    const facetId = codes ? codes[row] : 0;
+    if (!facetIds.has(facetId)) continue;
+    const scope = filter ? filter.codes[row] : 0;
+    let groups = strata.get(scope);
+    if (!groups) strata.set(scope, groups = new Map());
+    let group = groups.get(facetId);
+    if (!group) {
+      group = { totals: [0, 0], bins: new Map() };
+      groups.set(facetId, group);
+    }
     const visit = data.visit[row];
     group.totals[visit]++;
     if (data.pop[row] !== focusIndex) continue;
@@ -239,20 +249,22 @@ function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex)
   }
   let maximum = 0,
     maxDifference = 0;
-  for (const group of groups.values()) {
-    const { totals, bins } = group;
-    group.integral = totals[0] && totals[1] ? 0 : null;
-    for (const bin of bins.values()) {
-      const pre = totals[0] ? (100 * bin[0]) / totals[0] : null,
-        post = totals[1] ? (100 * bin[1]) / totals[1] : null;
-      maximum = Math.max(maximum, pre ?? 0, post ?? 0);
-      if (pre !== null && post !== null) {
-        maxDifference = Math.max(maxDifference, Math.abs(post - pre));
-        group.integral += post - pre;
+  for (const groups of strata.values()) {
+    for (const group of groups.values()) {
+      const { totals, bins } = group;
+      group.integral = totals[0] && totals[1] ? 0 : null;
+      for (const bin of bins.values()) {
+        const pre = totals[0] ? (100 * bin[0]) / totals[0] : null,
+          post = totals[1] ? (100 * bin[1]) / totals[1] : null;
+        maximum = Math.max(maximum, pre ?? 0, post ?? 0);
+        if (pre !== null && post !== null) {
+          maxDifference = Math.max(maxDifference, Math.abs(post - pre));
+          group.integral += post - pre;
+        }
       }
     }
   }
-  return { groups, width, side, x0, y0, maximum, maxDifference };
+  return { strata, width, side, x0, y0, maximum, maxDifference };
 }
 function signed(n) {
   return (n > 0 ? '+' : '') + tick(n);
@@ -317,6 +329,7 @@ export function createMapViews({
     data,
     source,
     config = initial(),
+    browse = null,
     draftData = null,
     fieldTask = 0,
     loading = false,
@@ -606,8 +619,10 @@ export function createMapViews({
       })
       .finally(() => {
         entry.loading = false;
-        if (exactCache === entry && state && !host.hidden && currentSignal?.feature.id === feature.id)
-          buildPanels();
+        if (exactCache === entry && currentSignal?.feature.id === feature.id) {
+          if (state && browse && config.mode === 'single') buildFocus();
+          else if (state && !host.hidden) buildPanels();
+        }
       });
     return null;
   }
@@ -615,6 +630,23 @@ export function createMapViews({
   function panelTitle(facet, visit) {
     const visitName = state.study.visits[visit].label;
     return facet ? facet.label + ' · ' + visitName : visitName;
+  }
+  function buildFocus() {
+    const facet = { id: String(browse.code), label: browse.label };
+    currentSignal = signal();
+    const feature = currentSignal?.feature;
+    const values = exactFor(feature, browse.kind);
+    const pair = collectPanelEvidence(state, getData(), {
+      mode: 'single', field: browse.field, kind: browse.kind, codes: browse.codes, facets: [facet],
+      exactValues: values,
+      measurementPending: Boolean(feature && exactCache?.feature === feature && exactCache.loading),
+      measurementError: feature && exactCache?.feature === feature ? exactCache.error : null
+    }).get(browse.code);
+    selectedPanel = {
+      ...pair, key: JSON.stringify([browse.id, browse.code, state.arm, state.visit, state.pop, state.layer, feature?.id]),
+      visit: state.visit, display: 'cells', browseGroup: browse, label: pair.scopeLabel
+    };
+    onPanelChange(selectedPanel, { activate: false });
   }
   function buildPanels() {
     const d = getData(),
@@ -632,22 +664,10 @@ export function createMapViews({
             ? d.arm
             : null;
     const selected = config.facets && new Set(config.facets);
-    let present = null;
-    if (config.focusOnly && activeArm > 0 && codes) {
-      present = new Set();
-      for (let r = 0; r < codes.length; r++)
-        if (d.arm[r] === activeArm) present.add(codes[r]);
-    }
-    const all = kind
-      ? rowsFor(kind).filter(
-          (r) =>
-            (!selected || selected.has(r.id)) && (!present || present.has(Number(r.id))) &&
-            (kind !== 'arms' || activeArm <= 0 || Number(r.id) === activeArm)
-        )
-      : [null];
-    const size = config.focusOnly ? 1 : both && !changeView ? 3 : 6;
-    if (config.focusOnly) page = Math.max(0, all.findIndex((r) => r.id === selectedFacet));
-    else page = Math.min(page, Math.max(0, Math.ceil(all.length / size) - 1));
+    const all = kind ? rowsFor(kind).filter(r => (!selected || selected.has(r.id)) &&
+      (kind !== 'arms' || activeArm <= 0 || Number(r.id) === activeArm)) : [null];
+    const size = both && !changeView ? 3 : 6;
+    page = Math.min(page, Math.max(0, Math.ceil(all.length / size) - 1));
     sliderLevels = kind ? all : [];
     sliderPageSize = size;
     const currentFacets = all.slice(page * size, (page + 1) * size);
@@ -663,8 +683,6 @@ export function createMapViews({
               state.study.visits.findIndex((v) => v.id === state.visit)
             )
           ];
-    ui.grid.classList.toggle('mv-roomy', all.length * visits.length <= 2);
-    ui.grid.classList.toggle('mv-single', all.length * visits.length === 1);
     for (const facet of currentFacets) {
       const byVisit = [];
       for (const v of visits) {
@@ -674,6 +692,8 @@ export function createMapViews({
       }
       groups.set(facet === null ? 0 : Number(facet.id), byVisit);
     }
+    ui.grid.classList.toggle('mv-roomy', panels.length <= 2);
+    ui.grid.classList.toggle('mv-single', panels.length === 1);
     const selectedPops = config.populationIds && new Set(config.populationIds);
     const visible = state.study.populations.map((p) => !selectedPops || selectedPops.has(p.id));
     // A group or cell-type change refits once. Both visits and every selected
@@ -689,7 +709,7 @@ export function createMapViews({
     for (let r = 0; r < d.x.length; r++) {
       if (activeArm > 0 && d.arm[r] !== activeArm) continue;
       const code = codes ? codes[r] : 0;
-      const p = groups.get(code)?.[d.visit[r]];
+      const p = !browse || browse.codes[r] === browse.code ? groups.get(code)?.[d.visit[r]] : null;
       if (p) p.total++;
       if (!visible[d.pop[r]]) continue;
       if (p) p.rows.push(r);
@@ -718,7 +738,7 @@ export function createMapViews({
       cameraReset();
     }
     currentSignal = signal();
-    const values = exactFor(currentSignal?.feature, kind);
+    const values = exactFor(currentSignal?.feature, browse?.kind || kind);
     const pairs = collectPanelEvidence(state, d, {
       mode: config.mode,
       field: config.field,
@@ -730,7 +750,7 @@ export function createMapViews({
       ),
       measurementError:
         currentSignal && exactCache?.feature === currentSignal.feature ? exactCache.error : null,
-      exactValues: values
+      exactValues: values, filter: browse
     });
     const modelKey = JSON.stringify([
       state.arm,
@@ -738,7 +758,8 @@ export function createMapViews({
       config.mode,
       config.field,
       config.facets,
-      config.populationIds
+      config.populationIds,
+      browse?.id
     ]);
     if (display !== 'cells' && (densityKey !== modelKey || !densityModel)) {
       densityKey = modelKey;
@@ -749,9 +770,11 @@ export function createMapViews({
         codes,
         all,
         activeArm,
-        state.study.populations.findIndex((p) => p.id === state.pop)
+        state.study.populations.findIndex((p) => p.id === state.pop),
+        browse
       );
     }
+    if (display !== 'cells') densityModel.groups = densityModel.strata.get(browse?.code ?? 0) || new Map();
     host.dataset.display = display;
     for (const button of ui.displays.querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.dataset.mvDisplay === display));
@@ -799,7 +822,7 @@ export function createMapViews({
       kind === 'fieldValues' ? config.field + (both ? ' × visit' : '') : modes[config.mode];
     const armLabel = state.study.arms[Math.max(0, activeArm)].label;
     ui.scope.textContent =
-      armLabel +
+      (browse ? browse.scopeLabel + ' · ' : '') + armLabel +
       ' · ' +
       (config.populationIds
         ? count.format(config.populationIds.length) + ' selected cell types'
@@ -810,6 +833,7 @@ export function createMapViews({
       ...panels.map((p) => {
         const card = tag('figure', null, 'mv-panel');
         card.dataset.visit = state.study.visits[p.visit].id;
+        if (browse) card.dataset.browseValue = browse.label;
         if (kind === 'arms') card.dataset.arm = state.study.arms[Number(p.facet.id)]?.id;
         if (kind === 'participants') card.dataset.participant = p.facet.label;
         if (kind === 'fieldValues') {
@@ -827,8 +851,10 @@ export function createMapViews({
         const pair = pairs.get(Number(p.facet?.id ?? 0));
         p.summary = {
           ...pair,
+          browseGroup: browse,
+          scopeLabel: [browse?.scopeLabel, pair.scopeLabel].filter(Boolean).join(' · '),
           key: JSON.stringify([
-            config.mode,
+            browse?.id, browse?.code, config.mode,
             config.field,
             p.facet?.id ?? null,
             state.study.visits[p.visit].id,
@@ -850,7 +876,7 @@ export function createMapViews({
           const bins = densityModel.groups.get(Number(p.facet?.id ?? 0));
           canvas.dataset.binSize = String(densityModel.side);
           canvas.dataset.binScale = String(changeView ? densityModel.maxDifference : densityModel.maximum);
-          canvas.dataset.binnedChange = Number.isFinite(bins.integral) ? String(bins.integral) : '';
+          canvas.dataset.binnedChange = Number.isFinite(bins?.integral) ? String(bins.integral) : '';
         }
         canvas.tabIndex = 0;
         canvas.setAttribute('role', 'img');
@@ -894,7 +920,7 @@ export function createMapViews({
       ui.ruler.replaceChildren();
     }
     ui.hit.textContent = '';
-    ui.paging.hidden = config.focusOnly || !kind || all.length <= size;
+    ui.paging.hidden = !kind || all.length <= size;
     ui.prev.disabled = page === 0;
     ui.next.disabled = (page + 1) * size >= all.length;
     ui.page.textContent =
@@ -1151,7 +1177,7 @@ export function createMapViews({
     field.hidden = active;
     const visitChanged = lastVisit !== state.visit;
     lastVisit = state.visit;
-    if (!active) {
+    if (!active && !browse) {
       if (selectedPanel) {
         selectedPanel = null;
         onPanelChange(null, { activate: false });
@@ -1159,6 +1185,7 @@ export function createMapViews({
       return;
     }
     const key = JSON.stringify([
+      browse?.id, browse?.code,
       state.arm,
       bothVisits(config.mode) && displayedMode() !== 'change' ? 'both' : state.visit,
       state.layer,
@@ -1175,7 +1202,8 @@ export function createMapViews({
           );
     if (key !== viewKey || (currentSignal?.feature ?? null) !== (selectedFeature ?? null)) {
       viewKey = key;
-      buildPanels();
+      if (active) buildPanels();
+      else buildFocus();
     } else if (visitChanged && bothVisits(config.mode) && displayedMode() !== 'change') {
       const counterpart = panels.find(
         (p) => (p.facet?.id ?? null) === selectedFacet && p.visit === selectedVisit()
@@ -1187,6 +1215,7 @@ export function createMapViews({
     close();
     source = data = state = null;
     config = initial();
+    browse = null;
     populationDisplay = 'density';
     selectedPanel = selectedFacet = exactCache = densityModel = null;
     sliderLevels = [];
@@ -1219,20 +1248,24 @@ export function createMapViews({
       field: kind === 'fieldValues' ? ui.column.value : '',
       fieldData: kind === 'fieldValues' ? draftData : null
     };
+    if (browse?.kind === kind && (kind !== 'fieldValues' || browse.field === config.field)) browse = null;
     applyConfig(kind === 'arms' && dimension(old) !== 'arms');
   };
-  function applyConfig(resetArm) {
+  function applyConfig(resetArm, preserveLayout = false) {
     const mode = config.mode;
-    page = 0;
     viewKey = '';
     close();
-    fitBounds = fitArm = null;
-    trigger.setAttribute('aria-pressed', String(mode !== 'single' || config.populationIds !== null));
+    if (!preserveLayout) {
+      page = 0;
+      fitBounds = fitArm = null;
+      densityKey = '';
+    }
+    trigger.setAttribute('aria-pressed', String(mode !== 'single' || config.populationIds !== null || Boolean(browse)));
     trigger.title =
       modes[mode] +
       (config.populationIds
         ? ' · ' + count.format(config.populationIds.length) + ' selected cell types'
-        : ' · All cell types');
+        : ' · All cell types') + (browse ? ' · ' + browse.scopeLabel : '');
     onChange({
       mode,
       active: mode !== 'single',
@@ -1245,6 +1278,7 @@ export function createMapViews({
     if (!state || state.study.arms.length < 3) return false;
     const preferred = state.study.arms.findIndex((a) => a.id === 'combo');
     selectedFacet = String(preferred > 0 ? preferred : 1);
+    browse = null;
     config = { ...initial(), mode: 'armVisit' };
     populationDisplay = 'change';
     applyConfig(true);
@@ -1282,65 +1316,86 @@ export function createMapViews({
     cameraReset();
     queueDraw();
   };
+  function selectPanelGroup(id) {
+    if (config.mode === 'single') return false;
+    const index = sliderLevels.findIndex((row) => row.id === String(id));
+    if (index < 0) return false;
+    selectedFacet = String(id);
+    const nextPage = Math.floor(index / sliderPageSize);
+    if (nextPage !== page) {
+      page = nextPage;
+      buildPanels();
+    }
+    const panel =
+      panels.find((p) => p.facet?.id === selectedFacet && p.visit === selectedVisit()) ||
+      panels.find((p) => p.facet?.id === selectedFacet);
+    if (!panel) return false;
+    selectPanel(panel, true);
+    return true;
+  }
+  function splitGroup() {
+    const kind = dimension(config.mode);
+    if (!kind) return null;
+    const id = kind === 'participants' ? 'participant' : kind === 'fieldValues' ? 'obs:' + config.field : 'arm';
+    return { id, items: sliderLevels, value: selectedFacet, focused: false };
+  }
   return {
     open,
     showArmChanges,
     get showingChange() {
       return config.mode !== 'single' && displayedMode() === 'change';
     },
-    showVisitDensity() {
-      populationDisplay = 'density';
-      viewKey = '';
-      setState(state);
+    get usesSingleScene() {
+      return Boolean(browse && config.mode === 'single');
     },
+    get sceneFilter() {
+      return config.mode === 'single' ? browse : null;
+    },
+    get splitGroup() {
+      return splitGroup();
+    },
+    selectPanelGroup,
     get contrastGroup() {
-      const kind = dimension(config.mode);
-      if (!kind) return null;
-      const id = kind === 'participants' ? 'participant' : kind === 'fieldValues' ? 'obs:' + config.field : 'arm';
-      return { id, items: sliderLevels, focused: Boolean(config.focusOnly) };
+      if (browse) return { id: browse.id, items: browse.items, value: String(browse.code), focused: true };
+      return splitGroup();
     },
     async browseDimension(id, stillCurrent) {
+      if (browse?.id === id) return;
       const participant = id === 'participant';
       const fieldName = participant ? '' : id.slice(4);
-      if ((participant && dimension(config.mode) === 'participants') ||
-          (!participant && dimension(config.mode) === 'fieldValues' && config.field === fieldName)) return;
-      const prior = config;
-      const study = state.study;
-      const fieldData = participant ? null : await state.readMapFacet(fieldName);
+      const kind = participant ? 'participants' : 'fieldValues';
+      if (dimension(config.mode) === kind && (participant || config.field === fieldName)) return;
+      const prior = config, study = state.study;
+      const payload = participant ? state.mapParticipants : await state.readMapFacet(fieldName);
       if (!stillCurrent() || prior !== config || study !== state.study) return;
-      const values = participant ? state.mapParticipants : fieldData;
-      if (!values || values.codes.length !== study.map.rows)
+      if (!payload || payload.codes.length !== study.map.rows)
         throw Error('Group labels are not aligned to the cells in this map.');
-      // A single map stays single when browsing a participant or another obs
-      // field. In a grid, keep the user's single-visit or paired-visit layout.
-      const focusOnly = Boolean(prior.focusOnly || prior.mode === 'single');
-      const byVisit = bothVisits(prior.mode);
-      const mode = (participant ? 'participant' : 'obs') + (byVisit ? 'Visit' : '');
-      selectedFacet = null;
-      config = { mode, populationIds: prior.populationIds, facets: null, field: fieldName, fieldData, focusOnly };
-      applyConfig(false);
+      const items = categories(payload);
+      if (!items.length) throw Error('This study field has no recorded values.');
+      const { label, id: first } = items[0];
+      const name = participant ? 'Participant' : fieldName;
+      browse = { id, kind, field: fieldName, items, codes: payload.codes, code: Number(first), label,
+        scopeLabel: name + ' · ' + label };
+      applyConfig(false, true);
     },
     clearContrastGroup() {
-      selectedFacet = null;
-      config = { ...initial(), populationIds: config.populationIds };
-      applyConfig(false);
+      if (!browse) return;
+      browse = null;
+      applyConfig(false, true);
     },
     selectSliderGroup(id) {
-      if (config.mode === 'single') return false;
-      const index = sliderLevels.findIndex((row) => row.id === String(id));
-      if (index < 0) return false;
-      selectedFacet = String(id);
-      const nextPage = Math.floor(index / sliderPageSize);
-      if (nextPage !== page) {
-        page = nextPage;
-        buildPanels();
+      if (browse) {
+        const item = browse.items.find(value => value.id === String(id));
+        if (!item) return false;
+        if (String(browse.code) !== item.id) {
+          const name = browse.kind === 'participants' ? 'Participant' : browse.field;
+          browse = { ...browse, code: Number(item.id), label: item.label, scopeLabel: name + ' · ' + item.label };
+          viewKey = '';
+          setState(state);
+        }
+        return true;
       }
-      const panel =
-        panels.find((p) => p.facet?.id === selectedFacet && p.visit === selectedVisit()) ||
-        panels.find((p) => p.facet?.id === selectedFacet);
-      if (!panel) return false;
-      selectPanel(panel, true);
-      return true;
+      return selectPanelGroup(id);
     },
     reset,
     setState,

@@ -67,6 +67,8 @@ function visitPanel(state, source, panel) {
   scope.append('Study group · ', keyed('b', 'arm', arm.label));
   if (panel && ['participants', 'fieldValues'].includes(panel.facetKind))
     scope.append('   /   ' + (panel.field || 'Participant') + ' · ', keyed('b', 'facet', panel.facetLabel));
+  if (panel?.browseGroup && panel.mode !== 'single')
+    scope.append('   /   ' + (panel.browseGroup.field || 'Participant') + ' · ', keyed('b', 'browseValue', panel.browseGroup.label));
   if (focus) scope.append('   /   Inspected cell type · ', keyed('b', 'population', focus.label));
   sl.append(scope);
   const rows = study.visits.map((visit) => {

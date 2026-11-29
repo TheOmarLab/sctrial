@@ -72,7 +72,10 @@ export function weightedES(hitPositions, weights, detail = false) {
 }
 
 export function gseaCurve(ranking, set, { weight = 1 } = {}) {
-  const { genes, weights, byGene } = prepareRanking(ranking, weight);
+  return curveForSet(prepareRanking(ranking, weight), set);
+}
+
+function curveForSet({ genes, weights, byGene }, set) {
   const { hits } = matchSet(set, byGene);
   const { es, peakIndex, leadingStart, leadingEnd } = weightedES(hits, weights, true);
   if (!Number.isFinite(es)) throw Error('This gene set has no defined weighted running sum.');
@@ -90,6 +93,28 @@ export function gseaCurve(ranking, set, { weight = 1 } = {}) {
   }
   const leadingEdge = Array.from(hits.subarray(leadingStart, leadingEnd), (i) => genes[i]);
   return { running, hits, peakRank: peakIndex + 1, es, leadingEdge };
+}
+
+// A run retains the exact observed ranking used in the permutations. Reconstruct one curve
+// on selection so storing many thousands of tested sets costs only one ranking per run.
+const preparedRecords = new WeakMap();
+export function getRecordCurve(record, id) {
+  const ranking = record?.ranking;
+  if (!ranking) return null;
+  const set = record.sets?.find(set => set.id === id);
+  if (!set) return null;
+  const weight = record.parameters?.weight;
+  let prepared = preparedRecords.get(record);
+  if (!prepared) {
+    if (ranking.genes.length !== ranking.scores.length) throw Error('The saved gene ranking is incomplete.');
+    const rows = ranking.genes.map((gene, i) => ({ gene, score: ranking.scores[i] }));
+    prepared = prepareRanking(rows, weight);
+    preparedRecords.set(record, prepared);
+  }
+  return curveForSet(prepared, set);
+}
+export async function loadRecordCurve(record, id) {
+  return record?.readCurve ? record.readCurve(id) : getRecordCurve(record, id);
 }
 
 function upperBound(values, x) {

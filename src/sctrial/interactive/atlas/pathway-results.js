@@ -1,4 +1,4 @@
-import { renderEnrichmentPlot, resetEnrichmentPlot } from './enrichment-plots.js';
+import { analysisScope, renderEnrichmentPlot, resetEnrichmentPlot, selectPlotPopulation } from './enrichment-plots.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (Number.isFinite(n) ? Number(n.toPrecision(4)).toString() : 'Unavailable');
@@ -7,7 +7,7 @@ const byRank = (a, b) =>
   Math.abs(b.nes ?? 0) - Math.abs(a.nes ?? 0) ||
   a.label.localeCompare(b.label);
 const pageSize = 12;
-function scopeName(record) {
+function scopeName(record, showCollection = true) {
   const s = record.scope || {};
   return (
     [
@@ -16,7 +16,7 @@ function scopeName(record) {
       s.field,
       s.fieldValue,
       s.contrast || [s.baseline, s.followup].filter(Boolean).join(' → '),
-      s.collection
+      showCollection && s.collection
     ]
       .filter(Boolean)
       .join(' · ') || 'Contrast unspecified in file'
@@ -30,6 +30,7 @@ export function createPathwayResults({
   onChoose,
   onMeasure,
   onPickFeature,
+  onExplorerScope,
   onRedo
 }) {
   const records = new Map();
@@ -46,10 +47,25 @@ export function createPathwayResults({
     sourceKey = '',
     matches = new Map(),
     runNumber = 0;
+  let explorer = null, scopeRevision = 0;
+  function publishScope(next) {
+    if (explorer?.record === next?.record && explorer?.analysisScope === next?.analysisScope &&
+        explorer?.populationLabel === next?.populationLabel && explorer?.pendingOrMissing === next?.pendingOrMissing) return;
+    explorer = next;
+    onExplorerScope?.(next);
+  }
+  function currentScope(record = active, pendingOrMissing = false) {
+    const scope = analysisScope(record);
+    publishScope({
+      record, analysisScope: scope, pendingOrMissing,
+      populationLabel: scope === 'cellType' ? record.scope?.population || record.populationLabel || null : null
+    });
+  }
   function choices() {
     return [...records.values()];
   }
   function reset(newSession) {
+    publishScope(null);
     resetEnrichmentPlot($('resultBars'));
     generation++;
     session = newSession;
@@ -64,7 +80,8 @@ export function createPathwayResults({
     if (!newSession?.sameFile) runNumber = 0;
     records.clear();
     for (const d of session?.storedGsea || []) {
-      const menuLabel = 'H5AD · ' + d.label + (d.path && !d.label.includes(d.path) ? ' · ' + d.path : '');
+      const menuLabel = d.atlasArchive ? 'H5AD · Run ' + d.sequence + ' · ' + d.label :
+        'H5AD · ' + d.label + (d.path && !d.label.includes(d.path) ? ' · ' + d.path : '');
       records.set(d.id, { ...d, menuLabel, origin: 'stored' });
     }
     for (const r of history) records.set(r.id, r);
@@ -93,6 +110,7 @@ export function createPathwayResults({
     onChoose();
     const epoch = ++generation;
     if (!id) {
+      publishScope(null);
       requested = '';
       active = term = null;
       inPlot = false;
@@ -101,21 +119,32 @@ export function createPathwayResults({
     }
     requested = id;
     $('resultSet').value = id;
+    const previousScope = explorer;
+    const descriptor = records.get(id);
+    if (descriptor && !descriptor.rows) {
+      currentScope(descriptor, true);
+      refresh();
+      $('measurementStatus').textContent = 'Reading this pathway result table…';
+    }
     try {
       const record = await loadRecord(id);
       if (epoch !== generation) return;
+      $('measurementStatus').textContent = '';
       active = record;
       matches = new Map((record.sets || []).map((s) => [s.id, s]));
       order = [...record.rows].sort(byRank);
       $('resultSearch').value = '';
       $('resultFeedback').textContent = '';
       setTerms(rowId);
+      scopeRevision++;
       inPlot = true;
+      currentScope();
       activate();
       refresh();
     } catch (e) {
       if (epoch === generation) {
         requested = active?.id || '';
+        publishScope(previousScope);
         refresh();
         $('measurementStatus').textContent = e.message;
       }
@@ -127,6 +156,7 @@ export function createPathwayResults({
       ...record,
       menuLabel: 'Run ' + ++runNumber + ' · ' + record.label,
       scope: {
+        analysisScope: record.analysisScope,
         population: record.populationLabel,
         arm: record.armLabel,
         baseline: visits[0],
@@ -162,10 +192,19 @@ export function createPathwayResults({
     const table = visible.slice(offset, offset + pageSize);
     $('resultSource').textContent = active.origin === 'stored' ? 'Recorded in H5AD' : 'Computed in atlas';
     $('resultPlotTitle').textContent = active.collectionLabel || active.label || 'Gene set enrichment';
-    $('resultScope').textContent = scopeName(active);
+    $('resultScope').textContent = scopeName(active, false);
     renderEnrichmentPlot($('resultBars'), {
       records: choices(),
+      populations: getStudy()?.study?.populations || [],
+      selectedPopulation: getStudy()?.study?.populations.find(p => p.id === getStudy()?.pop)?.label,
+      onRunPopulation: active.mapping?.participant && getStudy()?.study?.study?.mapping?.participant
+        ? (label, analysisScope) => onRedo(active, label, analysisScope) : null,
       record: active,
+      scopeRevision,
+      onScopeChange(scope, populationLabel, pendingOrMissing) {
+        publishScope({ analysisScope: scope, populationLabel, record: active, pendingOrMissing });
+        refresh();
+      },
       rows: table,
       selectedId: term?.id,
       onSelect: pickTerm,
@@ -179,7 +218,9 @@ export function createPathwayResults({
     $('resultNext').disabled = offset + pageSize >= visible.length;
   }
   function render(state, scopeKey) {
-    if (lastScope && lastScope !== scopeKey && active) {
+    if (lastScope && lastScope !== scopeKey && (active || requested)) {
+      publishScope(null);
+      if (requested && requested !== active?.id) $('measurementStatus').textContent = '';
       generation++;
       requested = '';
       active = term = null;
@@ -187,16 +228,18 @@ export function createPathwayResults({
     }
     lastScope = scopeKey;
     const show = state.layer === 'pathway';
+    const loading = Boolean(requested && requested !== active?.id);
     const all = choices(),
-      has = Boolean(active && show);
+      has = Boolean(active && show && !loading);
+    $('resultsControls').setAttribute('aria-busy', String(show && loading));
     $('resultsControls').hidden = !show || !all.length;
     $('resultList').hidden = !has;
     document.body.classList.toggle('has-result-terms', has);
     document.body.classList.toggle('show-result-plot', has && inPlot);
     $('resultProjection').hidden = !(has && inPlot);
     $('studyStats').hidden = Boolean(has && inPlot);
-    $('resultStats').hidden = !(has && inPlot);
-    if (has && inPlot) {
+    $('resultStats').hidden = !(has && inPlot) || Boolean(explorer?.pendingOrMissing);
+    if (!$('resultStats').hidden) {
       const scope = active.scope || {};
       $('resultHeaderScope').textContent =
         [scope.population, scope.arm].filter(Boolean).join(' · ') || 'Recorded GSEA results';
@@ -218,10 +261,12 @@ export function createPathwayResults({
     $('resultSet').value = requested;
     if (!has) return;
     const selector = session.selectedFeatures;
-    const current = term ? selector.resultKey(active.id, term.id) : '';
+    const pendingScope = explorer?.pendingOrMissing;
+    if (pendingScope) $('resultSet').selectedIndex = -1;
+    const current = term && !pendingScope ? selector.resultKey(active.id, term.id) : '';
     selector.bind($('resultTerm'), 'pathway', current, onPickFeature);
     selector.bind($('quickFeature'), 'pathway', current, onPickFeature);
-    $('resultRecordScope').textContent = [
+    $('resultRecordScope').textContent = pendingScope ? '' : [
       scopeName(active),
       active.path,
       active.mapping?.layer,
@@ -241,12 +286,12 @@ export function createPathwayResults({
     else if (Number.isFinite(term?.adjustedP))
       metrics.push([active.adjustedPLabel || 'Adjusted P', term.adjustedP]);
     if (Number.isFinite(term?.pValue)) metrics.push(['Nominal P', term.pValue]);
-    $('resultNumbers').textContent = term
+    $('resultNumbers').textContent = term && !pendingScope
       ? metrics.map(([k, v]) => k + ' ' + fmt(v)).join('  ·  ') || 'Statistics unavailable for this term.'
       : '';
     const set = definition();
     const canMap = Boolean(set && session?.allGenes?.length);
-    const useCurrentLibrary = canMap && active.origin === 'stored' && !term.members?.length;
+    const useCurrentLibrary = canMap && active.origin === 'stored' && !active.atlasArchive && !term.members?.length;
     $('plotCellScore').disabled = !canMap;
     $('plotCellScore').textContent = useCurrentLibrary ? 'Map current collection definition' : 'Cell map';
     $('plotCellScore').title = canMap
@@ -276,7 +321,9 @@ export function createPathwayResults({
   };
   $('plotEnrichment').onclick = () => {
     generation++;
+    scopeRevision++;
     inPlot = true;
+    currentScope();
     refresh();
   };
   $('plotCellScore').onclick = async () => {
@@ -295,6 +342,7 @@ export function createPathwayResults({
       const result = await session.request('measure', { feature: { ...selection, kind: 'pathway' } });
       if (epoch !== generation || getStudy()?.layer !== 'pathway') return;
       inPlot = false;
+      publishScope(null);
       onMeasure(result, selection);
       $('resultFeedback').textContent =
         'Cell score uses ' +
@@ -319,12 +367,16 @@ export function createPathwayResults({
     selectedTerm: () => term?.id,
     terms: () => visible,
     pickTerm,
-    plotting: () => Boolean(active && inPlot),
+    selectPopulation(label) {
+      return Boolean(active && inPlot && selectPlotPopulation($('resultBars'), label));
+    },
+    plotting: () => Boolean(active && active.id === requested && inPlot),
     cancelRead() {
       generation++;
       requested = active?.id || '';
     },
     exit() {
+      publishScope(null);
       generation++;
       requested = '';
       active = term = null;

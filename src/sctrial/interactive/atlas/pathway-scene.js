@@ -296,15 +296,15 @@ export function createPathwayScene(container, { onInspect } = {}) {
     ruler.title = 'Linear scale shared by all populations, treatment arms and visits for this pathway.';
   }
 
-  function setState(nextState) {
+  function display(nextState, feature, scopeKey, scopedGroups, focus) {
     if (!nextState?.study || !nextState.pathway) return;
     const previousStudy = state?.study;
     state = nextState;
-    const key = [state.arm, state.pop, state.pathway].join('|');
+    const key = JSON.stringify([state.arm, state.pop, state.pathway, scopeKey]);
     if (
       key === idKey &&
       previousStudy === state.study &&
-      model?.feature === state.study.features.find((f) => f.id === state.pathway)
+      model?.feature === feature
     ) {
       plots.setState(state, model);
       setMix();
@@ -312,7 +312,6 @@ export function createPathwayScene(container, { onInspect } = {}) {
     }
     idKey = key;
     const previousGene = model?.entries[selected]?.gene;
-    const feature = state.study.features.find((f) => f.id === state.pathway && f.kind === 'pathway');
     if (!feature?.members?.length) {
       model = null;
       plots.setState(state, null);
@@ -322,12 +321,16 @@ export function createPathwayScene(container, { onInspect } = {}) {
       empty.hidden = false;
       return;
     }
-    const values = visits.map((visit) => {
-      const g = state.study.groups.find(
-        (g) => g.arm === state.arm && g.population === state.pop && g.visit === visit
-      );
-      return g?.cells ? g.signals?.[feature.id]?.memberMeans : null;
-    });
+    function valuesFor(arm, visit) {
+      if (scopedGroups) return scopedGroups.find(g => g.arm === arm && g.visit === visit)?.memberMeans;
+      const group = state.study.groups.find(g => g.arm === arm && g.population === state.pop && g.visit === visit);
+      return group?.cells ? group.signals?.[feature.id]?.memberMeans : null;
+    }
+    const values = visits.map(visit => valuesFor(state.arm, visit));
+    let limit = limitFor(state.study, feature);
+    for (const group of scopedGroups || []) {
+      for (const mean of group.memberMeans || []) limit = Math.max(limit, mean);
+    }
     const entries = feature.members.map((gene, index) => ({
       gene,
       index,
@@ -338,13 +341,13 @@ export function createPathwayScene(container, { onInspect } = {}) {
     model = {
       feature,
       entries,
-      max: limitFor(state.study, feature),
+      max: limit, valuesFor, focus,
       unit: feature.memberUnit || feature.unit?.replace(/^mean member /i, '') || 'expression'
     };
     plots.setState(state, model);
     unit.textContent = model.unit;
     heading.textContent = feature.label;
-    count.textContent = entries.length + ' measured genes';
+    count.textContent = [focus, entries.length + ' measured genes'].filter(Boolean).join(' · ');
     for (const [i, el] of [preLabel, postLabel].entries())
       el.textContent = state.study.visits.find((v) => v.id === visits[i])?.label || visits[i];
     const hasValues = entries.some((e) => Number.isFinite(e.pre) || Number.isFinite(e.post));
@@ -354,7 +357,8 @@ export function createPathwayScene(container, { onInspect } = {}) {
       svg.replaceChildren();
       svg.style.display = 'none';
       center.hidden = toolbar.hidden = ruler.hidden = true;
-      empty.textContent = 'No member expression is available for this population at either visit.';
+      empty.textContent = 'No member expression is available for this population at either visit' +
+        (focus ? ' in ' + focus : '') + '.';
       return;
     }
     svg.style.display = '';
@@ -362,7 +366,7 @@ export function createPathwayScene(container, { onInspect } = {}) {
     const preferred = [state.member, previousGene];
     selected = preferred.map((g) => entries.findIndex((e) => e.gene === g)).find((i) => i >= 0) ?? 0;
     menu.replaceChildren(...entries.map((entry) => new Option(entry.gene, entry.gene)));
-    unit.title = 'Mean expression across all captured cells of the selected population';
+    unit.title = 'Mean expression across captured cells of the selected population' + (focus ? ' in ' + focus : '');
     setMix();
     active = undefined;
     select(selected, false);
@@ -438,10 +442,93 @@ export function createPathwayScene(container, { onInspect } = {}) {
     select(idx, false);
     return true;
   }
+  // Keep one reader operation in flight. Fast changes on the participant selector leave only the
+  // last requested scope waiting, and the completed read can never paint an earlier selection.
+  let latest = null, reading = null, lastStatus = '', cachedSession = null;
+  const readings = new Map();
+  function showStatus(request, message, retry = false) {
+    const signature = JSON.stringify([request.key, message, retry]);
+    if (lastStatus === signature) return;
+    lastStatus = signature;
+    state = request.state;
+    model = null;
+    idKey = '';
+    plots.setState(state, null);
+    svg.replaceChildren();
+    svg.style.display = 'none';
+    header.hidden = center.hidden = toolbar.hidden = legend.hidden = ruler.hidden = true;
+    empty.hidden = false;
+    empty.textContent = message;
+    if (retry) {
+      const button = element('button', 'pw-retry', empty, 'Retry measurement');
+      button.type = 'button';
+      button.onclick = () => {
+        readings.delete(request.key);
+        if (latest?.key === request.key) showFocused();
+      };
+    }
+  }
+  function showFocused() {
+    const request = latest;
+    if (!request) return;
+    const hit = readings.get(request.key);
+    if (hit?.feature === request.feature) {
+      if (hit.error) showStatus(request, hit.error, true);
+      else if (!hit.groups.some(g => g.arm === request.state.arm && g.cells > 0)) {
+        const population = request.state.study.populations.find(p => p.id === request.state.pop)?.label;
+        showStatus(request, 'No cells of ' + population + ' at either visit in ' + request.label + '.');
+      } else {
+        lastStatus = '';
+        display(request.state, request.feature, request.key, hit.groups, request.label);
+      }
+      return;
+    }
+    if (!request.library?.request || !request.scope.codes) {
+      showStatus(request, 'Member expression is unavailable until this grouping and its source matrix are loaded.');
+      return;
+    }
+    showStatus(request, 'Reading pathway member expression for ' + request.label + '…');
+    if (reading) return;
+    reading = request;
+    const {key, library, feature, scope} = request;
+    Promise.resolve().then(() => library.request('scopedMembers', {
+      members: feature.members, population: request.state.pop, codes: scope.codes, code: scope.code
+    })).then(groups => {
+      if (cachedSession === library) readings.set(key, {feature, groups});
+    }).catch(err => {
+      if (cachedSession === library) readings.set(key, {feature, error: err.message || 'The scoped measurement could not be read.'});
+    }).finally(() => {
+      reading = null;
+      while (readings.size > 12) readings.delete(readings.keys().next().value);
+      showFocused();
+    });
+  }
+  function suspend() {
+    latest = null;
+    lastStatus = '';
+  }
+  function setState(s, scope = null, library = null) {
+    if (!s?.study || !s.pathway) { suspend(); return; }
+    if (cachedSession !== library) { suspend(); readings.clear(); cachedSession = library; }
+    const feature = s.study.features.find(f => f.id === s.pathway && f.kind === 'pathway');
+    if (!scope || !feature?.members?.length) {
+      suspend();
+      display(s, feature, '', null, '');
+      return;
+    }
+    const key = JSON.stringify([s.pathway, s.pop, scope.kind, scope.field, scope.code]);
+    const label = [scope.field || (scope.kind === 'participant' || scope.kind === 'participants' ? 'Participant' : ''),
+      scope.label].filter(Boolean).join(' · ');
+    latest = {state: s, scope, feature, library, key, label};
+    showFocused();
+  }
   return {
-    setState,
+    setState, suspend,
     selectGene,
     destroy() {
+      suspend();
+      readings.clear();
+      cachedSession = null;
       clearTimeout(timer);
       resize.disconnect();
       abort.abort();

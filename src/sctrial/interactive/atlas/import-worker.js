@@ -1,6 +1,7 @@
 import { openH5ad } from './h5-reader.js';
 import { createAtlasSession } from './study-builder.js';
 import { analysisWorker } from './gsea-analysis.js';
+import { exportStudy } from './h5-export.js';
 
 let reader;
 let session;
@@ -16,9 +17,17 @@ self.onmessage = ({ data }) => {
       if (type === 'open') {
         reader = await openH5ad(data.file);
         result = { schema: reader.schema, organism: reader.studyMetadata().organism };
+      } else if (type === 'exportH5ad') {
+        result = await exportStudy(data.file, data.runs, (message, fraction) => {
+          progress(Number.isFinite(fraction) ? message + ' · ' + Math.round(fraction * 100) + '%' : message);
+        });
       } else if (type === 'storedGsea') {
         if (!reader) throw Error('Open an H5AD before loading its GSEA results.');
         result = await reader.readStoredGsea(data.resultId);
+      } else if (type === 'storedGseaCurve') {
+        if (!reader) throw Error('Open an H5AD before loading its enrichment curve.');
+        result = reader.readStoredGseaCurve(data.resultId, data.rowId);
+        if (result) transfer.push(result.running.buffer, result.hits.buffer);
       } else if (type === 'levels') {
         const values = await reader.readColumn(data.name);
         result = [...new Set(values.filter((v) => v !== null && v !== ''))];
@@ -43,6 +52,7 @@ self.onmessage = ({ data }) => {
         transfer.push(result.codes.buffer);
       } else if (type === 'gsea') {
         result = await enrichment.run(data, progress);
+        transfer.push(result.ranking.scores.buffer);
       } else if (type === 'gseaCurve') {
         result = enrichment.detail(data.setId);
         transfer.push(result.running.buffer, result.hits.buffer);
@@ -50,6 +60,10 @@ self.onmessage = ({ data }) => {
         if (!session) throw Error('Open a study before selecting a measurement.');
         result = await session.readMapSignal(data.feature);
         transfer.push(result.buffer);
+      } else if (type === 'scopedMembers') {
+        if (!session) throw Error('Open a study before selecting a measurement.');
+        result = await session.scopedMembers(data);
+        for (const group of result) if (group.memberMeans) transfer.push(group.memberMeans.buffer);
       } else if (type === 'measure') {
         if (!session) throw Error('Open a study before selecting a measurement.');
         result = await session.measure(data.feature, progress);

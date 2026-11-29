@@ -214,8 +214,49 @@ body.show-result-plot :is(#reference, #swapLens) {
   color: #b3c8c8;
   max-width: 52ch;
 }
+.pathway-empty button {
+  justify-self: start;
+  width: auto;
+}
+.h5ad-export {
+  margin: 8px 0;
+}
+.h5ad-export button {
+  color: #a2edcf;
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 10px;
+  background: #142b2b;
+  border: 1px solid #395951;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.h5ad-export button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+#h5adExportStatus {
+  font-size: 12px;
+  color: #b3c8c8;
+}
+#h5adExportStatus:not(:empty) {
+  margin-top: 6px;
+}
 body.waiting-for-pathway .projection > :is(#field, #facetMaps),
 body.show-result-plot #pathwayEmpty,
 body.has-result-terms #firstPathwayWrap {
   display: none !important;
+}
+body.show-result-plot .console:has(.ep-curve) { height: auto; }
+body.show-result-plot #resultProjection:has(.ep-curve) {
+  flex: 0 0 auto;
+  overflow: visible;
+  gap: 7px;
+  padding: clamp(12px, 1.6vw, 24px);
+}
+@media (min-width: 761px) {
+  body.show-result-plot .console:has(.ep-curve) > .inspector { max-height: max(590px, 76svh); }
+}
+@media (max-width: 760px) {
+  body.show-result-plot #resultProjection { overflow: visible; }
 }

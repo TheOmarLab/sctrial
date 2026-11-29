@@ -1,17 +1,39 @@
-// Equal participant weights. Each complete participant contributes the difference
-// between two within-population, within-visit means in the chosen matrix units.
-function selectPairs(cells, population, arm, fieldCodes, code) {
+// Build each cell type's list of original atlas row positions once per study design.
+const populationIndex = new WeakMap();
+function rowsForPopulation(cells, pop) {
+  let byPopulation = populationIndex.get(cells);
+  if (!byPopulation) {
+    const counts = new Uint32Array(cells.populations.length);
+    for (const code of cells.popCodes) counts[code]++;
+    byPopulation = Array.from(counts, n => new Uint32Array(n));
+    counts.fill(0);
+    for (let i = 0; i < cells.popCodes.length; i++) {
+      const code = cells.popCodes[i];
+      byPopulation[code][counts[code]++] = i;
+    }
+    populationIndex.set(cells, byPopulation);
+  }
+  return byPopulation[pop];
+}
+
+function selectPairs(cells, options) {
+  const {analysisScope, population, arm, fieldCodes, fieldScope} = options;
+  const overall = analysisScope === 'overall';
   if (!cells.people) throw Error('Map a participant identifier to run paired enrichment.');
   const pop = cells.populations.findIndex((p) => p.id === population);
   const armIndex = cells.arms.findIndex((a) => a.id === arm);
-  if (pop < 0 || armIndex < 0) throw Error('Choose an available cell population and arm.');
+  if ((!overall && pop < 0) || armIndex < 0) throw Error('Choose an available cell population and arm.');
+  const indices = overall ? null : rowsForPopulation(cells, pop);
+  const length = indices?.length ?? cells.rows.length;
   const people = new Map();
   const availableCells = [0, 0],
     availableParticipants = [0, 0];
   let missingParticipantCells = 0;
-  const inScope = (i) => cells.popCodes[i] === pop && (!armIndex || cells.armCodes[i] === armIndex) &&
-    (!fieldCodes || fieldCodes[i] === code);
-  for (let i = 0; i < cells.rows.length; i++) {
+  const inScope = i => (!armIndex || cells.armCodes[i] === armIndex) &&
+    (!fieldCodes || fieldCodes[i] === fieldScope.code) &&
+    (!options.secondFieldCodes || options.secondFieldCodes[i] === fieldScope.and.code);
+  for (let j = 0; j < length; j++) {
+    const i = indices ? indices[j] : j;
     if (!inScope(i)) continue;
     const v = cells.visitCodes[i],
       id = cells.people[i];
@@ -35,7 +57,8 @@ function selectPairs(cells, population, arm, fieldCodes, code) {
   }
   if (participants < 2)
     throw Error(
-      'Paired enrichment needs at least two participants with cells of this population at both visits. Found ' +
+      'Paired enrichment needs at least two participants with cells ' +
+        (overall ? '' : 'of this population ') + 'at both visits. Found ' +
         participants +
         '.'
     );
@@ -46,7 +69,8 @@ function selectPairs(cells, population, arm, fieldCodes, code) {
   const counts = new Uint32Array(2 * participants);
   const mappedRows = new Uint32Array(n);
   let row = 0;
-  for (let i = 0; i < cells.rows.length; i++) {
+  for (let j = 0; j < length; j++) {
+    const i = indices ? indices[j] : j;
     if (!inScope(i)) continue;
     const entry = people.get(cells.people[i]);
     if (!entry || entry.index < 0) continue;
@@ -73,9 +97,11 @@ function selectPairs(cells, population, arm, fieldCodes, code) {
 }
 
 export async function pairedGeneRanking(reader, config, cells, variables, unit, options, report, totals) {
-  const { population, arm = 'all', includeArtifacts = config.includeArtifacts ?? true } = options;
+  const { analysisScope = 'cellType', arm = 'all', includeArtifacts = config.includeArtifacts ?? true } = options;
+  if (!['overall', 'cellType'].includes(analysisScope)) throw Error('Choose overall or cell-type enrichment.');
+  const population = analysisScope === 'overall' ? null : options.population;
   if (!config.layer || !unit) throw Error('Select the expression matrix and its measurement scale.');
-  const p = selectPairs(cells, population, arm, options.fieldCodes, options.fieldScope?.code);
+  const p = selectPairs(cells, {...options, analysisScope, population, arm});
   const { names, index } = await variables();
   const flags = includeArtifacts ? null : reader.artifactMask(config.layer);
   const k = names.length;
@@ -152,8 +178,10 @@ export async function pairedGeneRanking(reader, config, cells, variables, unit, 
   return {
     genes,
     deltas,
-    method:
-      'Mean within-participant change in population-specific mean expression, follow-up minus baseline.',
+    analysisScope,
+    method: analysisScope === 'overall'
+      ? 'Mean within-participant change in expression pooled across captured cell types within each visit, follow-up minus baseline.'
+      : 'Mean within-participant change in population-specific mean expression, follow-up minus baseline.',
     unit,
     participants: p.participants,
     cells: p.cells,

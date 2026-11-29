@@ -1,3 +1,5 @@
+import { readRunArchive } from './run-archive.js';
+
 // Read reported pathway-level enrichment tables only. The selected atlas
 // population, group and visits are never used to label a saved analysis.
 const canonical = (name) =>
@@ -6,6 +8,7 @@ const canonical = (name) =>
     .replace(/[^a-z0-9]/g, '');
 const scopeNames = {
   population: ['population', 'celltype', 'cellpopulation'],
+  analysisScope: ['analysisscope', 'populationscope', 'scope'],
   arm: ['arm', 'treatmentarm', 'studygroup', 'group'],
   baseline: ['baseline', 'baselinevisit', 'referencevisit'],
   followup: ['followup', 'followupvisit', 'comparisonvisit'],
@@ -121,11 +124,12 @@ function storedScalar(node) {
 
 export function storedGseaCatalog(uns, adapters) {
   const { attribute, vectorLength, columnValues } = adapters;
+  const archived = readRunArchive(uns, adapters);
   const entries = new Map();
   const visited = new Set();
   let lastResult;
 
-  function register(path, inherited, keys, sizeOf, values, index = null, fallbackLabels = null) {
+  function register(path, inherited, keys, sizeOf, values, index = null, fallbackLabels = null, curves = null) {
     const { columns, scopes } = inferAxes(keys);
     if (!recognized(columns, path)) return false;
     const count = sizeOf(columns.nes || columns.es);
@@ -156,6 +160,11 @@ export function storedGseaCatalog(uns, adapters) {
         const value = clean(field[i]);
         if (value) scope[key] = value;
       }
+      const recordedScope = canonical(scope.analysisScope ?? '');
+      if (['overall', 'allcells'].includes(recordedScope)) scope.analysisScope = 'overall';
+      else if (['celltype', 'percelltype'].includes(recordedScope) || (!recordedScope && scope.population))
+        scope.analysisScope = 'cellType';
+      else delete scope.analysisScope;
       if ([scope.analysis, scope.method].some((value) => singleSampleOrOra.test(canonical(value)))) continue;
       const key = JSON.stringify(scope);
       if (!grouped.has(key)) grouped.set(key, { scope, indices: [] });
@@ -178,17 +187,20 @@ export function storedGseaCatalog(uns, adapters) {
       for (const i of indices) {
         const label = clean(labels[i]);
         if (!label) continue;
-        terms.push({ id: id + '@' + i, label });
+        const term = { id: id + '@' + i, label };
+        if (curves?.[i]) term.hasStoredCurve = true;
+        terms.push(term);
         namedIndices.push(i);
       }
       // Keep row IDs stable when labels repeat or the file contains an unnamed row.
       const fields = { ...columns };
       if (fields.label === termKey) delete fields.label;
       const descriptor = {
-        id, path, label, rowCount: indices.length, scope, columns: fields, terms,
+        id, path, label, rowCount: indices.length, scope, analysisScope: scope.analysisScope, columns: fields, terms,
         fdrLabel: columns.fdr ?? null, adjustedPLabel: columns.adjustedP ?? null
       };
-      entries.set(id, { descriptor, namedIndices, values });
+      if (terms.some(term => term.hasStoredCurve)) descriptor.hasStoredCurves = true;
+      entries.set(id, { descriptor, namedIndices, values, curves });
     }
     return true;
   }
@@ -234,7 +246,7 @@ export function storedGseaCatalog(uns, adapters) {
     const encoding = attribute(group, 'encoding-type');
     const isFrame = encoding === 'dataframe';
     if (encoding && encoding !== 'dict' && !isFrame) return;
-    const keys = group.keys();
+    const keys = group.keys().filter(key => group.path !== '/uns' || !archived.keys.has(key));
     const scope = group.path === '/uns' ? {} : { ...inherited, ...scalarScope(group, keys, adapters) };
     if ([scope.method, scope.analysis].some((value) => singleSampleOrOra.test(canonical(value)))) return;
     const index = attribute(group, '_index') ||
@@ -294,12 +306,16 @@ export function storedGseaCatalog(uns, adapters) {
         const score = columns.nes || columns.es;
         if (!score || !recognized(columns, group.path) || !storedScalar(child.get(score))) continue;
         for (const name of childKeys) names.add(name);
-        rowGroups.push({ key, node: child, keys: new Set(childKeys) });
+        // GSEApy's raw results store the observed running trace at every rank and zero-based hits.
+        const trace = childKeys.includes('RES') ? child.get('RES') : null;
+        const curve = trace?.shape?.length === 1 && trace.shape[0] && [0, 1].includes(trace.metadata.type)
+          ? {trace, hits: childKeys.includes('hits') ? child.get('hits') : null} : null;
+        rowGroups.push({ key, node: child, keys: new Set(childKeys), curve });
       } catch { /* Unrelated optional metadata can be unreadable. */ }
     }
     if (rowGroups.length && register(group.path, scope, [...names], () => rowGroups.length,
       (key) => rowGroups.map((row) => row.keys.has(key) ? readCell(row.node.get(key)) : null),
-      null, rowGroups.map((row) => row.key)))
+      null, rowGroups.map((row) => row.key), rowGroups.map((row) => row.curve)))
       for (const row of rowGroups) consumed.add(row.key);
 
     for (const key of keys) {
@@ -318,9 +334,13 @@ export function storedGseaCatalog(uns, adapters) {
   if (uns) inspect(uns);
 
   function read(id) {
+    if (lastResult?.id === id) return lastResult;
+    if (archived.readers.has(id)) {
+      lastResult = archived.readers.get(id)();
+      return lastResult;
+    }
     const item = entries.get(id);
     if (!item) throw Error('Choose a stored GSEA table from this H5AD.');
-    if (lastResult?.id === id) return lastResult;
     const { descriptor, namedIndices, values } = item;
     const data = {};
     for (const [key, field] of Object.entries(descriptor.columns)) {
@@ -342,5 +362,30 @@ export function storedGseaCatalog(uns, adapters) {
     lastResult = { ...descriptor, rows, unnamedRows: descriptor.rowCount - rows.length };
     return lastResult;
   }
-  return { descriptors: [...entries.values()].map((x) => x.descriptor), read };
+  function readCurve(id, rowId) {
+    const entry = entries.get(id);
+    if (!entry?.curves) return null;
+    const position = entry.descriptor.terms.findIndex(term => term.id === rowId);
+    const stored = entry.curves[entry.namedIndices[position]];
+    if (!stored) return null;
+    const row = read(id).rows[position];
+    const running = Float64Array.from(stored.trace.value);
+    if (!running.every(Number.isFinite)) throw Error('The recorded running enrichment curve contains missing scores.');
+    const rawHits = stored.hits?.value || [];
+    for (let i = 0; i < rawHits.length; i++) {
+      const rank = Number(rawHits[i]);
+      if (!Number.isInteger(rank) || rank < 0 || rank >= running.length || (i && rank <= Number(rawHits[i - 1])))
+        throw Error('The recorded matched-gene ranks are invalid.');
+    }
+    const hits = Int32Array.from(rawHits, Number);
+    let high = 0, low = 0;
+    for (let i = 1; i < running.length; i++) {
+      if (running[i] > running[high]) high = i;
+      if (running[i] < running[low]) low = i;
+    }
+    const positive = row.es == null ? running[high] > -running[low] : row.es >= 0;
+    const peak = positive ? high : low;
+    return {running, hits, peakRank: peak + 1, es: row.es ?? running[peak], leadingEdge: row.leadingEdge};
+  }
+  return { descriptors: [...archived.descriptors, ...[...entries.values()].map((x) => x.descriptor)], read, readCurve };
 }

@@ -44,11 +44,10 @@ export function viewSummary(state, panel) {
   const arm = panel?.arm ?? state.arm;
   const groupLabel = state.study.arms.find((a) => a.id === arm).label;
   const custom = panel && ['participants', 'fieldValues'].includes(panel.facetKind);
-  const label = custom
-    ? [groupLabel, panel.field || (panel.facetKind === 'participants' ? 'Participant' : ''), panel.facetLabel]
-        .filter(Boolean)
-        .join(' · ')
-    : groupLabel;
+  const parts = [groupLabel];
+  if (custom) parts.push(panel.field || 'Participant', panel.facetLabel);
+  if (panel?.browseGroup && panel.mode !== 'single') parts.push(panel.browseGroup.field || 'Participant', panel.browseGroup.label);
+  const label = parts.filter(Boolean).join(' · ');
   const subtitle = state.study.visits.find((v) => v.id === visit).label;
   const groups = state.study.groups.filter((g) => g.arm === arm && g.visit === visit);
   const selected = groups.find((g) => g.population === state.pop);

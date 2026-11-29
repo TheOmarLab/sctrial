@@ -79,7 +79,7 @@
           <div class="field-legend" id="fieldLegend"></div>
           <button id="focus" class="focus-tool" aria-pressed="false" title="Expand map" aria-label="Expand map"><span data-icon="expand"></span></button>
         </div>
-        <section id="pathwayEmpty" hidden class="pathway-empty"><h2>Explore pathways</h2><p id="pathwayPrompt"></p></section>
+        <section id="pathwayEmpty" hidden class="pathway-empty"><h2 id="featurePromptTitle"></h2><p id="pathwayPrompt"></p><button id="chooseFeatureSource" type="button" class="browse-features" hidden></button></section>
         <section id="resultProjection" class="result-projection" aria-label="Gene set enrichment plot" hidden>
           <div class="rp-head"><div><p id="resultSource"></p><h2 id="resultPlotTitle">Gene set enrichment</h2></div><div class="rp-scale-name">NES</div></div>
           <p id="resultScope"></p>
@@ -113,7 +113,7 @@
         </div>
       </div>
       <aside class="inspector" aria-label="Selected population and evidence">
-        <div class="inspector-top"><span class="section-caption"><span data-icon="target"></span>Population inspector</span><button id="openPop" aria-haspopup="dialog" title="Browse populations"><span data-icon="list"></span><span class="sr">Browse populations</span></button></div>
+        <div class="inspector-top"><span class="section-caption"><span data-icon="target"></span><span id="inspectorTitle">Population inspector</span></span><button id="openPop" aria-haspopup="dialog" title="Browse populations"><span data-icon="list"></span><span class="sr">Browse populations</span></button></div>
         <button class="population-identity" id="choosePop" aria-haspopup="dialog"><i id="popSwatch"></i><span id="popName">Loading…</span><span data-icon="chevron"></span></button>
         <div class="selection-summary"><div class="selected-count" id="popMeta"></div><button id="fly" type="button" aria-label="Zoom to selected population" title="Zoom to selected population"><span data-icon="locate"></span></button></div>
         <nav class="study-edit-tools" id="studyEditTools" aria-label="Edit loaded study" hidden>
@@ -122,7 +122,13 @@
           <button type="button" id="editStudyFields">Study settings</button>
         </nav>
         <button type="button" id="browseFeatures" class="browse-features" aria-haspopup="dialog" hidden></button>
+        <label id="firstGeneWrap" class="ev-select" hidden><span>Ranked genes</span><select id="firstGene"></select></label>
         <button type="button" id="openGsea" class="gsea-entry" aria-haspopup="dialog" hidden><span data-icon="wave"></span><span>Paired GSEA</span><span aria-hidden="true">↗</span></button>
+        <div class="h5ad-export" id="h5adExport" hidden>
+          <button type="button" id="downloadH5ad">Download updated H5AD</button>
+          <button type="button" id="cancelH5adExport" hidden>Cancel download</button>
+          <p id="h5adExportStatus" role="status"></p>
+        </div>
         <label id="firstPathwayWrap" class="ev-select" hidden><span>Pathway</span><select id="firstPathway" aria-label="Pathway"></select></label>
         <section id="resultsControls" class="results-controls" aria-label="Pathway results" hidden>
           <label id="resultSourceWrap">Result table<select id="resultSet"></select></label>
