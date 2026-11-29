@@ -1,4 +1,4 @@
-"""Launch a private browser workspace for one local H5AD file."""
+"""Open the cell atlas in a browser with an optional local H5AD file."""
 
 from __future__ import annotations
 
@@ -30,9 +30,9 @@ def main() -> None:
         document = build_workspace()
         server = create_server(study, document, args.port)
     except (OSError, ValueError) as error:
-        parser.exit(2, f"Cannot open the workspace: {error}\n")
+        parser.exit(2, f"Cannot open the cell atlas: {error}\n")
     with server:
-        print(f"Study workspace: {server.origin}/", flush=True)
+        print(f"Cell atlas: {server.origin}/", flush=True)
         if not args.no_browser:
             webbrowser.open(server.origin + "/")
         try:

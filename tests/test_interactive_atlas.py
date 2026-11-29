@@ -408,3 +408,54 @@ def test_lens_direction_and_filtered_visit_panels(browser):
         page.locator('[data-mv="apply"]').click()
         expect(page.locator("#field")).to_be_visible()
         expect(page.locator("#facetMaps")).to_be_hidden()
+
+
+def test_participant_worksheet_opens_from_study_notes_without_replacing_atlas(browser, public_h5ad):
+    from playwright.sync_api import expect
+
+    path, _ = public_h5ad
+    with serve() as (server, _), browser.new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(server.origin)
+        header = page.locator("header")
+        expect(
+            header.get_by_role("link", name=re.compile(r"workspace|worksheet", re.I))
+        ).to_have_count(0)
+        expect(
+            header.locator('a[href*="workspace.html"], a[href*="worksheet.html"]')
+        ).to_have_count(0)
+
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(str(path))
+        review = page.get_by_role("dialog", name="Review your study")
+        review.locator('[data-im="geneCatalog"]').select_option("manual")
+        review.get_by_role("button", name="Explore study").click()
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
+        page.locator("#arm").select_option(label="Atezolizumab + paclitaxel")
+        page.locator("#choosePop").click()
+        page.locator("#popList button").filter(has=page.get_by_text("B cell", exact=True)).click()
+        page.locator('button[data-visit="post"]').click()
+        page.get_by_role("button", name="Gene expression", exact=True).click()
+        page.get_by_label("Gene", exact=True).select_option(label="NKG7")
+        statistic = page.locator(".ev-metric strong").first.inner_text()
+        atlas_document = page.evaluate("performance.timeOrigin")
+
+        page.get_by_role("button", name="Study notes", exact=True).click()
+        notes = page.get_by_role("dialog", name="Study notes")
+        with context.expect_page() as opened:
+            notes.get_by_role("link", name="Participant worksheet", exact=True).click()
+        worksheet = opened.value
+        worksheet.wait_for_load_state("domcontentloaded")
+        expect(worksheet.locator("#pageTitle")).to_be_attached()
+        assert len(context.pages) == 2
+        worksheet.close()
+
+        notes.get_by_role("button", name="Close study notes").click()
+        assert page.evaluate("performance.timeOrigin") == atlas_document
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem)
+        expect(page.locator("#cohortCells")).to_have_text("141,553")
+        expect(page.locator("#arm option:checked")).to_have_text("Atezolizumab + paclitaxel")
+        expect(page.locator("#popName")).to_have_text("B cell")
+        expect(page.locator('button[data-visit="post"]')).to_have_attribute("aria-pressed", "true")
+        expect(page.locator("#quickFeature option:checked")).to_have_text("NKG7")
+        expect(page.locator(".ev-metric strong").first).to_have_text(statistic, use_inner_text=True)

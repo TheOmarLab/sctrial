@@ -39,7 +39,7 @@ The bundled example contains 141,553 CD45+ cells from paired tumor biopsies in 1
 
 ## Participant-level analyses
 
-Open **Workspace** to configure participant-level comparisons and fitted contrasts for the H5AD named at launcher startup, including precomputed numeric pathway or module scores in `obs`. The worksheet also supports participant-summary CSVs and saved analysis settings.
+In **Study notes**, open **Participant worksheet** in a separate tab to configure participant-level comparisons and fitted contrasts for the H5AD named at launcher startup, including precomputed numeric pathway or module scores in `obs`. The worksheet also supports participant-summary CSVs and saved analysis settings.
 
 ## Open a participant-summary CSV
 

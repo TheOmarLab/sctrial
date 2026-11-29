@@ -156,16 +156,17 @@ self.onmessage = event => pending.push(event);
     template = re.sub(
         r'<link\s+rel="stylesheet"\s+href="(\./[^"]+)"\s*/?>', inline_styles, template
     )
+    worksheet_anchor = 'href="./workspace.html" data-worksheet-open'
+    if template.count(worksheet_anchor) != 1:
+        raise ValueError("Cannot locate the participant worksheet link in study notes")
+    template = template.replace(worksheet_anchor, 'href="#worksheet" data-worksheet-open')
     template = template.replace(
-        'href="./workspace.html"',
-        'href="#worksheet" data-worksheet-open target="_blank" rel="noopener"',
+        "Participant worksheet</a>",
+        'Participant worksheet</a><a href="#worksheet" data-worksheet-download '
+        'download="sctrial-analysis-worksheet.html">Download worksheet</a>',
     )
-    template = template.replace(
-        '<div id="studyLinks"',
-        '<div class="note-links"><a href="#worksheet" data-worksheet-download download="sctrial-analysis-worksheet.html">Download analysis worksheet</a></div>\n  <div id="studyLinks"',
-    )
-    if "data-worksheet-open" not in template or "data-worksheet-download" not in template:
-        raise ValueError("Cannot locate the worksheet navigation in the atlas template")
+    if "data-worksheet-download" not in template:
+        raise ValueError("Cannot locate the worksheet download in study notes")
     notices = []
     for path in sorted([*(ATLAS / "vendor").glob("*.txt"), *(ATLAS / "fonts").glob("*.txt")]):
         notices.append(f"{path.name}\n\n{path.read_text(encoding='utf-8')}")

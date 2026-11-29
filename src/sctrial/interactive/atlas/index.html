@@ -19,7 +19,6 @@
   <a class="brand" href="#instrument" aria-label="sctrial atlas home"><svg width="31" height="30" viewBox="0 0 32 30" fill="none" aria-hidden="true"><path d="m2 21 7.5-13H20l-7.5 13H23l7-12" stroke="currentColor" stroke-width="3.1" stroke-linejoin="bevel"/><path d="m5.5 24 2-3.3m17-13 2-3.3" stroke="currentColor" stroke-width="2"/></svg><span>sctrial</span></a>
   <span class="mast-div"></span><span class="mast-app">Cell atlas</span>
   <nav aria-label="Study tools">
-    <a class="nav-action" href="./workspace.html" title="Analysis workspace" aria-label="Analysis workspace"><span data-icon="layers"></span>Workspace</a>
     <button class="nav-action" id="openNotes" title="Study notes" aria-label="Study notes" disabled><span data-icon="book"></span>Study notes</button>
     <button class="nav-action" id="mapFields" title="Study settings" aria-label="Study settings" hidden><span data-icon="settings"></span>Study settings</button>
     <button type="button" class="workspace-link" id="openH5ad" disabled><span data-icon="folder"></span>Open H5AD</button>
@@ -101,6 +100,11 @@
   <p id="studyScope"></p>
   <div id="studyMethods"></div>
   <div id="studyLinks" class="note-links" hidden></div>
+  <section aria-labelledby="worksheetToolsTitle">
+    <h3 id="worksheetToolsTitle">Participant analyses</h3>
+    <p>Open the worksheet in a separate tab for participant-summary CSVs or fitted contrasts on a study opened with the Python launcher.</p>
+    <div class="note-links"><a href="./workspace.html" data-worksheet-open target="_blank" rel="noopener">Participant worksheet</a></div>
+  </section>
 </dialog>
 <dialog id="populationDialog" aria-labelledby="populationTitle"><div class="dialog-top"><div class="kicker">Observed cell populations</div><button data-close aria-label="Close population browser"><span data-icon="close"></span></button></div><h2 id="populationTitle">Select a population</h2><div class="pop-list" id="popList"></div></dialog>
 <div id="announcer" class="sr" role="status" aria-live="polite"></div>
