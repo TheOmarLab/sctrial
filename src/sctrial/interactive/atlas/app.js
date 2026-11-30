@@ -562,7 +562,7 @@ function updateDetail() {
   firstSelector.hidden = archiveEntry || !waitingForSet || !available;
   if (!firstSelector.hidden) {
     const first = $('firstPathway');
-    state.selectedFeatures.bind(first, 'pathway', null, (key, id) => update({ [key]: id }));
+    state.selectedFeatures.bind(first, 'pathway', null, (key, id) => update({ [key]: id }), { includeResults: false });
     if (first.options[0]?.value !== '') first.prepend(new Option('Select a gene set', ''));
     first.value = '';
   }
@@ -629,6 +629,7 @@ function render() {
     state.layer,
     state.gene,
     state.pathway,
+    state.pathwayEntry,
     state.compare,
     state.projection,
     state.faceted

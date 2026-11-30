@@ -59,6 +59,10 @@ def check_stored_menu(page, path, tables):
     expect(page.locator("#savedContrastHeading")).to_be_visible()
     total = sum(len(t["index"]) for t in tables)
     options = 'optgroup[label^="H5AD"] option'
+    page.get_by_role("button", name="Gene set expression", exact=True).click()
+    expect(page.locator("#firstPathway")).to_be_visible()
+    expect(page.locator("#firstPathway").locator(options)).to_have_count(0)
+    expect(page.locator("#firstPathway option:not([value=''])").first).to_be_attached()
     expect(index.locator(options)).to_have_count(total)
     labels = index.locator(options).all_text_contents()
     assert sorted(labels) == sorted(term["label"] for t in tables for term in t["index"])

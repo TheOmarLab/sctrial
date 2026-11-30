@@ -93,11 +93,11 @@ export function createSelectedFeatures(session, initialFeatures = []) {
     for (const feature of pinnedPathways) add('pathway', feature);
     addCollection(sets);
   }
-  function bind(select, kind, activeId, onPick, contrastFilter = '') {
+  function bind(select, kind, activeId, onPick, { includeResults = true } = {}) {
     const current = controls.get(select);
-    if (!current || current.kind !== kind || current.version !== version[kind] || current.contrastFilter !== contrastFilter) {
+    if (!current || current.kind !== kind || current.version !== version[kind] || current.includeResults !== includeResults) {
       const options = document.createDocumentFragment();
-      const hasResults = kind === 'pathway' && resultGroups.size > 0;
+      const hasResults = includeResults && kind === 'pathway' && resultGroups.size > 0;
       const collection = hasResults ? document.createElement('optgroup') : options;
       if (hasResults) collection.label = 'Gene sets for expression';
       for (const [id, item] of definitions[kind]) {
@@ -105,9 +105,8 @@ export function createSelectedFeatures(session, initialFeatures = []) {
         collection.append(new Option(item.label, id));
       }
       if (hasResults) {
-        if (collection.childElementCount && !contrastFilter) options.append(collection);
+        if (collection.childElementCount) options.append(collection);
         for (const group of [...resultGroups.values()].sort((a, b) => a.contrast.label.localeCompare(b.contrast.label))) {
-          if (contrastFilter && group.contrast.key !== contrastFilter) continue;
           const optgroup = document.createElement('optgroup');
           optgroup.label = group.label;
           for (const item of group.items) optgroup.append(new Option(item.label, item.id));
@@ -115,7 +114,7 @@ export function createSelectedFeatures(session, initialFeatures = []) {
         }
       }
       select.replaceChildren(options);
-      controls.set(select, { kind, version: version[kind], contrastFilter });
+      controls.set(select, { kind, version: version[kind], includeResults });
     }
     const label = resolve(kind, activeId)?.label;
     select.value = kind === 'gene' && label ? byLabel.gene.get(label) : activeId || '';
