@@ -1,5 +1,6 @@
 """Verify cell selection and restoration against the rendered, full GSE169246 maps."""
 
+import base64
 import io
 import os
 import re
@@ -35,7 +36,24 @@ def rendered_cells(canvas):
     canvas.page.evaluate(
         "new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))"
     )
-    raw = canvas.screenshot(animations="disabled", style=HIDE_CONTROLS)
+    # A fractional page position can add a row to the screenshot of a facet
+    # even though its bitmap is unchanged. Compare its painted pixels directly.
+    facet_pixels = canvas.evaluate("""canvas => {
+        const panel = canvas.closest(".mv-panel");
+        if (!panel) return null;
+        const copy = document.createElement("canvas");
+        copy.width = canvas.width;
+        copy.height = canvas.height;
+        const ctx = copy.getContext("2d");
+        ctx.fillStyle = getComputedStyle(panel).backgroundColor;
+        ctx.fillRect(0, 0, copy.width, copy.height);
+        ctx.drawImage(canvas, 0, 0);
+        return copy.toDataURL().split(",")[1];
+    }""")
+    if facet_pixels is None:
+        raw = canvas.screenshot(animations="disabled", style=HIDE_CONTROLS)
+    else:
+        raw = base64.b64decode(facet_pixels)
     return np.asarray(Image.open(io.BytesIO(raw)).convert("RGB"), dtype=np.int16)
 
 
