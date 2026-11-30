@@ -1,3 +1,5 @@
+import { contrastFieldsMarkup, createContrastForm } from './gsea-contrast-form.js';
+import { groupSavedContrasts } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 import { createGseaProgress } from './import-progress.js';
 import { getRecordCurve } from './preranked-gsea.js';
@@ -48,6 +50,14 @@ function download(result, context, collection) {
     'group',
     'reference_visit',
     'comparison_visit',
+    'contrast_field',
+    'reference_level',
+    'comparison_level',
+    'participant_design',
+    'at_visit',
+    'participants',
+    'reference_participants',
+    'comparison_participants',
     'collection',
     'null_model',
     'requested_permutations',
@@ -83,7 +93,15 @@ function download(result, context, collection) {
     context.populationLabel,
     context.analysisScope,
     context.armLabel,
-    ...context.visits,
+    ...(context.contrastSpec?.kind && context.contrastSpec.kind !== 'visit' ? [null, null] : context.visits),
+    context.contrastSpec?.field ?? context.mapping?.visit,
+    context.contrastSpec?.reference ?? context.visits[0],
+    context.contrastSpec?.comparison ?? context.visits[1],
+    context.contrastSpec?.design ?? 'paired',
+    context.contrastSpec?.atVisit,
+    contrast.participants,
+    contrast.participantCounts?.reference ?? contrast.participants,
+    contrast.participantCounts?.comparison ?? contrast.participants,
     collection,
     params.nullModel,
     params.requestedPermutations ?? params.permutations,
@@ -94,7 +112,7 @@ function download(result, context, collection) {
     params.maxSize,
     params.weight,
     Boolean(result.precomputed),
-    contrast.participants,
+    context.contrastSpec?.design === 'independent' ? null : contrast.participants,
     contrast.visitCells.pre,
     contrast.visitCells.post,
     contrast.rankedGenes,
@@ -130,7 +148,8 @@ function download(result, context, collection) {
   a.href = url;
   a.download =
     'sctrial-gsea-' +
-    String(context.populationLabel)
+    [context.populationLabel, context.contrastSpec?.field, context.contrastSpec?.comparison,
+     context.contrastSpec?.reference, context.contrastSpec?.atVisit].filter(Boolean).join('-')
       .replace(/[^a-z0-9._-]+/gi, '_')
       .slice(0, 80) +
     '.tsv';
@@ -211,12 +230,7 @@ const markup = `
   <form class="gs-form" data-gs="form">
     <fieldset class="gs-scope-fields" data-gs="scopeFields">
       <legend class="sr">Analysis scope</legend>
-      <div class="gs-contrast">
-        <div><span>Reference visit</span><strong data-gs="referenceVisit"></strong></div>
-        <button type="button" data-gs="reverse">Swap visits</button>
-        <div><span>Comparison visit</span><strong data-gs="comparisonVisit"></strong></div>
-        <label data-gs="armField">Study group<select data-gs="arm"></select></label>
-      </div>
+      ${contrastFieldsMarkup}
       <label>Analysis scope<select data-gs="analysisScope">
         <option value="cellType">By cell type</option>
         <option value="overall">Overall · all cells</option>
@@ -232,6 +246,7 @@ const markup = `
     </fieldset>
     <label>Gene set collection<select data-gs="collection" required></select></label>
     <label>Null model<select data-gs="model"><option value="paired">Paired visit swaps</option><option value="preranked">Size-matched gene sets</option></select></label>
+    <button type="button" data-gs="minimize" hidden>Run in background</button>
     <button data-gs="run" type="submit">Run GSEA</button>
     <label class="gs-local" data-gs="localWrap" hidden>Local GMT file<input type="file" data-gs="localFile" accept=".gmt,.txt"></label>
     <details class="gs-settings" data-gs="settings"><summary>Analysis settings</summary>
@@ -272,7 +287,23 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
   const ui = Object.fromEntries(
     [...dialog.querySelectorAll('[data-gs]')].map((node) => [node.dataset.gs, node])
   );
-  const workProgress = createGseaProgress(ui.progressCard);
+  const bar = document.getElementById('gseaJob');
+  const job = Object.fromEntries([...bar.querySelectorAll('[data-job]')].map(el => [el.dataset.job, el]));
+  const workProgress = createGseaProgress(ui.progressCard, ({ title, percent, scope, position, announce }) => {
+    job.scope.textContent = ['GSEA', position, scope].filter(Boolean).join(' · ');
+    job.stage.textContent = title + (percent == null ? '' : ' · ' + percent + '%');
+    job.progress.hidden = false;
+    if (percent == null) job.progress.removeAttribute('value');
+    else job.progress.value = percent;
+    if (announce && !bar.hidden) job.announcement.textContent = job.scope.textContent + '. ' + job.stage.textContent;
+  });
+  function showRunDetails() {
+    bar.hidden = true;
+    if (!dialog.open) dialog.showModal();
+    if (result && selected) void detail(selected);
+  }
+  job.details.onclick = showRunDetails;
+  job.dismiss.onclick = () => { bar.hidden = true; };
   let context,
     result,
     choiceLabel,
@@ -288,7 +319,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
   const selectedPopulations = new Set();
   let populationOptions = [],
     batch = [],
-    followBatch = true;
+    followBatch = true,
+    scopeBeforePopulation = null;
   function selectedScopes() {
     const mode = ui.analysisScope.value;
     const types = populationOptions
@@ -302,6 +334,18 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
   function scopeTitle(scope) {
     return scope.analysisScope === 'overall' ? 'Overall · all cells' : 'Cell type · ' + scope.populationLabel;
   }
+  function contrastText(current) {
+    const spec = current.contrastSpec;
+    if (!spec || spec.kind === 'visit') return current.visits.join(' → ');
+    return [spec.field, spec.comparison && spec.reference ? spec.comparison + ' vs ' + spec.reference : '',
+      spec.atVisit ? 'Visit ' + spec.atVisit : ''].filter(Boolean).join(' · ');
+  }
+  function participantSummary(saved) {
+    const c = saved.contrast;
+    if (saved.contrastSpec?.design !== 'independent') return count(c.participants) + ' paired participants';
+    return count(c.participantCounts.reference) + ' reference and ' +
+      count(c.participantCounts.comparison) + ' comparison participants';
+  }
   function scopeOptions() {
     const selected = populationOptions.filter((p) => selectedPopulations.has(p.id));
     ui.populationSummary.textContent =
@@ -310,6 +354,15 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         : selected.length
           ? count(selected.length) + ' cell types selected'
           : 'Choose cell types';
+    const comparesTypes = context.contrastSpec?.kind === 'obs' && context.contrastSpec.field === context.mapping?.population;
+    if (comparesTypes) {
+      scopeBeforePopulation ??= ui.analysisScope.value;
+      ui.analysisScope.value = 'overall';
+    } else if (scopeBeforePopulation != null) {
+      ui.analysisScope.value = scopeBeforePopulation;
+      scopeBeforePopulation = null;
+    }
+    ui.analysisScope.disabled = comparesTypes;
     const mode = ui.analysisScope.value;
     const scopes = selectedScopes();
     const subject =
@@ -320,8 +373,9 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
           : 'Choose cell types';
     ui.scope.textContent = [
       subject,
+      context.inspectedParticipant && 'Participant ' + context.inspectedParticipant,
       context.armLabel,
-      context.visits.join(' → '),
+      contrastText(context),
       context.mapping?.layer,
       context.mapping?.normalization
     ]
@@ -329,15 +383,16 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       .join(' · ');
     ui.selectAll.title =
       'Run a separate GSEA for each of the ' + count(populationOptions.length) + ' mapped cell types';
-    ui.selectAll.hidden = !populationOptions.length;
+    ui.selectAll.hidden = !populationOptions.length || comparesTypes;
     ui.selectAll.disabled = mode !== 'overall' && selected.length === populationOptions.length;
     ui.populationPicker.hidden = mode === 'overall';
-    ui.scopeHelp.textContent =
-      mode === 'cellType'
-        ? 'Each cell type is tested in its own paired participants.'
+    ui.scopeHelp.textContent = comparesTypes
+      ? 'Each participant contributes a separate expression profile for each of the two selected cell types.'
+      : mode === 'cellType'
+        ? 'Each selected cell type has its own participant-level ranking.'
         : mode === 'overall'
-          ? 'All mapped cell types are pooled within each participant and visit.'
-          : 'All cells are pooled within each participant and visit for Overall. Each selected cell type is tested separately.';
+          ? 'Cells are pooled within each participant and contrast level.'
+          : 'Overall pools cells within each participant and contrast level. Each selected cell type is tested separately.';
     const query = ui.populationSearch.value.trim().toLowerCase();
     const position = ui.populationList.scrollTop;
     ui.populationList.replaceChildren();
@@ -369,30 +424,13 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     scopeOptions();
     lock(false);
   }
-  function contrastControls() {
-    ui.referenceVisit.textContent = context.visits[0];
-    ui.comparisonVisit.textContent = context.visits[1];
-    const arms = context.arms || [];
-    ui.armField.hidden = arms.length < 2;
-    ui.arm.replaceChildren(...arms.map(a => new Option(a.label, a.id)));
-    ui.arm.value = context.arm;
-  }
-  ui.reverse.onclick = () => {
-    if (pending) return;
-    const { mapping, visits } = context;
-    context = { ...context, visits: [...visits].reverse(),
-      mapping: { ...mapping, baseline: mapping.followup, followup: mapping.baseline } };
-    contrastControls();
-    updateScopes();
-  };
-  ui.arm.onchange = () => {
-    const arm = context.arms.find(a => a.id === ui.arm.value);
-    if (!arm || pending) return;
-    context = { ...context, arm: arm.id, armLabel: [arm.label, context.fieldScope?.column,
-      context.fieldScope?.label, context.fieldScope?.and?.column, context.fieldScope?.and?.label].filter(Boolean).join(' · ') };
-    updateScopes();
-  };
+  const contrastForm = createContrastForm(ui, (next, restoring) => {
+    context = next;
+    if (restoring) { scopeOptions(); lock(false); }
+    else updateScopes();
+  });
   function initScopes(next) {
+    scopeBeforePopulation = null;
     const choices = [...(next.populations || [])];
     if (next.population != null && !choices.some((p) => p.id === next.population))
       choices.push({ id: next.population, label: next.populationLabel });
@@ -472,19 +510,25 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     ui.stored.hidden = !records.length || typeof context.onOpenStored !== 'function';
     ui.storedItems.replaceChildren();
     if (ui.stored.hidden) return;
-    for (const item of records) {
-      const button = elem('button', item.menuLabel || item.label);
-      button.type = 'button';
-      button.dataset.storedId = item.id;
-      button.disabled = Boolean(pending);
-      const n = item.rowCount ?? item.rows?.length;
-      if (Number.isInteger(n)) button.append(document.createTextNode(' · ' + count(n) + ' pathways'));
-      button.onclick = () => {
-        const open = context.onOpenStored;
-        dismiss();
-        open(item.id);
-      };
-      ui.storedItems.append(button);
+    for (const group of groupSavedContrasts(records).values()) {
+      const section = elem('details', null, 'gs-history-group');
+      section.open = records.length === group.records.length;
+      section.append(elem('summary', group.label + ' (' + group.records.length + ')'));
+      for (const item of group.records) {
+        const button = elem('button', item.menuLabel || item.label);
+        button.type = 'button';
+        button.dataset.storedId = item.id;
+        button.disabled = Boolean(pending);
+        const n = item.rowCount ?? item.rows?.length;
+        if (Number.isInteger(n)) button.append(document.createTextNode(' · ' + count(n) + ' pathways'));
+        button.onclick = () => {
+          const open = context.onOpenStored;
+          dismiss();
+          open(item.id);
+        };
+        section.append(button);
+      }
+      ui.storedItems.append(section);
     }
   }
   function restoreRun(previous) {
@@ -494,7 +538,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       previousCollection = null;
       completedInScope = false;
       ui.progress.textContent =
-        'Choose the collection and method for a new paired analysis in the current population, group and visits.';
+        'Choose the contrast, collection and method for a new analysis.';
       return;
     }
     completedInScope = true;
@@ -513,7 +557,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       ui.collection.append(new Option('Original collection · ' + previous.collectionLabel, 'previous'));
       ui.collection.value = 'previous';
     } else if ([...ui.collection.options].some((o) => o.value === original)) ui.collection.value = original;
-    if (['paired', 'preranked'].includes(settings.nullModel)) ui.model.value = settings.nullModel;
+    if (Array.from(ui.model.options).some(option => option.value === settings.nullModel)) ui.model.value = settings.nullModel;
     if (Number.isFinite(settings.requestedSeed)) ui.seed.value = String(settings.requestedSeed);
     for (const key of ['seed', 'minSize', 'maxSize', 'weight'])
       if (Number.isFinite(settings[key])) ui[key].value = String(settings[key]);
@@ -526,7 +570,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     const { analysisScope, population, populationLabel } = args;
     const ids = new Set(completed.rows.map((row) => row.id));
     const definitions = library.filter((set) => ids.has(set.id));
-    const label = [scopeTitle(args), armLabel, visits.join(' → '), choiceLabel].filter(Boolean).join(' · ');
+    const label = [scopeTitle(args), armLabel, contrastText(context), choiceLabel].filter(Boolean).join(' · ');
     const known = id === 'previous' ? previousCollection.id : id;
     const official = id === 'previous' ? previousCollection : CATALOG_COLLECTIONS.find(entry =>
       entry.id === known || (known === 'active' && library[0]?.id.startsWith(entry.id + ':') &&
@@ -540,6 +584,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       label,
       studyTitle,
       mapping: context.mapping,
+      contrastSpec: {...args.contrastSpec},
+      armValue: args.armValue,
       analysisScope,
       population: analysisScope === 'overall' ? null : (completed.contrast?.population ?? population),
       populationLabel,
@@ -637,13 +683,15 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     ui.remap.hidden = context?.demo ? !context?.openH5ad : !context?.editStudy;
     ui.remap.textContent = context?.demo ? 'Open H5AD' : 'Change study settings';
     const explanation = paired
-      ? 'Visits are swapped within participants. The analysis enumerates every assignment when the permutation budget permits.'
-      : 'Size-matched random gene sets test enrichment conditional on the observed paired expression ranking.';
+      ? 'The two levels are swapped within participants. All assignments are enumerated when the permutation budget permits.'
+      : ui.model.value === 'independent'
+        ? 'Group labels are permuted across participants while preserving group sizes.'
+        : 'Size-matched gene sets test enrichment conditional on the observed participant-level ranking.';
     ui.hint.textContent =
       unavailable ||
       explanation + (entry && !entry.bundled ? ' Downloads public definitions from Broad Institute.' : '');
     ui.run.disabled = Boolean(
-      unavailable || !selectedScopes().length || !ui.collection.value || (ui.collection.value === 'local' && !ui.localFile.files.length)
+      unavailable || !contrastForm.ready || !selectedScopes().length || !ui.collection.value || (ui.collection.value === 'local' && !ui.localFile.files.length)
     );
   }
   function lock(busy) {
@@ -651,7 +699,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     ui.scopeFields.disabled = ui.collection.disabled = ui.model.disabled = ui.parameters.disabled = ui.localFile.disabled = busy;
     ui.remap.disabled = busy;
     for (const b of [ui.view, ui.saveStudy, ...dialog.querySelectorAll('[data-plot], [data-stored-id]')]) b.disabled = busy;
-    ui.close.setAttribute('aria-label', busy ? 'Close GSEA and cancel unfinished analyses' : 'Close GSEA');
+    ui.minimize.hidden = !busy;
+    ui.close.setAttribute('aria-label', busy ? 'Minimize GSEA' : 'Close GSEA');
     ui.form.setAttribute('aria-busy', String(busy));
     ui.run.type = busy ? 'button' : 'submit';
     ui.run.textContent = busy ? 'Cancel run' : runLabel();
@@ -727,8 +776,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     if (token === detailGeneration) ui.detail.append(edge);
   }
   function pathways() {
-    const ref = context.visits[0],
-      comp = context.visits[1];
+    const ref = record.contrastSpec?.reference ?? record.visits[0],
+      comp = record.contrastSpec?.comparison ?? record.visits[1];
     const sorted = result.rows.filter((row) => finite(row.nes)).sort(byScore);
     const max = Math.abs(sorted[0]?.nes) || 1;
     const sections = [
@@ -800,12 +849,12 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
   function present() {
     const c = result.contrast,
       p = result.parameters;
-    const [pre, post] = context.visits;
+    const pre = record.contrastSpec?.reference ?? record.visits[0],
+      post = record.contrastSpec?.comparison ?? record.visits[1];
     const sig = result.rows.filter((r) => finite(r.fdr) && r.fdr <= 0.05).length;
     const valid = result.rows.filter((r) => finite(r.fdr)).length;
     ui.cohort.textContent =
-      scopeTitle(record) + ' · ' + count(c.participants) +
-      ' paired participants · ' +
+      scopeTitle(record) + ' · ' + participantSummary(record) + ' · ' +
       count(c.rankedGenes) +
       ' ranked genes · ' +
       count(result.rows.length) +
@@ -816,7 +865,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         ? count(sig) + ' of ' + count(valid) + ' pathways with an estimated FDR met the 5% threshold.'
         : 'No pathway met the 5% FDR threshold.';
     const method =
-      p.nullModel === 'paired' ? 'Within-participant visit swaps' : 'Size-matched gene-set permutations';
+      p.nullModel === 'paired' ? 'Within-participant level swaps' :
+      p.nullModel === 'independent' ? 'Participant group-label permutations' : 'Size-matched gene-set permutations';
     ui.method.textContent =
       (c.method || 'Genes are ranked by mean within-participant change in population-specific expression.') +
       ' Positive NES indicates enrichment toward higher expression at ' +
@@ -833,7 +883,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       '. FDR is estimated separately by NES sign over the tested gene sets in this scope and contrast.' +
       (p.seed != null ? ' Random seed ' + p.seed + '.' : '');
     if (record.analysisScope === 'overall')
-      ui.method.textContent += ' The overall ranking pools cells before calculating each participant’s change.';
+      ui.method.textContent += ' Overall pools cells within each participant and contrast level.';
     ui.coverage.textContent =
       count(c.visitCells.pre) +
       ' cells at ' +
@@ -842,7 +892,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       count(c.visitCells.post) +
       ' at ' +
       post +
-      ' contributed to the paired analysis' +
+      ' contributed to the analysis' +
       (c.unit ? ' in ' + c.unit : '') +
       '. ' +
       choiceLabel +
@@ -862,7 +912,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     }
     if (c.unpairedParticipants > 0)
       ui.coverage.textContent +=
-        ' ' + count(c.unpairedParticipants) + ' participants had this population at just one visit.';
+        ' ' + count(c.unpairedParticipants) + ' participants had cells in just one contrast level.';
     if (finite(p.requestedPermutations) && p.requestedPermutations !== p.permutations)
       ui.method.textContent +=
         ' The requested permutation budget was ' + count(p.requestedPermutations) + '.';
@@ -895,6 +945,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     resetResults();
     const controller = new AbortController();
     pending = controller;
+    job.dismiss.hidden = true;
+    job.details.textContent = 'Run details';
     batch = selectedScopes().map(scope => ({ ...scope, state: 'queued', status: 'Queued' }));
     showBatch();
     lock(true);
@@ -922,6 +974,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
             ? [...new Set(library.map((row) => row.source).filter(Boolean))].join(', ') || 'Study library'
             : library[0]?.source || id;
       const args = {
+        contrastSpec: {...context.contrastSpec},
+        armValue: context.armValue,
         arm: context.arm,
         fieldScope: context.fieldScope,
         sets: library,
@@ -943,7 +997,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         item.state = 'running';
         item.status = 'Running';
         showBatch();
-        progress('Computing paired gene ranks…');
+        progress('Computing participant-level gene ranks…');
         const scoped = {
           ...args,
           population: item.population,
@@ -969,8 +1023,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         item.status =
           count(snapshotRecord.rows.length) +
           ' pathways · ' +
-          count(snapshotRecord.contrast.participants) +
-          ' paired participants';
+          participantSummary(snapshotRecord);
         storedTables();
         completedInScope = true;
         if (followBatch) showCompleted(item);
@@ -1004,15 +1057,27 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         pending = null;
         workProgress.finish();
         lock(false);
+        if (!dialog.open) {
+          job.scope.textContent = 'GSEA';
+          job.stage.textContent = ui.progress.textContent;
+          job.announcement.textContent = 'GSEA. ' + ui.progress.textContent;
+          job.progress.hidden = true;
+          job.details.textContent = 'View results';
+          job.dismiss.hidden = false;
+        }
       }
     }
   }
   function dismiss() {
-    if (pending) ui.progress.textContent = 'Run canceled.';
-    stop();
     dialog.close();
+    if (pending) {
+      bar.hidden = false;
+      job.announcement.textContent = job.scope.textContent + '. ' + job.stage.textContent;
+    } else {
+      bar.hidden = true;
+    }
   }
-  ui.close.onclick = dismiss;
+  ui.minimize.onclick = ui.close.onclick = dismiss;
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
     dismiss();
@@ -1059,7 +1124,10 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     showTable();
   };
   return {
+    running: () => Boolean(pending),
     open(next) {
+      if (pending) { showRunDetails(); return; }
+      bar.hidden = true;
       next = nativeGseaGroup(next);
       const sameStudy =
         context &&
@@ -1076,8 +1144,8 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         JSON.stringify(next.fieldScope) === JSON.stringify(context.fieldScope) &&
         next.visits.join('\0') === context.visits.join('\0') &&
         JSON.stringify(next.mapping) === JSON.stringify(context.mapping);
+      const previousContext = context;
       context = next;
-      contrastControls();
       storedTables();
       if (!same) {
         completedInScope = false;
@@ -1090,7 +1158,10 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
           choices();
         }
       }
-      if (!same || next.redo) initScopes(next);
+      if (!same || next.redo) {
+        context = contrastForm.open(next);
+        initScopes(context);
+      } else context = previousContext;
       if (next.redo) {
         restoreRun(next.redo);
         if (next.reverse) completedInScope = false;
@@ -1098,7 +1169,18 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       scopeOptions();
       lock(false);
       if (!dialog.open) dialog.showModal();
-      if (same && selected && result) void detail(selected);
+      if (next.setupAxis) {
+        const axis = next.setupAxis;
+        const field = axis.startsWith('obs:') ? axis : '';
+        if (field && Array.from(ui.contrastField.options).some(option => option.value === field)) {
+          ui.contrastField.value = field;
+          ui.contrastField.dispatchEvent(new Event('change'));
+        }
+        const target = axis === 'population' && !ui.analysisScope.disabled ? ui.analysisScope :
+          axis === 'arm' && !ui.armField.hidden ? ui.arm :
+          axis === 'arm' && context.contrastSpec?.kind === 'arm' ? ui.referenceLevel : ui.contrastField;
+        target.focus();
+      } else if (same && selected && result) void detail(selected);
     },
     hide() {
       if (dialog.open) dismiss();
@@ -1106,8 +1188,10 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     close() {
       completedInScope = false;
       previousCollection = null;
-      if (dialog.open) dismiss();
-      else stop();
+      stop();
+      bar.hidden = true;
+      if (dialog.open) dialog.close();
+      contrastForm.close();
       context = null;
       resetResults();
     }

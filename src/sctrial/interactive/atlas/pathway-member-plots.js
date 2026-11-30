@@ -49,7 +49,7 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
     ['radial', 'Radial plot']
   ]);
   const split = inputs('Split by', 'Split pathway members by', [
-    ['single', 'Single view'], ['visit', 'Visit'], ['arm', 'Study group'], ['armVisit', 'Study group × visit'],
+    ['single', 'Single view'], ['visit', 'Visit'], ['arm', 'Study arm'], ['armVisit', 'Study arm × visit'],
     ['participant', 'Participant'], ['participantVisit', 'Participant × visit'],
     ['obs', 'Study field'], ['obsVisit', 'Study field × visit']
   ]);
@@ -512,6 +512,11 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
         field.replaceChildren(...(s.mapFacetColumns || []).map(name => new Option(name, name)));
         if (s.visitsSwapped && s.mapFacetColumns?.includes(previousField)) field.value = previousField;
         for (const option of split.options) {
+          if (option.value.startsWith('arm')) {
+            const column = s.study.study.mapping?.arm;
+            option.textContent = 'Study arm' + (column ? ' (' + column + ')' : '') +
+              (option.value === 'armVisit' ? ' × visit' : '');
+          }
           const dim = measuredDimension(option.value);
           option.disabled = dim === 'participant' ? !s.mapParticipants : dim === 'obs'
             ? !field.options.length : option.value.startsWith('arm') && s.study.arms.length < 3;

@@ -1,3 +1,4 @@
+import { nativeResultScope } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 
 // All objects written below use AnnData's dict, dataframe, array and scalar encodings.
@@ -13,8 +14,8 @@ const stats = {
 };
 const metadataKeys = [
   'studyTitle', 'label', 'completedAt', 'engineVersion', 'analysisScope', 'population', 'populationLabel', 'arm',
-  'armLabel', 'visits', 'fieldScope', 'collectionId', 'collectionLabel', 'collectionRelease',
-  'collectionUrl', 'collectionSha256', 'mapping', 'parameters', 'contrast', 'audit', 'precomputed'
+  'armLabel', 'armValue', 'visits', 'fieldScope', 'collectionId', 'collectionLabel', 'collectionRelease',
+  'collectionUrl', 'collectionSha256', 'mapping', 'parameters', 'contrastSpec', 'contrast', 'audit', 'precomputed'
 ];
 const flags = new Set(['precomputed', 'includeArtifacts', 'exact', 'sharedByOverlap']);
 
@@ -164,11 +165,7 @@ export function readRunArchive(uns, adapters) {
       // The earliest archives contained only population-specific runs.
       info.analysisScope ??= 'cellType';
       info = nativeGseaGroup(info);
-      const scope = {
-        analysisScope: info.analysisScope, population: info.populationLabel, arm: info.mapping && !info.mapping.arm ? '' : info.armLabel, baseline: info.visits?.[0],
-        followup: info.visits?.[1], field: info.fieldScope?.column, fieldValue: info.fieldScope?.label,
-        collection: info.collectionLabel
-      };
+      const scope = nativeResultScope(info);
       const descriptor = {
         ...info, id, terms, sequence, scope, label: info.label, rowCount: terms.length, path: run.path,
         atlasArchive: true, fdrLabel: 'FDR', adjustedPLabel: null

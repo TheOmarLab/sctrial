@@ -4,8 +4,8 @@ import { collectPanelEvidence } from './panel-evidence.js';
 const modes = {
   single: 'Single map',
   visit: 'Visit',
-  arm: 'Study group',
-  armVisit: 'Study group × visit',
+  arm: 'Study arm',
+  armVisit: 'Study arm × visit',
   participant: 'Participant',
   participantVisit: 'Participant × visit',
   obs: 'Other study field',
@@ -183,8 +183,8 @@ const formHTML = `<div class="mv-dialog-head"><h2 id="mvTitle">Map views</h2><bu
 <div data-mv="populations" class="mv-choices"></div><div data-mv="arms" class="mv-choices" hidden></div><div data-mv="participants" class="mv-choices" hidden></div><div data-mv="fieldValues" class="mv-choices" hidden></div>
 <p data-mv="status" class="mv-status" role="status"></p><div class="mv-actions"><button type="button" data-mv="cancel">Cancel</button><button type="submit" data-mv="apply">Apply views</button></div></form>`;
 const panelHTML = `<div class="mv-facet-head"><div><h3 data-mv="heading"></h3><small data-mv="scope"></small></div><div class="mv-camera"><button type="button" data-mv="out" aria-label="Zoom out all maps">−</button><button type="button" data-mv="in" aria-label="Zoom in all maps">+</button><button type="button" data-mv="fit">Fit maps</button></div></div>
-<div class="mv-display-bar"><div data-mv="displays" role="group" aria-label="Map display"><button type="button" data-mv-display="cells">Cells</button><button type="button" data-mv-display="density">Population density</button><button type="button" data-mv-display="change">Visit change</button></div><div data-mv="plotKey" class="mv-plot-key"></div></div><div data-mv="grid" class="mv-grid"></div><div class="mv-bottom"><div class="mv-ruler" data-mv="ruler"></div><div data-mv="paging" class="mv-paging"><button type="button" data-mv="prev">Previous</button><span data-mv="page"></span><button type="button" data-mv="next">Next</button></div></div>
-<div data-mv="legend" class="mv-legend"></div><output data-mv="hit" class="mv-hit"></output>`;
+<div class="mv-display-bar"><div data-mv="displays" role="group" aria-label="Map display"><button type="button" data-mv-display="cells">Cells</button><button type="button" data-mv-display="density">Population density</button><button type="button" data-mv-display="change">Visit change</button></div><div data-mv="plotKey" class="mv-plot-key"></div></div><div data-mv="legend" class="mv-legend" role="group" aria-label="Map color legend"></div><div data-mv="grid" class="mv-grid"></div><div class="mv-bottom"><div class="mv-ruler" data-mv="ruler"></div><div data-mv="paging" class="mv-paging"><button type="button" data-mv="prev">Previous</button><span data-mv="page"></span><button type="button" data-mv="next">Next</button></div></div>
+<output data-mv="hit" class="mv-hit"></output>`;
 function tick(value) {
   if (value === 0) return '0';
   return Math.abs(value) < 0.01 || Math.abs(value) >= 10000
@@ -320,7 +320,7 @@ export function createMapViews({
   const boxes = Object.fromEntries(
     [
       ['populations', 'Cell types'],
-      ['arms', 'Study groups'],
+      ['arms', 'Study arms'],
       ['participants', 'Participants'],
       ['fieldValues', 'Field values']
     ].map(([k, t]) => [k, choicesBox(ui[k], t)])
@@ -443,7 +443,7 @@ export function createMapViews({
         (k === 'participants' && !state.mapParticipants?.labels?.length) ||
         (k === 'arms' && state.study.arms.length <= 1) ||
         (k === 'fieldValues' && (!cols.length || !state.readMapFacet));
-      opt.textContent = modes[opt.value] + (opt.disabled ? ' · unavailable' : '');
+      opt.textContent = modeLabel(opt.value) + (opt.disabled ? ' · unavailable' : '');
     }
     boxes.populations.load(state.study.populations, config.populationIds, ready);
     if (!dialog.open) dialog.showModal();
@@ -478,11 +478,14 @@ export function createMapViews({
       const f = currentSignal.feature,
         range = tag('span', null, 'mv-range');
       range.append(tag('span', tick(f.domain[0])), tag('i'), tag('span', tick(f.domain[1]) + ' ' + f.unit));
-      ui.legend.replaceChildren(tag('strong', f.label), range, tag('small', 'Across visible cell types'));
+      ui.legend.replaceChildren(tag('strong', f.label), range, tag('small', state.mapHighlight ? inspectorPopulation(state.study, state.pop).label : 'Across visible cell types'));
     } else {
       const nodes = pops.slice(0, 9).map((p) => {
-        const n = tag('span', null, 'mv-legend-item'),
+        const n = tag('button', null, 'mv-legend-item'),
           dot = tag('i', null, 'mv-swatch');
+        n.type = 'button';
+        n.setAttribute('aria-pressed', String(state.mapHighlight === p.id));
+        n.onclick = () => onSelectPopulation(state.mapHighlight === p.id ? null : p.id);
         dot.style.background = p.color;
         n.append(dot, p.label);
         return n;
@@ -839,7 +842,7 @@ export function createMapViews({
       );
     }
     ui.heading.textContent =
-      kind === 'fieldValues' ? config.field + (both ? ' × visit' : '') : modes[config.mode];
+      kind === 'fieldValues' ? config.field + (both ? ' × visit' : '') : modeLabel(config.mode);
     const armLabel = state.study.arms[Math.max(0, activeArm)].label;
     ui.scope.textContent =
       (browse ? browse.scopeLabel + ' · ' : '') + armLabel +
@@ -1059,18 +1062,24 @@ export function createMapViews({
       sy = (g.dy * scale) / 65535;
     const palettes = state.study.populations,
       color = currentSignal ? null : palettes.map((q) => q.color);
-    let last = -1;
     const size = Math.min(3, 0.9 * Math.sqrt(zoom) + 0.45);
-    for (const r of p.rows) {
-      const px = bx + data.x[r] * sx,
-        py = by - data.y[r] * sy;
-      if (px < left || px > right || py < top || py > bottom) continue;
-      const k = currentSignal ? signalByte(r) : data.pop[r];
-      if (last !== k) {
-        ctx.fillStyle = currentSignal ? rampColors[k] : color[k];
-        last = k;
+    const highlight = palettes.findIndex(pop => pop.id === state.mapHighlight);
+    canvas.dataset.highlightedPopulation = state.mapHighlight || '';
+    // Paint the focused population last so overlapping cells cannot obscure it.
+    for (const faded of highlight < 0 ? [false] : [true, false]) {
+      ctx.globalAlpha = faded ? 0.28 : 0.84;
+      let last = -1;
+      for (const r of p.rows) {
+        if (highlight >= 0 && (data.pop[r] !== highlight) !== faded) continue;
+        const px = bx + data.x[r] * sx, py = by - data.y[r] * sy;
+        if (px < left || px > right || py < top || py > bottom) continue;
+        const k = faded ? 0 : currentSignal ? signalByte(r) : data.pop[r];
+        if (last !== k) {
+          ctx.fillStyle = faded ? '#34464f' : currentSignal ? rampColors[k] : color[k];
+          last = k;
+        }
+        ctx.fillRect(px - size / 2, py - size / 2, size, size);
       }
-      ctx.fillRect(px - size / 2, py - size / 2, size, size);
     }
     ctx.restore();
     return g;
@@ -1108,7 +1117,9 @@ export function createMapViews({
         selectPanel(p, true);
         return;
       }
-      if (e.key === '+' || e.key === '=') zoomBy(1.35);
+      if (e.key === 'Escape' && state.mapHighlight && displayedMode() === 'cells') {
+        onSelectPopulation(null);
+      } else if (e.key === '+' || e.key === '=') zoomBy(1.35);
       else if (e.key === '-') zoomBy(1 / 1.35);
       else if (e.key === 'Home') {
         cameraReset();
@@ -1154,8 +1165,7 @@ export function createMapViews({
       const moved = drag.moved;
       drag = null;
       if (moved) return;
-      selectPanel(p, true);
-      if (displayedMode() !== 'cells') return;
+      if (displayedMode() !== 'cells') { selectPanel(p, true); return; }
       const g = geometry(canvas),
         b = canvas.getBoundingClientRect(),
         cx = e.clientX - b.left,
@@ -1170,7 +1180,8 @@ export function createMapViews({
           threshold = d;
         }
       }
-      if (best < 0) return;
+      selectPanel(p, true);
+      if (best < 0) { ui.hit.textContent = ''; onSelectPopulation(null); return; }
       const pop = state.study.populations[data.pop[best]];
       let details = pop.label + ' · ' + panelTitle(p.facet, p.visit);
       if (currentSignal) {
@@ -1181,6 +1192,11 @@ export function createMapViews({
       ui.hit.textContent = details;
       onSelectPopulation(pop.id);
     };
+  }
+  function modeLabel(mode) {
+    const field = state?.study.study.mapping?.arm;
+    return mode.startsWith('arm') && field
+      ? 'Study arm (' + field + ')' + (mode === 'armVisit' ? ' × visit' : '') : modes[mode];
   }
   function setState(next) {
     if (!next) return;
@@ -1208,6 +1224,7 @@ export function createMapViews({
       bothVisits(config.mode) && displayedMode() !== 'change' ? 'both' : state.visit,
       state.layer,
       state.pop,
+      state.mapHighlight,
       displayedMode(),
       state.gene,
       state.pathway
@@ -1287,7 +1304,7 @@ export function createMapViews({
     }
     trigger.setAttribute('aria-pressed', String(mode !== 'single' || config.populationIds !== null || Boolean(browse)));
     trigger.title =
-      modes[mode] +
+      modeLabel(mode) +
       (config.populationIds
         ? ' · ' + count.format(config.populationIds.length) + ' selected cell types'
         : ' · All cell types') + (browse ? ' · ' + browse.scopeLabel : '');

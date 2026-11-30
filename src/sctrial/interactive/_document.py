@@ -21,6 +21,7 @@ _STYLES = (
     "app-menu",
     "atlas",
     "atlas-signal",
+    "embedded-worksheet",
 )
 _SCRIPTS = (
     "csv",

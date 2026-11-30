@@ -16,6 +16,8 @@
 <link rel="stylesheet" href="./pathway-results.css">
 <link rel="stylesheet" href="./enrichment-plots.css">
 <link rel="stylesheet" href="./study-overview.css">
+<link rel="stylesheet" href="./plot-keys.css">
+<link rel="stylesheet" href="./participants.css">
 </head>
 <body>
 <a class="skip" href="#instrument">Skip to atlas</a>
@@ -49,7 +51,7 @@
     <div id="resultStats" class="current-view" aria-label="Enrichment contrast summary" hidden>
       <p id="resultHeaderScope" class="view-scope"></p><div class="study-stats">
         <div><strong id="resultHeaderTerms"></strong><span>tested pathways</span></div>
-        <div id="resultHeaderPeopleWrap"><strong id="resultHeaderPeople"></strong><span>paired participants</span></div>
+        <div id="resultHeaderPeopleWrap"><strong id="resultHeaderPeople"></strong><span id="resultHeaderPeopleLabel">paired participants</span></div>
         <div><strong id="resultHeaderVisits"></strong><span>contrast</span></div>
       </div>
     </div>
@@ -57,14 +59,31 @@
 
   <section class="instrument" id="atlasControls" inert aria-label="Interactive single-cell atlas">
     <div class="toolbar">
-      <div class="layers" role="group" aria-label="Measurement layer">
+      <div class="layers" role="group" aria-label="Atlas sections">
         <button data-layer="composition" aria-pressed="true"><span data-icon="dots"></span>Populations</button>
         <button data-layer="expression" aria-pressed="false"><span data-icon="wave"></span>Gene expression</button>
         <button data-layer="pathway" aria-pressed="false"><span data-icon="molecule"></span>Pathways</button>
+        <button type="button" id="openParticipants" aria-controls="participantWorkspace" aria-pressed="false"><span data-icon="participants"></span>Participants</button>
       </div>
       <div class="filters"><button id="mapViews" class="mv-trigger" aria-haspopup="dialog" type="button"><span data-icon="layers"></span><span>Map views</span></button><label id="quickFeatureWrap" class="mobile-feature" hidden><span class="sr">Map feature</span><select aria-label="Map feature" id="quickFeature"></select></label>
-      <label class="arm-picker" id="armPicker"><span data-icon="branch"></span><span class="sr">Study group</span><select id="arm" aria-label="Study group"></select><span data-icon="chevron"></span></label></div>
+      <label class="arm-picker" id="armPicker"><span data-icon="branch"></span><span class="sr">Study arm</span><select id="arm" aria-label="Study arm"></select><span data-icon="chevron"></span></label></div>
     </div>
+    <section id="participantWorkspace" data-workspace-url="./workspace.html" aria-labelledby="participantHeading" hidden>
+      <header class="participant-head"><h2 id="participantHeading">Participant analyses</h2>
+        <details id="participantOutcomes" hidden><summary>Add outcome</summary>
+          <form id="participantFeatureForm">
+            <label>Measurement<select id="participantKind"><option value="gene">Gene expression</option><option value="pathway">Gene set</option><option value="score">Observation score</option></select></label>
+            <label id="participantScoreTypeWrap" hidden>Score type<select id="participantScoreType"><option value="">Use column name</option><option value="score">Recorded score</option><option value="module">Module score</option><option value="pathway">Pathway score</option><option value="gene">Recorded expression</option></select></label>
+            <label>Find an outcome<input id="participantSearch" type="search" autocomplete="off"></label>
+            <label>Matching outcomes<select id="participantFeature"></select></label>
+            <button type="submit">Add to analyses</button>
+          </form>
+        </details>
+      </header>
+      <p id="participantStatus" role="status"></p>
+      <button type="button" id="participantRetry" hidden>Retry participant analyses</button>
+      <div id="participantContent"></div>
+    </section>
     <div class="console">
       <div class="projection">
         <div id="field" class="field">
@@ -79,9 +98,10 @@
           </div>
           <div id="busy" role="status" class="busy">Loading measured cells…</div>
           <div id="cellTip" class="cell-tip" hidden></div>
-          <div class="field-legend" id="fieldLegend"></div>
+          <div class="map-axis-readout" id="coordinateReadout"></div>
           <button id="focus" class="focus-tool" aria-pressed="false" title="Expand map" aria-label="Expand map"><span data-icon="expand"></span></button>
         </div>
+        <div id="fieldLegend" class="map-color-key" role="group" aria-label="Map color legend"></div>
         <section id="pathwayEmpty" hidden class="pathway-empty"><h2 id="featurePromptTitle"></h2><p id="pathwayPrompt"></p><button id="chooseFeatureSource" type="button" class="browse-features" hidden></button></section>
         <section id="resultProjection" class="result-projection" aria-label="Gene set enrichment plot" hidden>
           <div class="rp-head"><div><p id="resultSource"></p><h2 id="resultPlotTitle">Gene set enrichment</h2></div><div class="rp-scale-name">NES</div></div>
@@ -141,7 +161,7 @@
         </nav>
         <button type="button" id="browseFeatures" class="browse-features" aria-haspopup="dialog" hidden></button>
         <label id="firstGeneWrap" class="ev-select" hidden><span>Ranked genes</span><select id="firstGene"></select></label>
-        <button type="button" id="openGsea" class="gsea-entry" aria-haspopup="dialog" hidden><span data-icon="wave"></span><span>Paired GSEA</span><span aria-hidden="true">↗</span></button>
+        <button type="button" id="openGsea" class="gsea-entry" aria-haspopup="dialog" hidden><span data-icon="wave"></span><span>Run GSEA</span><span aria-hidden="true">↗</span></button>
         <div class="h5ad-export" id="h5adExport" hidden>
           <button type="button" id="downloadH5ad">Download updated H5AD</button>
           <button type="button" id="cancelH5adExport" hidden>Cancel download</button>
@@ -149,6 +169,7 @@
         </div>
         <label id="firstPathwayWrap" class="ev-select" hidden><span>Pathway</span><select id="firstPathway" aria-label="Pathway"></select></label>
         <section id="resultsControls" class="results-controls" aria-label="Pathway results" hidden>
+          <label>Saved contrast<select id="resultContrast"></select></label>
           <label id="resultSourceWrap">Result table<select id="resultSet"></select></label>
           <div id="resultList" hidden>
             <label id="resultSearchWrap">Filter plotted terms<input type="search" id="resultSearch" autocomplete="off" placeholder="Find a gene set"></label>
@@ -176,13 +197,15 @@
     <div><h3 id="sessionStorageTitle">Saved on this device</h3><p id="sessionSaveStatus" role="status"></p></div>
     <button id="forgetSession" type="button" class="ref-button">Clear saved session</button>
   </section>
-  <section class="so-worksheet" aria-labelledby="worksheetToolsTitle">
-    <div><h3 id="worksheetToolsTitle">Participant analyses</h3><p>Open participant-summary CSVs or fit contrasts on an H5AD opened with the Python launcher.</p></div>
-    <a href="./workspace.html" data-worksheet-open target="_blank" rel="noopener">Participant worksheet <span aria-hidden="true">↗</span></a>
-    <a data-worksheet-download hidden download="sctrial-analysis-worksheet.html">Download worksheet</a>
-  </section>
 </dialog>
 <dialog id="populationDialog" aria-labelledby="populationTitle"><div class="dialog-top"><div class="kicker">Observed cell populations</div><button data-close aria-label="Close population browser"><span data-icon="close"></span></button></div><h2 id="populationTitle">Select a population</h2><div class="pop-list" id="popList"></div></dialog>
 <div id="announcer" class="sr" role="status" aria-live="polite"></div>
 <script type="module" src="./app.js"></script>
+<aside id="gseaJob" class="gs-job" aria-label="Background GSEA" hidden>
+  <div class="gs-job-info"><strong data-job="scope"></strong><span data-job="stage"></span></div>
+  <progress data-job="progress" aria-label="Current GSEA stage" max="100"></progress>
+  <span class="sr" data-job="announcement" role="status"></span>
+  <button type="button" data-job="details">Run details</button>
+  <button type="button" data-job="dismiss" aria-label="Dismiss GSEA notification" hidden>×</button>
+</aside>
 </body></html>

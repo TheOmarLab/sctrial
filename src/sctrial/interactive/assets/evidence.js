@@ -6,7 +6,8 @@
   const limit = 36;
   const sessions = new WeakMap();
   const focusHandlers = new WeakMap();
-  const color = ['#2969d5', '#b86120'];
+  const color = document.documentElement.hasAttribute('data-embedded-worksheet')
+    ? ['#83b5ff', '#ffbc78'] : ['#2969d5', '#b86120'];
 
   function svg(tag, attributes = {}, value) {
     const node = document.createElementNS(ns, tag);

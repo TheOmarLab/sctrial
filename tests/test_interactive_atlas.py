@@ -202,7 +202,7 @@ def test_open_real_study(browser, public_h5ad, launcher):
             )
             page.locator("#map").press("ArrowRight")
             page.get_by_role("button", name="Gene expression", exact=True).click()
-            expect(page.get_by_role("button", name="Paired GSEA")).to_be_hidden()
+            expect(page.get_by_role("button", name="Run GSEA")).to_be_hidden()
             gene_control = page.get_by_label("Gene", exact=True)
             assert set(gene_control.locator("option").all_text_contents()) == {
                 "GZMB",
@@ -238,7 +238,7 @@ def test_open_real_study(browser, public_h5ad, launcher):
                 f"{expected['post']['mean']:.2f}"
             )
             page.get_by_role("button", name="Pathways", exact=True).click()
-            expect(page.get_by_role("button", name="Paired GSEA")).to_be_visible()
+            expect(page.get_by_role("button", name="Run GSEA")).to_be_visible()
             assert sorted(page.locator(".pw-menu option").all_text_contents()) == ["IFIT1", "ISG15"]
             for visit, g in expected.items():
                 expect(page.locator(f".ev-end.ev-{visit} strong")).to_have_text(
@@ -535,7 +535,7 @@ def test_atlas_and_worksheet_fonts_load_locally_and_offline(browser):
                 assert not fonts, name
 
 
-def test_participant_worksheet_opens_from_study_overview_without_replacing_atlas(
+def test_participant_section_keeps_atlas_selection_without_mapped_participants(
     browser, public_h5ad
 ):
     from playwright.sync_api import expect
@@ -572,15 +572,15 @@ def test_participant_worksheet_opens_from_study_overview_without_replacing_atlas
 
         page.get_by_role("button", name="Study overview", exact=True).click()
         notes = page.get_by_role("dialog", name="Study overview")
-        with context.expect_page() as opened:
-            notes.get_by_role("link", name="Participant worksheet", exact=True).click()
-        worksheet = opened.value
-        worksheet.wait_for_load_state("domcontentloaded")
-        expect(worksheet.locator("#pageTitle")).to_be_attached()
-        assert len(context.pages) == 2
-        worksheet.close()
-
+        expect(notes.get_by_role("link", name="Participant worksheet")).to_have_count(0)
         notes.get_by_role("button", name="Close study overview").click()
+        page.get_by_role("button", name="Participants", exact=True).click()
+        expect(page.get_by_role("heading", name="Participant analyses", exact=True)).to_be_visible()
+        frame = page.frame_locator('iframe[title="Participant analyses"]')
+        expect(frame.locator(".worksheet-empty")).to_contain_text("require participant identifiers")
+        expect(frame.get_by_role("button", name="Open participant CSV")).to_be_visible()
+        assert len(context.pages) == 1
+        page.get_by_role("button", name="Gene expression", exact=True).click()
         assert page.evaluate("performance.timeOrigin") == atlas_document
         expect(page.locator("#atlasTitle")).to_have_text(path.stem)
         expect(page.locator("#cohortCells")).to_have_text(f"{expected['post']['total']:,}")
@@ -639,7 +639,7 @@ def test_study_overview_uses_active_file_selection_visit_mapping_and_provenance(
         def expect_no_publication():
             for key in ("citation", "doi", "pmid", "accession"):
                 expect(fact(key)).to_have_count(0)
-            expect(overview.get_by_role("link", name="Participant worksheet")).to_be_visible()
+            expect(overview.get_by_role("link", name="Participant worksheet")).to_have_count(0)
             assert not any(
                 "doi.org" in link or "ncbi.nlm.nih.gov" in link
                 for link in overview.locator("a").evaluate_all("items => items.map(a => a.href)")

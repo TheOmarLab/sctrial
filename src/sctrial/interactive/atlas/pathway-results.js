@@ -1,3 +1,4 @@
+import { groupSavedContrasts, nativeResultScope, savedContrast } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 import { analysisScope, renderEnrichmentPlot, resetEnrichmentPlot, selectPlotPopulation } from './enrichment-plots.js';
 
@@ -10,6 +11,9 @@ const byRank = (a, b) =>
 const pageSize = 12;
 function scopeName(record, showCollection = true) {
   const s = record.scope || {};
+  if (record.contrastSpec || record.contrast?.contrastSpec || s.contrastField) {
+    return [s.population, savedContrast(record).label, showCollection && s.collection].filter(Boolean).join(' · ');
+  }
   return (
     [
       s.population,
@@ -46,6 +50,7 @@ export function createPathwayResults({
     lastScope = '',
     requested = '',
     sourceKey = '',
+    contrastFilter = '',
     matches = new Map(),
     runNumber = 0;
   let explorer = null, scopeRevision = 0;
@@ -76,6 +81,7 @@ export function createPathwayResults({
     lastScope = '';
     requested = '';
     sourceKey = '';
+    contrastFilter = '';
     matches.clear();
     const history = newSession?.sameFile ? choices().filter((r) => r.origin === 'computed') : [];
     if (!newSession?.sameFile) runNumber = 0;
@@ -135,6 +141,9 @@ export function createPathwayResults({
       if (epoch !== generation) return;
       $('measurementStatus').textContent = '';
       active = record;
+      const recordKey = savedContrast(record).key;
+      if (savedPage?.contrastFilter !== undefined) contrastFilter = savedPage.contrastFilter === recordKey ? recordKey : '';
+      else if (contrastFilter) contrastFilter = recordKey;
       matches = new Map((record.sets || []).map((s) => [s.id, s]));
       order = [...record.rows].sort(byRank);
       $('resultSearch').value = typeof savedPage?.query === 'string' ? savedPage.query : '';
@@ -150,6 +159,7 @@ export function createPathwayResults({
     } catch (e) {
       if (epoch === generation) {
         requested = active?.id || '';
+        if (active && contrastFilter) contrastFilter = savedContrast(active).key;
         publishScope(previousScope);
         refresh();
         $('measurementStatus').textContent = e.message;
@@ -158,20 +168,10 @@ export function createPathwayResults({
   }
   function registerComputed(record) {
     record = nativeGseaGroup(record);
-    const { visits = [], fieldScope } = record;
     const appeared = {
       ...record,
       menuLabel: 'Run ' + ++runNumber + ' · ' + record.label,
-      scope: {
-        analysisScope: record.analysisScope,
-        population: record.populationLabel,
-        arm: record.mapping && !record.mapping.arm ? '' : record.armLabel,
-        baseline: visits[0],
-        followup: visits[1],
-        field: fieldScope?.column,
-        fieldValue: fieldScope?.label,
-        collection: record.collectionLabel
-      }
+      scope: nativeResultScope(record)
     };
     records.set(appeared.id, appeared);
     return appeared;
@@ -205,13 +205,14 @@ export function createPathwayResults({
     $('resultPlotTitle').textContent = active.collectionLabel || active.label || 'Gene set enrichment';
     $('resultScope').textContent = scopeName(active, false);
     renderEnrichmentPlot($('resultBars'), {
-      records: choices(),
+      records: contrastFilter ? choices().filter(r => savedContrast(r).key === contrastFilter) : choices(),
+      comparisonRecords: choices(),
       populations: getStudy()?.study?.populations || [],
       selectedPopulation: getStudy()?.study?.populations.find(p => p.id === getStudy()?.pop)?.label,
       onRunPopulation: active.mapping?.participant && getStudy()?.study?.study?.mapping?.participant
         ? (label, analysisScope) => onRedo(active, label, analysisScope) : null,
       onSetUpContrast: active.mapping?.participant && session?.analysis
-        ? () => onRedo(active, null, analysisScope(active)) : null,
+        ? axis => onRedo(active, null, analysisScope(active), false, axis) : null,
       onRunReverse: active.mapping?.participant && active.mapping?.layer &&
         (active.origin === 'computed' || active.atlasArchive) && session?.analysis
         ? () => onRedo(active, null, analysisScope(active), true) : null,
@@ -263,16 +264,32 @@ export function createPathwayResults({
       const count = active.contrast?.participants;
       $('resultHeaderPeopleWrap').hidden = !Number.isInteger(count);
       $('resultHeaderPeople').textContent = Number.isInteger(count) ? count.toLocaleString() : '';
-      $('resultHeaderVisits').textContent =
-        scope.contrast || [scope.baseline, scope.followup].filter(Boolean).join(' → ') || 'Unspecified';
+      const contrast = savedContrast(active);
+      $('resultHeaderPeopleLabel').textContent = contrast.design === 'paired' ? 'paired participants' : 'participants';
+      $('resultHeaderVisits').textContent = contrast.reference != null && contrast.comparison != null
+        ? contrast.reference + ' → ' + contrast.comparison : scope.contrast || 'Unspecified';
+      if (contrast.kind !== 'visit' && contrast.field) {
+        $('resultHeaderScope').textContent = [scope.population, contrast.field,
+          contrast.atVisit != null && 'Visit = ' + contrast.atVisit, contrast.arm].filter(Boolean).join(' · ');
+      }
     }
-    const ids = JSON.stringify(all.map((r) => r.id));
+    const ids = JSON.stringify([contrastFilter, all.map(r => r.id)]);
     if (sourceKey !== ids) {
       sourceKey = ids;
-      $('resultSet').replaceChildren(
-        new Option('Gene set expression', ''),
-        ...all.map((r) => new Option(r.menuLabel, r.id))
-      );
+      const groups = groupSavedContrasts(all);
+      $('resultContrast').replaceChildren(new Option('All saved contrasts', ''),
+        ...[...groups.values()].map(group => new Option(group.label, group.key)));
+      $('resultContrast').value = contrastFilter;
+      const options = document.createDocumentFragment();
+      options.append(new Option('Gene set expression', ''));
+      for (const group of groups.values()) {
+        if (contrastFilter && group.key !== contrastFilter) continue;
+        const node = document.createElement('optgroup');
+        node.label = group.label;
+        for (const r of group.records) node.append(new Option(r.menuLabel, r.id));
+        options.append(node);
+      }
+      $('resultSet').replaceChildren(options);
     }
     $('resultSet').value = requested;
     if (!has) return;
@@ -280,15 +297,16 @@ export function createPathwayResults({
     const pendingScope = explorer?.pendingOrMissing;
     if (pendingScope) $('resultSet').selectedIndex = -1;
     const current = term && !pendingScope ? selector.resultKey(active.id, term.id) : '';
-    selector.bind($('resultTerm'), 'pathway', current, onPickFeature);
-    selector.bind($('quickFeature'), 'pathway', current, onPickFeature);
+    selector.bind($('resultTerm'), 'pathway', current, onPickFeature, contrastFilter);
+    selector.bind($('quickFeature'), 'pathway', current, onPickFeature, contrastFilter);
     $('resultRecordScope').textContent = pendingScope ? '' : [
       scopeName(active),
       active.path,
       active.mapping?.layer,
       active.mapping?.normalization,
       active.parameters?.nullModel === 'paired'
-        ? 'Paired visit swaps'
+        ? (savedContrast(active).kind === 'visit' ? 'Paired visit swaps' : 'Within-participant label swaps')
+        : active.parameters?.nullModel === 'independent' ? 'Participant group-label permutations'
         : active.parameters?.nullModel === 'preranked'
           ? 'Size-matched gene sets'
           : ''
@@ -306,7 +324,7 @@ export function createPathwayResults({
       ? metrics.map(([k, v]) => k + ' ' + fmt(v)).join('  ·  ') || 'Statistics unavailable for this term.'
       : '';
     const set = definition();
-    const canMap = Boolean(set && session?.allGenes?.length);
+    const canMap = Boolean(!pendingScope && set && session?.allGenes?.length);
     const useCurrentLibrary = canMap && active.origin === 'stored' && !active.atlasArchive && !term.members?.length;
     $('plotCellScore').disabled = !canMap;
     $('plotCellScore').textContent = useCurrentLibrary ? 'Map current collection definition' : 'Cell map';
@@ -325,6 +343,17 @@ export function createPathwayResults({
       inPlot = true;
       refresh();
     }
+  };
+  $('resultContrast').onchange = e => {
+    contrastFilter = e.target.value;
+    const group = groupSavedContrasts(choices()).get(contrastFilter);
+    if (!group || group.records.some(r => r.id === active?.id)) return refresh();
+    const scoped = group.records.filter(r => analysisScope(r) === analysisScope(active || {}) &&
+      r.scope?.population === active?.scope?.population);
+    const same = scoped.find(r => r.scope?.collection === active?.scope?.collection);
+    const target = same || scoped[0] || group.records[0];
+    const row = (target.terms || target.rows)?.find(r => r.label === term?.label);
+    void choose(target.id, row?.id);
   };
   $('resultSet').onchange = (e) => void choose(e.target.value);
   $('resultPrev').onclick = () => {
@@ -372,7 +401,11 @@ export function createPathwayResults({
       if (epoch === generation) $('resultFeedback').textContent = e.message;
     }
   };
-  $('redoEnrichment').onclick = () => active && onRedo(active);
+  $('redoEnrichment').onclick = () => {
+    if (!active) return;
+    if (explorer?.pendingOrMissing) onRedo(active, explorer.populationLabel, explorer.analysisScope);
+    else onRedo(active);
+  };
   return {
     reset,
     render,
@@ -381,7 +414,7 @@ export function createPathwayResults({
     choices,
     active: () => active,
     selectedTerm: () => term?.id,
-    currentPage: () => ({ query: $('resultSearch').value, offset }),
+    currentPage: () => ({ query: $('resultSearch').value, offset, contrastFilter }),
     selectPopulation(label) {
       return Boolean(active && inPlot && selectPlotPopulation($('resultBars'), label));
     },

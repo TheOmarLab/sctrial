@@ -571,40 +571,96 @@ function variableReader(reader, config) {
   }
 }
 
+function rankingOptions(reader, config, cells, facets) {
+  const cache = new Map();
+  async function facet(column) {
+    if (!cache.has(column)) cache.set(column, await facets.readMapFacet(column));
+    return cache.get(column);
+  }
+  async function resolveFilter(field) {
+    const { labels, codes } = await facet(field.column);
+    const code = field.code === -1 ? -1 : labels.indexOf(field.label);
+    if (code < 0 && (field.code !== -1 || !codes.includes(-1)))
+      throw Error('The selected observation filter is absent at these visits.');
+    return { field: { ...field, code }, codes };
+  }
+  return async function resolve(options) {
+    const spec = options.contrastSpec ?? {
+      kind: 'visit', field: config.visit, reference: String(config.baseline), comparison: String(config.followup),
+      atVisit: null, design: 'paired'
+    };
+    const { kind, field, reference, comparison, design, atVisit } = spec;
+    if (!['visit', 'arm', 'obs'].includes(kind) || !['paired', 'independent'].includes(design) ||
+        typeof reference !== 'string' || !reference.trim() || typeof comparison !== 'string' ||
+        !comparison.trim() || reference === comparison)
+      throw Error('Choose a contrast field, two different observed levels and a participant design.');
+    const visits = [String(config.baseline), String(config.followup)];
+    let codes;
+    if (kind === 'visit') {
+      if (field !== config.visit || design !== 'paired' || atVisit != null ||
+          !visits.includes(reference) || !visits.includes(comparison))
+        throw Error('Choose the two mapped visits for a within-participant visit contrast.');
+      if (reference !== visits[0]) codes = Int8Array.from(cells.visitCodes, code => 1 - code);
+    } else {
+      if (!visits.includes(atVisit)) throw Error('Choose a measured visit for this contrast.');
+      if (options.fieldScope?.column === field || options.fieldScope?.and?.column === field)
+        throw Error('Clear the observation filter on the field being compared.');
+      const byCellType = kind === 'obs' && field === config.population;
+      if (kind === 'arm' || byCellType) {
+        if (byCellType && (options.analysisScope !== 'overall' || design !== 'paired'))
+          throw Error('Compare cell types within participants using the Overall scope.');
+        if (kind === 'arm' && (!config.arm || field !== config.arm ||
+            (options.arm && options.arm !== 'all') || options.armValue != null))
+          throw Error('Use all study arms as the scope for an arm contrast.');
+        const values = await reader.readColumn(field);
+        codes = Int8Array.from(cells.rows, (row, i) => {
+          if (visits[cells.visitCodes[i]] !== atVisit) return -1;
+          const label = normalizedLabel(values[row]);
+          return label === reference ? 0 : label === comparison ? 1 : -1;
+        });
+      } else {
+        const {labels, codes: source} = await facet(field);
+        const ref = labels.indexOf(reference), comp = labels.indexOf(comparison);
+        if (ref < 0 || comp < 0) throw Error('The observation column does not contain both selected levels.');
+        codes = Int8Array.from(source, (value, i) =>
+          visits[cells.visitCodes[i]] !== atVisit ? -1 : value === ref ? 0 : value === comp ? 1 : -1);
+      }
+    }
+    const result = { ...options, contrastCodes: codes, contrastSpec: { kind, field, reference, comparison, design, atVisit } };
+    if (options.analysisScope !== 'overall' && options.populationLabel != null) {
+      const population = cells.populations.find(item => item.label === options.populationLabel);
+      if (!population) throw Error('The selected cell type is absent from this population mapping and visit pair.');
+      result.population = population.id;
+    }
+    if (options.armValue != null) {
+      const arm = cells.arms.slice(1).find(item => item.label === options.armValue);
+      if (!arm) throw Error('The selected arm is absent from these visits.');
+      result.arm = arm.id;
+    }
+    if (options.fieldScope) {
+      const first = await resolveFilter(options.fieldScope);
+      result.fieldCodes = first.codes;
+      result.fieldScope = first.field;
+      if (options.fieldScope.and) {
+        const second = await resolveFilter(options.fieldScope.and);
+        result.fieldScope.and = second.field;
+        result.secondFieldCodes = second.codes;
+      }
+    }
+    return result;
+  };
+}
+
 export async function createPairedRankingSession(reader, config) {
   const fields = validateMapping(reader.schema, config);
   const data = await reader.readCells({columns: fields, embedding: null});
   const cells = selectCells(reader.schema, config, data, false);
   const variables = variableReader(reader, config);
   const unit = normalizationUnits[config.normalization];
-  const facetSource = observationFacets(reader, cells, config);
-  const cachedFields = new Map();
-  async function fieldCodes(field) {
-    if (!cachedFields.has(field.column)) {
-      const data = await facetSource.readMapFacet(field.column);
-      cachedFields.set(field.column, data);
-    }
-    const { labels, codes } = cachedFields.get(field.column);
-    const code = field.code;
-    if (!Number.isInteger(code) || code < -1 || code >= labels.length ||
-        (code === -1 ? !codes.includes(-1) : labels[code] !== field.label))
-      throw Error('The selected map field no longer matches the study.');
-    return codes;
-  }
+  const resolve = rankingOptions(reader, config, cells, observationFacets(reader, cells, config));
   return {async pairedRanking(options, report = () => {}) {
-    if (options.analysisScope !== 'overall' && options.populationLabel != null) {
-      const population = cells.populations.find(item => item.label === options.populationLabel);
-      if (!population) throw Error('The selected cell type is absent from this run’s population mapping and visit pair.');
-      options = { ...options, population: population.id };
-    }
-    const field = options.fieldScope;
-    if (field) {
-      options = { ...options, fieldCodes: await fieldCodes(field) };
-      if (field.and) options.secondFieldCodes = await fieldCodes(field.and);
-    }
-    return pairedGeneRanking(reader, config, cells, variables, unit, options, report);
+    return pairedGeneRanking(reader, config, cells, variables, unit, await resolve(options), report);
   }};
-
 }
 
 export async function createAtlasSession(reader, config, onProgress = () => {}) {
@@ -784,12 +840,14 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
     return { feature, values, exactValues: data, warnings: issues, groups: result.map(({arm, visit, population, signals}) =>
       ({ arm, visit, population, signal: signals[feature.id] })) };
   }
+  const facets = observationFacets(reader, cells, config);
+  const resolveRanking = rankingOptions(reader, config, cells, facets);
   return {
     rankGenes, measure, scopedMembers,
     readMapSignal: async (feature) => (await measure(feature)).exactValues,
-    ...observationFacets(reader, cells, config),
-    pairedRanking: (options, report = () => {}) =>
-      pairedGeneRanking(reader, config, cells, variables, unit, options, report, moments?.totals),
+    ...facets,
+    pairedRanking: async (options, report = () => {}) =>
+      pairedGeneRanking(reader, config, cells, variables, unit, await resolveRanking(options), report, moments?.totals),
     study: {
       study,
       arms: cells.arms,

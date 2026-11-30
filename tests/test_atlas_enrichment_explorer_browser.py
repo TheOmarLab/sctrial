@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 import anndata as ad
+import h5py
 import pandas as pd
 import pytest
 import test_interactive_atlas as atlas
@@ -106,6 +107,12 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
         b_curve = curve_digest(b_reference)
         assert b_curve != ctl_curve
 
+        # Original archives describe a paired visit run through its mapping and visits.
+        # Preserve the actual stats and ranks and exercise both metadata formats in one file.
+        with h5py.File(saved, "r+") as archive:
+            legacy = archive["uns/sctrial_atlas_gsea/runs"][ctl_id]
+            del legacy["contrastSpec"]
+            del legacy["contrast/contrastSpec"]
         page.reload()
         open_study(page, saved)
         choose_result(ctl_id, term_id)
@@ -117,20 +124,60 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
         expect(page.locator("#resultSet")).to_have_value(ctl_id)
         assert curve_digest(ctl_table[term_id]) == ctl_curve
 
-        # Preserve all actual AML results in a summary-only report without a ranking or trace.
-        report = ad.AnnData()
-        rows = pd.DataFrame(ctl_table.values())
-        report.uns["gsea"] = {
-            "res2d": rows[["pathway", "ES", "NES", "FDR"]].astype(
-                {"ES": float, "NES": float, "FDR": float}
+        grouped = page.locator("#resultContrast")
+        expect(grouped.locator("option")).to_have_count(3)
+        forward_filter = (
+            grouped.locator("option").filter(has_text="Post vs Pre").get_attribute("value")
+        )
+        grouped.select_option(forward_filter)
+        expect(page.locator("#resultTerm optgroup")).to_have_count(2)
+        assert set(
+            page.locator("#resultSet optgroup option").evaluate_all(
+                "items => items.map(o => o.value)"
             )
+        ) == {
+            forward_b_id,
+            ctl_id,
         }
+        expect(page.locator("#sessionSaveStatus")).to_have_attribute(
+            "data-session-state", "saved", timeout=60_000
+        )
+        page.reload()
+        expect(grouped).to_have_value(forward_filter, timeout=120_000)
+        expect(page.locator("#resultTerm optgroup")).to_have_count(2)
+        reverse_filter = (
+            grouped.locator("option").filter(has_text="Pre vs Post").get_attribute("value")
+        )
+        grouped.select_option(reverse_filter)
+        expect(page.locator("#resultTerm optgroup")).to_have_count(1)
+        picker.select_option("CTL")
+        expect(chart.locator(".ep-empty")).to_contain_text("No matching result for CTL")
+        expect(chart.locator("path[data-ep-points]")).to_have_count(0)
+
+        # Preserve the complete reported contrasts in a summary-only file without a ranking or trace.
+        report = ad.AnnData()
+        rows = pd.DataFrame([*ctl_table.values(), *reverse.values()])
+        cols = ["pathway", "ES", "NES", "FDR", "reference_visit", "comparison_visit", "population"]
+        report.uns["gsea"] = {"res2d": rows[cols].astype({"ES": float, "NES": float, "FDR": float})}
         path = tmp_path / "aml_gsea_summary.h5ad"
         report.write_h5ad(path)
         page.get_by_role("button", name="Open H5AD").click()
         page.get_by_label("Choose an H5AD file").set_input_files(str(path))
-        page.get_by_role("button", name="Open stored GSEA results (50 pathway results)").click()
+        page.get_by_role(
+            "button", name=f"Open stored GSEA results ({len(rows)} pathway results)"
+        ).click()
         viewer = page.get_by_role("dialog", name="Stored GSEA results")
+        recorded = viewer.get_by_role("combobox", name="Saved contrast")
+        expect(recorded.locator("option")).to_have_count(3)
+        terms = viewer.get_by_role("combobox", name="Pathway", exact=True)
+        for label, table in (("Pre vs Post", reverse), ("Post vs Pre", ctl_table)):
+            recorded.select_option(
+                recorded.locator("option").filter(has_text=label).get_attribute("value")
+            )
+            expect(terms.locator("option")).to_have_count(len(table))
+            terms.select_option(label=pathway)
+            selected = viewer.locator("button[data-ep-nes][aria-pressed=true]")
+            expect(selected).to_have_attribute("data-ep-nes", table[term_id]["NES"])
         viewer.get_by_role("button", name="Running ES", exact=True).click()
         expect(viewer.locator(".ep-empty")).to_contain_text("no ranked genes")
         expect(viewer.locator("path[data-ep-points]")).to_have_count(0)
@@ -191,37 +238,88 @@ def check_scope_navigation(page, runs):
 
     chart.get_by_role("button", name="Compare cell types", exact=True).click()
     heatmap = chart.locator("table.ep-heat")
-    expect(heatmap).to_be_visible()
-    # The first column holds pathway names. Overall is a different analysis.
-    expect(heatmap.locator("thead th")).to_have_count(len(populations) + 1)
+    expect(heatmap.first).to_be_visible()
+    assert len(populations) > 4
+    expect(heatmap.locator(".ep-heat-heading")).to_have_count(len(populations))
     assert set(heatmap.locator(".ep-heat-heading").all_text_contents()) == set(populations)
     for subtitle in heatmap.locator("thead .ep-panel-context").all():
         expect(subtitle).to_contain_text("Post − Pre")
 
-    # Compare by cell type accepts the independently calculated all-cell result.
     group = chart.locator("[data-ep-control=group]")
     group.select_option("record")
     group.select_option("population")
-    population_labels = set(populations) | {"Overall (all cells)"}
-    assert set(heatmap.locator(".ep-heat-heading").all_text_contents()) == population_labels
+    assert set(heatmap.locator(".ep-heat-heading").all_text_contents()) == set(populations)
+    chart.locator("[data-ep-control=choose]").click()
+    include_overall = chart.get_by_role("checkbox", name=re.compile(r"Overall \(all cells\)"))
+    expect(include_overall).not_to_be_checked()
+    include_overall.check()
+    expect(heatmap.locator(".ep-heat-heading")).to_have_count(len(populations) + 1)
+    chart.get_by_role("button", name="Clear selection").click()
+    expect(chart.locator(".ep-heat")).to_have_count(0)
+    chart.get_by_role("button", name="Select all cell types").click()
+    expect(heatmap.locator(".ep-heat-heading")).to_have_count(len(populations))
+    chart.locator("[data-ep-control=choose]").click()
+
+    desktop = page.viewport_size
+    page.set_viewport_size({"width": 390, "height": 844})
+    expect(heatmap.locator(".ep-heat-heading")).to_have_count(len(populations))
+    assert chart.locator(".ep-heat-scroll").evaluate_all(
+        "rows => rows.every(e => e.scrollWidth <= e.clientWidth + 1)"
+    )
+    page.set_viewport_size(desktop)
     for mode in ("NES bars", "Dot plot", "Running ES"):
         chart.get_by_role("button", name=mode, exact=True).click()
         chart.get_by_role("button", name="Side by side", exact=True).click()
         group.select_option("population")
-        headings = set()
-        while True:
-            for panel in chart.locator(".ep-side-panel").all():
-                label = panel.locator(".ep-panel-name").inner_text()
-                headings.add(label)
-                expect(panel.locator(".ep-panel-context")).to_have_text("Post − Pre")
-                expect(panel).to_have_attribute(
-                    "aria-label", re.compile(re.escape(label) + ", Post − Pre")
+        panels = chart.locator(".ep-side-panel")
+        expect(panels).to_have_count(len(populations))
+        assert set(panels.locator(".ep-panel-name").all_text_contents()) == set(populations)
+        expect(chart.locator("[data-ep-control=next-panels]")).to_have_count(0)
+        for panel in panels.all():
+            label = panel.locator(".ep-panel-name").inner_text()
+            expect(panel.locator(".ep-panel-context")).to_have_text("Post − Pre")
+            expect(panel).to_have_attribute(
+                "aria-label", re.compile(re.escape(label) + ", Post − Pre")
+            )
+        if mode == "NES bars":
+            def select_last_panel():
+                last = panels.last
+                record_id = last.get_attribute("data-ep-panel")
+                mark = last.locator("[data-ep-term]:enabled").last
+                term_id = mark.get_attribute("data-ep-term")
+                mark.click()
+                expect(page.locator("#resultSet")).to_have_value(record_id)
+                expect(page.locator("#popName")).to_have_text(runs[record_id]["populationLabel"])
+                expect(page.locator("#resultTerm")).to_have_value(
+                    json.dumps(["gsea", record_id, term_id], separators=(",", ":"))
                 )
-            turn = chart.locator("[data-ep-control=next-panels]")
-            if not turn.count() or turn.is_disabled():
-                break
-            turn.click()
-        assert headings == population_labels
+
+            select_last_panel()
+            choose_result(b_id, pathway)
+            screenshot = os.environ.get("SCTRIAL_TEST_GSEA_GRID_SCREENSHOT")
+            if screenshot:
+                query = page.locator("#resultSearch")
+                query.fill(b_cell["results"].loc[pathway, "label"])
+                expect(panels.first.locator("[data-ep-term]")).to_have_count(1)
+                # Export the whole vertically scrollable grid in one image.
+                chart.locator(".ep-side-panels").screenshot(
+                    path=screenshot,
+                    style=(
+                        "body.show-result-plot .console { height: auto !important; }"
+                        "body.show-result-plot #resultProjection { overflow: visible !important; }"
+                    ),
+                )
+                query.fill("")
+            page.set_viewport_size({"width": 390, "height": 844})
+            expect(panels).to_have_count(len(populations))
+            assert panels.evaluate_all("""items => items.every((p,i) => {
+              const r = p.getBoundingClientRect();
+              return r.left >= 0 && r.right <= innerWidth + 1 &&
+                (!i || items[i-1].getBoundingClientRect().bottom <= r.top + 1);
+            })""")
+            select_last_panel()
+            choose_result(b_id, pathway)
+            page.set_viewport_size(desktop)
         if mode == "Running ES":
             expect(chart.locator(".ep-common-pathway")).to_have_attribute(
                 "title", b_cell["results"].loc[pathway, "label"]

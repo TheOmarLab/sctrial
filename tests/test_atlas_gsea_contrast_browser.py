@@ -60,8 +60,8 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
             return rows
 
         def verify_candidate(reference, comparison, group):
-            expect(dialog.locator("[data-gs=referenceVisit]")).to_have_text(reference)
-            expect(dialog.locator("[data-gs=comparisonVisit]")).to_have_text(comparison)
+            expect(dialog.locator("[data-gs=referenceLevel]")).to_have_value(reference)
+            expect(dialog.locator("[data-gs=comparisonLevel]")).to_have_value(comparison)
             expect(dialog.locator("[data-gs=arm] option:checked")).to_have_text(group)
             expect(dialog.locator("[data-gs=populationSummary]")).to_contain_text("CTL")
             expect(dialog.locator("[data-gs=permutations]")).to_have_value("64")
@@ -85,6 +85,18 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
         ) == (11, 98, 902)
         all_groups = forward[term]["group"]
         choose(forward_id)
+        chart.get_by_role("button", name="Side by side", exact=True).click()
+        axis = chart.locator("[data-ep-control=group]")
+        axis.select_option(label="Arm (disease_group)")
+        single = chart.locator(".ep-side-panel")
+        expect(single).to_have_count(1)
+        assert single.bounding_box()["width"] == pytest.approx(
+            chart.locator(".ep-side-panels").bounding_box()["width"], abs=1
+        )
+        chart.get_by_role("button", name="Set up arm-specific GSEA").click()
+        expect(dialog.locator("[data-gs=arm]")).to_be_focused()
+        dialog.get_by_role("button", name="Close GSEA").click()
+        chart.get_by_role("button", name="Single plot", exact=True).click()
         chart.get_by_role("button", name="Run reverse contrast").click()
         verify_candidate("Post", "Pre", all_groups)
         reverse = finish_run()
@@ -158,9 +170,13 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
                 chart.locator('[data-ep-control="group"]').select_option("contrast")
                 panels = chart.locator("[data-ep-panel]")
                 expect(panels).to_have_count(2)
+                expect(chart.locator(".ep-contrast .ep-direction-key")).to_have_count(0)
                 for run in (forward_id, reverse_id):
                     panel = chart.locator(f'[data-ep-panel="{run}"]')
                     row = tables[run][term]
+                    key = panel.locator(".ep-panel-direction")
+                    expect(key).to_contain_text("favors " + row["comparison_visit"])
+                    expect(key).to_contain_text("Negative favors " + row["reference_visit"])
                     expect(panel.locator(".ep-panel-name")).to_have_text(
                         row["comparison_visit"] + " − " + row["reference_visit"]
                     )
@@ -207,3 +223,76 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
         check_plots()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         assert not errors
+
+
+def test_cell_type_pair_within_a_third_visit(chromium_browser):
+    import anndata as ad
+    from playwright.sync_api import expect
+
+    filename = os.environ.get("SCTRIAL_TEST_AML_H5AD")
+    if not filename:
+        pytest.skip("Set SCTRIAL_TEST_AML_H5AD to the complete processed GSE116256 H5AD.")
+    source = Path(filename)
+    dataset = ad.read_h5ad(source, backed="r")
+    try:
+        selected = dataset.obs.loc[
+            dataset.obs["timepoint"].eq("LatePost") & dataset.obs["cell_type"].isin(["B", "CTL"])
+        ]
+        counts = selected.groupby(["participant_id", "cell_type"], observed=True).size().unstack()
+        complete = counts.loc[counts[["B", "CTL"]].gt(0).all(axis=1)]
+    finally:
+        dataset.file.close()
+    assert len(complete) >= 2
+
+    with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as ctx:
+        page = ctx.new_page()
+        page.goto(server.origin)
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(str(source))
+        mapping = page.get_by_role("dialog", name="Review your study")
+        mapping.locator("[data-im=geneCatalog]").select_option("manual")
+        mapping.locator("[data-im=catalog]").select_option("none")
+        mapping.locator("[data-im=advanced]").evaluate("el => el.open = true")
+        mapping.locator("[data-im=visit]").select_option("timepoint")
+        mapping.locator("[data-im=baseline]").select_option("Pre")
+        mapping.locator("[data-im=followup]").select_option("EarlyPost")
+        mapping.locator("[data-im=population]").select_option("cell_type")
+        mapping.locator("[data-im=build]").click()
+        expect(page.locator("#atlasTitle")).to_have_text(source.stem, timeout=120_000)
+        page.locator("[data-layer=pathway]").click()
+        page.locator("#openGsea").click()
+        dialog = page.get_by_role("dialog", name="Gene set enrichment")
+        dialog.locator("[data-gs=contrastField]").select_option("obs:cell_type")
+        dialog.locator("[data-gs=atVisit]").select_option("LatePost")
+        expect(dialog.locator("[data-gs=referenceLevel]")).to_be_enabled()
+        assert set(dialog.locator("[data-gs=referenceLevel] option").all_text_contents()) == set(
+            dataset.obs.loc[dataset.obs.timepoint.eq("LatePost"), "cell_type"].dropna()
+        )
+        # Choose CTL as comparison before changing the reference to B.
+        dialog.locator("[data-gs=comparisonLevel]").select_option("CTL")
+        dialog.locator("[data-gs=referenceLevel]").select_option("B")
+        expect(dialog.locator("[data-gs=design]")).to_have_value("paired")
+        expect(dialog.locator("[data-gs=analysisScope]")).to_have_value("overall")
+        expect(dialog.locator("[data-gs=analysisScope]")).to_be_disabled()
+        dialog.locator("[data-gs=collection]").select_option("Hs:h.all")
+        dialog.locator("[data-gs=settings]").evaluate("el => el.open = true")
+        dialog.locator("[data-gs=permutations]").fill("64")
+        dialog.locator("[data-gs=run]").click()
+        expect(dialog.locator("[data-gs=result]")).to_be_visible(timeout=150_000)
+        with page.expect_download() as event:
+            dialog.locator("[data-gs=export]").click()
+        download = event.value
+        with download.path().open() as stream:
+            results = list(csv.DictReader(stream, delimiter="\t"))
+        download.delete()
+        assert results
+        for row in results:
+            assert row["contrast_field"] == "cell_type"
+            assert row["reference_level"] == "B"
+            assert row["comparison_level"] == "CTL"
+            assert row["at_visit"] == "LatePost"
+            assert row["participant_design"] == "paired"
+            assert row["reference_visit"] == row["comparison_visit"] == ""
+            assert int(row["paired_participants"]) == len(complete)
+            assert int(row["reference_cells"]) == complete["B"].sum()
+            assert int(row["comparison_cells"]) == complete["CTL"].sum()

@@ -2,9 +2,11 @@ import { openH5ad } from './h5-reader.js';
 import { createAtlasSession } from './study-builder.js';
 import { analysisWorker } from './gsea-analysis.js';
 import { exportStudy } from './h5-export.js';
+import { participantSummary, participantScoreColumns } from './participant-summary.js';
 
 let reader;
 let session;
+let participantMetadata;
 const enrichment = analysisWorker();
 let queued = Promise.resolve();
 self.onmessage = ({ data }) => {
@@ -16,6 +18,7 @@ self.onmessage = ({ data }) => {
       const transfer = [];
       if (type === 'open') {
         reader = await openH5ad(data.file);
+        session = participantMetadata = null;
         result = { schema: reader.schema, organism: reader.studyMetadata().organism };
       } else if (type === 'exportH5ad') {
         result = await exportStudy(data.file, data.runs, (message, fraction) => {
@@ -31,6 +34,30 @@ self.onmessage = ({ data }) => {
       } else if (type === 'levels') {
         const values = await reader.readColumn(data.name);
         result = [...new Set(values.filter((v) => v !== null && v !== ''))];
+      } else if (type === 'contrastLevels') {
+        const { field, visit, atVisit } = data;
+        const meta = reader.schema.obsColumns.find(c => c.name === field);
+        const mapping = session?.study.study.mapping;
+        if (!mapping || !meta || visit !== mapping.visit ||
+            ![mapping.arm, mapping.population, ...session.mapFacetColumns].includes(field))
+          throw Error('Choose an available categorical contrast field.');
+        const visits = reader.readColumn(visit), values = reader.readColumn(field);
+        const levels = new Set();
+        let observed = 0;
+        for (let i = 0; i < values.length; i++) {
+          if (visits[i] == null || String(visits[i]) !== atVisit || values[i] == null) continue;
+          let label = String(values[i]);
+          if (!label.trim()) continue;
+          if (meta.kind === 'boolean' && field !== mapping.arm && field !== mapping.population) {
+            if (label === '0' || label === 'false') label = 'False';
+            if (label === '1' || label === 'true') label = 'True';
+          }
+          levels.add(label);
+          observed++;
+        }
+        if (levels.size > 1 && levels.size === observed)
+          throw Error(field + ' has a distinct value for every annotated cell at this visit. Choose a grouping field.');
+        result = [...levels].sort((a, b) => a.localeCompare(b));
       } else if (type === 'genes') {
         result = await reader.genes(data.layer, data.symbolColumn);
       } else if (type === 'build') {
@@ -46,6 +73,21 @@ self.onmessage = ({ data }) => {
         result = { study, points, ranking, mapParticipants, mapFacetColumns };
         transfer.push(points);
         if (mapParticipants) transfer.push(mapParticipants.codes.buffer);
+      } else if (type === 'participantSetup') {
+        const {mapping} = data.metadata;
+        const names = new Set(reader.schema.obsColumns.map(c => c.name));
+        if (!mapping.participant || [mapping.participant, mapping.visit, mapping.population, mapping.arm]
+          .some(field => field && !names.has(field))) throw Error('Choose the study columns for participant analysis.');
+        const matrix = reader.schema.layers.find(option => option.id === mapping.layer);
+        participantMetadata = {...data.metadata, uploaded: true, overview: {...reader.studyMetadata(),
+          fileName: reader.schema.name, fileCells: reader.schema.nObs, fileFeatures: reader.schema.nVars,
+          selectedMatrixFeatures: matrix?.shape[1] ?? null}};
+        result = participantMetadata;
+      } else if (type === 'participantScoreColumns' || type === 'participantStudy') {
+        const metadata = participantMetadata || session?.study.study;
+        if (!metadata) throw Error('Open a mapped H5AD to inspect participant measurements.');
+        result = type === 'participantScoreColumns' ? participantScoreColumns(reader, metadata.mapping)
+          : await participantSummary(reader, metadata, data, progress);
       } else if (type === 'mapFacet') {
         if (!session) throw Error('Open a study before selecting a map grouping.');
         result = await session.readMapFacet(data.column);

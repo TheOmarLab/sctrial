@@ -92,7 +92,7 @@ def test_saved_enrichment_tables_and_cross_arm_plots(
         page.locator("[data-im=catalog]").select_option("reactome")
         page.locator("[data-im=build]").click()
         expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=60_000)
-        enrichment = page.get_by_role("button", name="Paired GSEA", exact=True)
+        enrichment = page.get_by_role("button", name="Run GSEA", exact=True)
         expect(enrichment).to_be_hidden()
         browse = page.get_by_role("combobox", name="Browse by", exact=True)
         navigation = page.get_by_role("group", name="Browse study contrasts", exact=True)

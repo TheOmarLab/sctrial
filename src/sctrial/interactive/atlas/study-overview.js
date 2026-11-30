@@ -65,7 +65,7 @@ function visitPanel(state, source, panel) {
   const focus = inspectorPopulation(study, state.pop);
   const sl = section('Mapped visits');
   const scope = el('p', null, 'so-scope');
-  scope.append('Study group · ', keyed('b', 'arm', arm.label));
+  scope.append('Study arm · ', keyed('b', 'arm', arm.label));
   if (panel && ['participants', 'fieldValues'].includes(panel.facetKind))
     scope.append('   /   ' + (panel.field || 'Participant') + ' · ', keyed('b', 'facet', panel.facetLabel));
   if (panel?.browseGroup && panel.mode !== 'single')
@@ -168,7 +168,7 @@ function measurement(state, info, library, enrichment) {
     'Map',
     label(m.embedding) || label(state.embeddingLabel) || label(meta.embeddingLabel)
   );
-  const axis = state.axisLabels || study.map.axisLabels;
+  const axis = state.axisLabels || study.map?.axisLabels;
   if (axis?.length) addFact(grid, 'axes', 'Axes', axis.join(' × '));
   addFact(grid, 'matrix', 'Expression matrix', label(m.layer));
   if (integer(info.selectedMatrixFeatures))
@@ -257,9 +257,10 @@ export function renderStudyOverview(container, state, library = null, panel = nu
   if (integer(info.fileFeatures)) statistic(stats, 'fileFeatures', 'Features in file', info.fileFeatures);
   statistic(stats, 'cells', 'Mapped cells', meta.cells);
   statistic(stats, 'participants', 'Mapped participants', meta.participants);
-  statistic(stats, 'populations', 'Cell types', study.populations.length);
-  if (study.arms.length > 1) statistic(stats, 'arms', 'Study groups', study.arms.length - 1);
-  fragment.append(stats, visitPanel(state, meta, panel));
+  if (study.populations.length) statistic(stats, 'populations', 'Cell types', study.populations.length);
+  if (study.arms.length > 1) statistic(stats, 'arms', 'Study arms', study.arms.length - 1);
+  fragment.append(stats);
+  if (study.map) fragment.append(visitPanel(state, meta, panel));
   const ref = references(meta, info, state.demo);
   if (ref) fragment.append(ref);
   const measurementSection = measurement(state, info, library, enrichment);
@@ -271,7 +272,7 @@ export function renderStudyOverview(container, state, library = null, panel = nu
       ['visitField', 'Visit', m.visit],
       ['populationField', 'Cell type', m.population],
       ['participantField', 'Participant', m.participant],
-      ['armField', 'Study group', m.arm]
+      ['armField', 'Study arm', m.arm]
     ])
       addFact(grid, key, title, label(value));
     if (grid.childElementCount) fragment.append(parent);

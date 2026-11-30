@@ -110,8 +110,7 @@
         'This preview supports CSV files up to 8 MiB. Select a smaller set of participant summaries.',
       );
     }
-    const groups = new Set(),
-      people = new Map(),
+    const people = new Map(),
       visits = new Set(),
       populations = new Set();
     const keys = new Set(),
@@ -160,11 +159,6 @@
           'Row ' + line + ' assigns ' + id + ' to a second group. Use one group per participant.',
         );
       }
-      if (groups.size === 2 && !groups.has(arm)) {
-        throw new Error(
-          'Row ' + line + ' adds a third group. Import one or two groups for this comparison.',
-        );
-      }
       const key = JSON.stringify([id, visit, population]);
       if (keys.has(key)) {
         throw new Error(
@@ -202,7 +196,6 @@
         scores[feature.id] = score;
       }
       keys.add(key);
-      groups.add(arm);
       people.set(id, arm);
       visits.add(visit);
       populations.add(population);

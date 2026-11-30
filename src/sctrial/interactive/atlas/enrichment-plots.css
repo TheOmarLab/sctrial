@@ -47,6 +47,7 @@
 .ep-side-panel {
   border: 1px solid var(--ep-rule); border-radius: 7px; padding: 10px; min-width: 0;
 }
+.ep-side-panel:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .ep-side-panel > .ep-panel-name {
   color: var(--ep-ink); font-size: 18px; line-height: 1.25; margin: 0; overflow-wrap: anywhere;
 }
@@ -55,11 +56,12 @@
 .ep-heat-heading { color: var(--ep-ink); font-size: 13px; font-weight: 650; }
 .ep-heat thead .ep-panel-context { font-size: 12px; margin: 3px 0 0; }
 .ep-side-panel .ep-term { font-size: 11px; }
-.ep-panel-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 8px; }
-.ep-panel-pages button { border: 1px solid var(--ep-rule); border-radius: 4px; padding: 4px 7px; }
-@container (max-width: 560px) {
-  .ep-side-panels { display: flex; overflow-x: auto; scroll-snap-type: x proximity; }
-  .ep-side-panel { flex: 0 0 90%; scroll-snap-align: start; }
+.ep-panel-direction { display: block; color: var(--ep-muted); font-size: 12px; margin-block: 3px 8px; overflow-wrap: anywhere; }
+.ep-comparison-help { margin: 0 0 10px; }
+.ep-comparison-help button, .ep-record-options > button { color: var(--ep-pos); text-decoration: underline; background: none; border: 0; cursor: pointer; }
+.ep-heat-scroll + .ep-heat-scroll { margin-block-start: 1.3rem; }
+@container (max-width: 640px) {
+  .ep-side-panels { grid-template-columns: minmax(0, 1fr); }
 }
 .ep-toolbar button {
   padding: 5px 10px;

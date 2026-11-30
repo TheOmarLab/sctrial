@@ -61,11 +61,7 @@ const archive = JSON.parse(document.getElementById('atlasArchive').textContent);
     + MODULE_LOADER
     + """
 try {
-  const worksheet = await makeURL('worksheet.html');
-  document.querySelector('[data-worksheet-open]').href = worksheet;
-  const download = document.querySelector('[data-worksheet-download]');
-  download.href = worksheet;
-  download.hidden = false;
+  document.getElementById('participantWorkspace').dataset.workspaceUrl = await makeURL('worksheet.html');
   await import(await makeURL('app.js'));
 } catch (error) {
   document.getElementById('busy').textContent = 'The offline atlas could not open. ' + error.message;
@@ -170,12 +166,6 @@ self.onmessage = async first => {
     template = re.sub(
         r'<link\s+rel="stylesheet"\s+href="(\./[^"]+)"\s*/?>', inline_styles, template
     )
-    worksheet_anchor = 'href="./workspace.html" data-worksheet-open'
-    if template.count(worksheet_anchor) != 1:
-        raise ValueError("Cannot locate the participant worksheet link in the study overview")
-    template = template.replace(worksheet_anchor, 'href="#worksheet" data-worksheet-open')
-    if template.count("data-worksheet-download") != 1:
-        raise ValueError("Cannot locate the worksheet download in the study overview")
     notices = []
     for path in sorted([*(ATLAS / "vendor").glob("*.txt"), *(ATLAS / "fonts").glob("*.txt")]):
         notices.append(f"{path.name}\n\n{path.read_text(encoding='utf-8')}")

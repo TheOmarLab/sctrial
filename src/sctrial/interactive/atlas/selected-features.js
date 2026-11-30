@@ -1,3 +1,5 @@
+import { savedContrast } from './result-contrast.js';
+
 // Selection definitions live for one study session. Active per-cell maps are
 // owned by the atlas and can be replaced without removing selectable features.
 export function createSelectedFeatures(session, initialFeatures = []) {
@@ -18,14 +20,17 @@ export function createSelectedFeatures(session, initialFeatures = []) {
   }
   function indexResult(record) {
     if (resultGroups.has(record.id)) return;
-    const group = { label: record.menuLabel, items: [] };
+    const contrast = savedContrast(record);
+    const group = { label: record.menuLabel, contrast, items: [] };
     for (const row of record.terms || record.rows || []) {
       const option = {
         id: resultKey(record.id, row.id),
         label: row.label,
         recordId: record.id,
         rowId: row.id,
-        source: group.label
+        source: group.label,
+        contrastKey: contrast.key,
+        contrastLabel: contrast.label
       };
       resultOptions.set(option.id, option);
       group.items.push(option);
@@ -88,9 +93,9 @@ export function createSelectedFeatures(session, initialFeatures = []) {
     for (const feature of pinnedPathways) add('pathway', feature);
     addCollection(sets);
   }
-  function bind(select, kind, activeId, onPick) {
+  function bind(select, kind, activeId, onPick, contrastFilter = '') {
     const current = controls.get(select);
-    if (!current || current.kind !== kind || current.version !== version[kind]) {
+    if (!current || current.kind !== kind || current.version !== version[kind] || current.contrastFilter !== contrastFilter) {
       const options = document.createDocumentFragment();
       const hasResults = kind === 'pathway' && resultGroups.size > 0;
       const collection = hasResults ? document.createElement('optgroup') : options;
@@ -100,8 +105,9 @@ export function createSelectedFeatures(session, initialFeatures = []) {
         collection.append(new Option(item.label, id));
       }
       if (hasResults) {
-        if (collection.childElementCount) options.append(collection);
-        for (const group of resultGroups.values()) {
+        if (collection.childElementCount && !contrastFilter) options.append(collection);
+        for (const group of [...resultGroups.values()].sort((a, b) => a.contrast.label.localeCompare(b.contrast.label))) {
+          if (contrastFilter && group.contrast.key !== contrastFilter) continue;
           const optgroup = document.createElement('optgroup');
           optgroup.label = group.label;
           for (const item of group.items) optgroup.append(new Option(item.label, item.id));
@@ -109,7 +115,7 @@ export function createSelectedFeatures(session, initialFeatures = []) {
         }
       }
       select.replaceChildren(options);
-      controls.set(select, { kind, version: version[kind] });
+      controls.set(select, { kind, version: version[kind], contrastFilter });
     }
     const label = resolve(kind, activeId)?.label;
     select.value = kind === 'gene' && label ? byLabel.gene.get(label) : activeId || '';

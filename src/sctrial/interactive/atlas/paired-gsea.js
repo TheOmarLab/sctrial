@@ -1,4 +1,4 @@
-// Within each participant, a visit-label swap changes the sign of every gene's paired difference.
+// Permute participant-level expression profiles, preserving the measured genes within each profile.
 import { weightedES, finishGsea, stageCounter } from './preranked-gsea.js';
 
 function geneSetIndex(genes, sets, minSize, maxSize, weight, onProgress) {
@@ -84,7 +84,59 @@ function permutationIndex(n, eligible) {
   };
 }
 
-export function runVisitSwapGsea(ranking, sets, options = {}) {
+function exactGroupAssignments(total, reference, budget) {
+  const k = Math.min(reference, total - reference);
+  let combinations = 1n;
+  for (let i = 1; i <= k; i++) {
+    combinations = combinations * BigInt(total - k + i) / BigInt(i);
+    if (combinations > BigInt(budget)) return null;
+  }
+  return Number(combinations);
+}
+
+// All assignments have the original group sizes. The observed assignment is first.
+function groupPermuter(total, nRef, exact, random) {
+  const nPick = Math.min(nRef, total - nRef);
+  const pickedReference = nPick === nRef;
+  const picks = Uint32Array.from({ length: nPick }, (_, i) => pickedReference ? i : nRef + i);
+  const flags = new Uint8Array(total);
+  const drawn = new Set();
+  // Enumerate reference participants in lexicographic order for the exact test.
+  const combination = exact ? Uint32Array.from({ length: nRef }, (_, i) => i) : null;
+  const pool = exact ? null : new Uint32Array(total);
+  if (!exact) drawn.add(picks.join(','));
+  return () => {
+    if (exact) {
+      let i = combination.length - 1;
+      while (combination[i] === total - nRef + i) i--;
+      combination[i]++;
+      for (let j = i + 1; j < nRef; j++) combination[j] = combination[j - 1] + 1;
+      flags.fill(0);
+      for (const participant of combination) flags[participant] = 1;
+    } else {
+      let key;
+      do {
+        for (let i = 0; i < total; i++) pool[i] = i;
+        for (let i = 0; i < nPick; i++) {
+          const remaining = total - i;
+          const limit = 2 ** 32 - 2 ** 32 % remaining;
+          let bits;
+          do { bits = random(); } while (bits >= limit);
+          const j = i + bits % remaining;
+          picks[i] = pool[j];
+          pool[j] = pool[i];
+        }
+        key = picks.sort().join(',');
+      } while (drawn.has(key));
+      drawn.add(key);
+      flags.fill(pickedReference ? 0 : 1);
+      for (const participant of picks) flags[participant] = pickedReference ? 1 : 0;
+    }
+    return flags;
+  };
+}
+
+export function runParticipantGsea(ranking, sets, options = {}) {
   const {
     permutations: budget = 1000,
     minSize = 15,
@@ -107,17 +159,23 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
     ![0, 1, 1.5, 2].includes(exponent)
   )
     throw Error('Check the permutation budget, seed, gene-set size bounds and enrichment weight.');
-  const { genes, participants, deltas } = ranking;
+  const { genes, participants, deltas, participantMeans } = ranking;
+  const independent = ranking.contrastSpec?.design === 'independent';
   const n = genes.length;
-  if (!n || participants < 2 || deltas.length !== n * participants)
-    throw Error(
-      'Paired GSEA requires genome-wide measurements and at least two participants with this cell population at both visits.'
-    );
+  const nRef = ranking.participantCounts?.reference;
+  if (independent) {
+    if (!n || !Number.isInteger(nRef) || nRef < 2 || participants - nRef < 2 ||
+        participantMeans?.length !== n * participants)
+      throw Error('Between-participant GSEA requires at least two measured participants per group.');
+  } else if (!n || participants < 2 || deltas?.length !== n * participants) {
+    throw Error('Paired GSEA requires genome-wide measurements from at least two complete participant pairs.');
+  }
   const { eligible, audit } = geneSetIndex(genes, sets, minSize, maxSize, exponent, onProgress);
-  const exact = 2 ** participants <= budget;
-  const permutations = exact ? 2 ** participants : budget;
+  const assignments = independent ? exactGroupAssignments(participants, nRef, budget) : 2 ** participants;
+  const exact = assignments != null && assignments <= budget;
+  const permutations = exact ? assignments : budget;
   const parameters = {
-    nullModel: 'paired',
+    nullModel: independent ? 'independent' : 'paired',
     permutations,
     requestedPermutations: budget,
     exact,
@@ -127,7 +185,10 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
     weight: exponent
   };
   if (!eligible.length) return { rows: [], audit, parameters };
-  const reportAssignments = stageCounter(onProgress, 'Swapping visits within participants', 'assignments', permutations);
+  const stage = independent ? 'Permuting labels between participants' :
+    ranking.contrastSpec && ranking.contrastSpec.kind !== 'visit' ? 'Swapping levels within participants' :
+    'Swapping visits within participants';
+  const reportAssignments = stageCounter(onProgress, stage, 'assignments', permutations);
   reportAssignments(1); // The observed assignment already has its score for every eligible set.
   const nulls = new Map();
   const rows = eligible.map(({ row }, i) => {
@@ -150,7 +211,7 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
   const random = signGenerator(seed),
     signs = new Int8Array(participants);
   const drawn = new Set();
-  for (let draw = 1; draw < permutations; draw++) {
+  function scorePaired(draw) {
     if (exact) {
       for (let p = 0; p < participants; p++) signs[p] = (draw >>> p) & 1 ? -1 : 1;
     } else {
@@ -172,6 +233,25 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
       for (let i = 0; i < n; i++) signed[i] += signs[p] * deltas[start + i];
     }
     for (let i = 0; i < n; i++) signed[i] = Number((signed[i] / participants).toPrecision(10));
+  }
+  const nextGroups = independent ? groupPermuter(participants, nRef, exact, random) : null;
+  const referenceMean = independent ? new Float64Array(n) : null;
+  function scoreIndependent() {
+    const reference = nextGroups();
+    referenceMean.fill(0);
+    signed.fill(0);
+    let before = 0, after = 0;
+    for (let p = 0; p < participants; p++) {
+      const mean = reference[p] ? referenceMean : signed;
+      const count = reference[p] ? ++before : ++after;
+      const start = p * n;
+      for (let i = 0; i < n; i++) mean[i] += (participantMeans[start + i] - mean[i]) / count;
+    }
+    for (let i = 0; i < n; i++) signed[i] = Number((signed[i] - referenceMean[i]).toPrecision(10));
+  }
+  const scoreAssignment = independent ? scoreIndependent : scorePaired;
+  for (let draw = 1; draw < permutations; draw++) {
+    scoreAssignment(draw);
     order.sort((a, b) => signed[b] - signed[a] || tieOrder[a] - tieOrder[b]);
     for (let i = 0; i < n; i++) weight[i] = Math.abs(signed[order[i]]) ** exponent;
     const positions = hitsAt(order);
@@ -189,3 +269,5 @@ export function runVisitSwapGsea(ranking, sets, options = {}) {
   );
   return { rows, audit, parameters };
 }
+
+export { runParticipantGsea as runVisitSwapGsea };

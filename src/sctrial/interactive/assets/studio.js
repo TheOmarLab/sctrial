@@ -89,8 +89,12 @@
     results: 'Results',
     bench: 'Pinned contrasts',
   };
-  const sample = JSON.parse($('dataset').textContent);
-  const atlasExample = JSON.parse($('atlasDataset').textContent);
+  const embedded = document.documentElement.hasAttribute('data-embedded-worksheet');
+  const sample = embedded ? null : JSON.parse($('dataset').textContent);
+  const atlasExample = embedded ? null : JSON.parse($('atlasDataset').textContent);
+  let atlasHost = {};
+  let atlasPayload = null;
+  let worksheetIdentity = '', restoringWorksheet = false, checkpointPending = false;
   let study = atlasExample,
     arms = [],
     obsByPerson,
@@ -113,7 +117,7 @@
     fitMessage = '',
     fitCache = new Map(),
     rowCache = new Map();
-  const synthetic = () => study === sample || study === atlasExample,
+  const synthetic = () => study != null && (study === sample || study === atlasExample),
     native = () => study.source === 'h5ad',
     isLong = () => ['did', 'paired'].includes(state.design);
   const fitted = () => synthetic() || (native() && state.design !== 'observe');
@@ -160,7 +164,9 @@
     });
   const nfmt = (n) => (Number.isFinite(n) ? n.toLocaleString('en-US') : '—');
   const mean = (xs) => (xs.length ? xs.reduce((x, y) => x + y, 0) / xs.length : null);
-  const second = () => arms.find((a) => a !== state.arm);
+  const referenceFor = (arm, preferred) =>
+    arms.includes(preferred) && preferred !== arm ? preferred : arms.find(other => other !== arm) ?? null;
+  const second = () => referenceFor(state.arm, state.reference);
   const armsIn = () =>
     ['paired', 'observe'].includes(state.design)
       ? [state.arm]
@@ -176,8 +182,14 @@
     armsIn().join(' − ') + ' · ' + datesIn(visit).join(' → ');
   const analyticVisit = (visit) => (isLong() && visit === state.baseline ? state.visit : visit);
   const key = () =>
-    JSON.stringify([state.design, state.arm, state.baseline, state.visit, state.population]);
-  const color = (a) => (arms.indexOf(a) === 0 ? '#2969d5' : '#b86120');
+    JSON.stringify([state.design, armsIn(), state.baseline, state.visit, state.population]);
+  const armColors = embedded ? ['#83b5ff', '#ffbc78'] : ['#2969d5', '#b86120'];
+  const armColorIndex = arm => {
+    if (arms.length <= 2) return arms.indexOf(arm);
+    const pair = armsIn().slice().sort((left, right) => arms.indexOf(left) - arms.indexOf(right));
+    return pair.indexOf(arm);
+  };
+  const color = arm => armColors[armColorIndex(arm)];
   const rowAt = (id, v) => obsByPerson.get(id)?.get(v)?.get(state.population);
   const rowObserved = (r) => r && r.cells > 0;
   const method = () =>
@@ -209,7 +221,11 @@
     atlas = null;
   }
 
-  function init(next) {
+  function init(next, context = {}) {
+    const sameStudy = embedded && next.studyId && study?.studyId === next.studyId;
+    const previous = sameStudy ? {...state} : null;
+    finish();
+    stopPlayback();
     atlas?.destroy();
     atlas = null;
     $('page').replaceChildren();
@@ -238,9 +254,10 @@
         /^(baseline|pre|pretreatment|pre-treatment|day 0|week 0)$/i.test(v.trim()),
       ) || study.visits[0];
     state = {
-      view: 'overview',
+      view: embedded ? 'participants' : 'overview',
       design: designs()[0],
       arm: arms[0],
+      reference: arms[1] ?? null,
       atlasArm: null,
       baseline,
       browseVisit: baseline,
@@ -252,9 +269,28 @@
       selectedId: null,
     };
     peopleContext = {};
-    sheets.reset('Primary analysis');
+    if (embedded) {
+      const values = previous || context;
+      if (arms.includes(values.arm)) state.arm = values.arm;
+      state.reference = referenceFor(state.arm, values.reference);
+      if (study.populations.includes(values.population)) state.population = values.population;
+      const outcome = study.features.find(item => item.id === values.feature || item.atlasId === values.feature);
+      if (outcome) state.feature = outcome.id;
+      if (study.visits.includes(values.visit)) state.browseVisit = values.browseVisit ?? values.visit;
+      if (previous) {
+        state.view = previous.view;
+        state.plotMode = previous.plotMode;
+        state.mode = previous.mode;
+        if (designs().includes(previous.design)) state.design = previous.design;
+        if (study.visits.includes(previous.baseline)) state.baseline = previous.baseline;
+      }
+      if (study.visits.includes(values.visit) && (!isLong() || values.visit !== state.baseline))
+        state.visit = values.visit;
+      document.body.dataset.worksheetReady = 'true';
+    }
+    if (!sameStudy) sheets.reset('Primary analysis');
     const studyKey = study === sample ? 'immune-study-62834-v1' : study.studyId;
-    bench.setStudy(synthetic() ? studyKey : 'local-' + ++privateCounter, {
+    if (!sameStudy) bench.setStudy(synthetic() ? studyKey : 'local-' + ++privateCounter, {
       persist: synthetic(),
       sharedFeatureUnit: new Set(study.features.map(unitOf)).size === 1 && synthetic(),
     });
@@ -321,23 +357,23 @@
     fitStatus = 'loading';
     refreshFit();
     try {
-      const fit = await localStudyClient.fit(
-        file,
-        {
-          design: state.design,
-          arm: state.arm,
-          reference: second(),
-          visit: state.visit,
-          baseline: state.baseline,
-          population: state.population,
-        },
-        own.signal,
-      );
+      const config = {
+        design: state.design,
+        arm: state.arm,
+        reference: armsIn()[1],
+        visit: state.visit,
+        baseline: state.baseline,
+        population: state.population,
+      };
+      const fit = embedded && file === atlasPayload && typeof atlasHost.fit === 'function'
+        ? await atlasHost.fit(config, own.signal)
+        : await localStudyClient.fit(file, config, own.signal);
       if (own.signal.aborted || file !== study || key() !== k) return;
       currentFit = { ...fit, rows: scopeRows(fit.rows) };
       fitStatus = 'ready';
-      if (fitCache.size >= 24) fitCache.delete(fitCache.keys().next().value);
+      if (!embedded && fitCache.size >= 24) fitCache.delete(fitCache.keys().next().value);
       fitCache.set(k, currentFit);
+      queueCheckpoint();
     } catch (error) {
       if (own.signal.aborted || study !== file || key() !== k) return;
       fitStatus = 'error';
@@ -350,6 +386,7 @@
     }
   }
   function fitWhenVisible() {
+    if (restoringWorksheet) return;
     if (
       native() &&
       fitted() &&
@@ -374,6 +411,7 @@
     remember();
     const oldReference = state.baseline;
     state[field] = value;
+    if (field === 'arm') state.reference = referenceFor(value, state.reference);
     if (field === 'visit') state.browseVisit = value;
     state.selectedId = null;
     if (isLong() && state.baseline === state.visit)
@@ -419,6 +457,7 @@
       Object.assign(state, {
         design,
         arm,
+        reference: referenceFor(arm, spec.reference),
         baseline: baseline || state.baseline,
         atlasArm: arms.includes(spec.atlasArm) ? spec.atlasArm : null,
         browseVisit: study.visits.includes(spec.browseVisit) ? spec.browseVisit : visit,
@@ -433,7 +472,7 @@
       navigate('overview');
     },
     onNotice: (message) => toast(message),
-    onChange: (n) => setBadge(n),
+    onChange: (n) => { setBadge(n); queueCheckpoint(); },
     onExplore: () => changeViewMode('comparison'),
   });
   const sheets = window.createAnalysisSheets({
@@ -469,6 +508,7 @@
       navigate('overview');
     },
     onRename: () => updateTop(),
+    onChange: queueCheckpoint,
   });
 
   function setBadge(count) {
@@ -515,7 +555,7 @@
   function comparisonRecords() {
     const specKey = JSON.stringify([
       state.design,
-      state.arm,
+      armsIn(),
       state.baseline,
       state.visit,
       state.population,
@@ -558,7 +598,7 @@
       const ids = people.map((p) => p.id);
       return {
         name,
-        colorIndex: arms.indexOf(name),
+        colorIndex: armColorIndex(name),
         n: values.length,
         mean: mean(values),
         values,
@@ -747,6 +787,7 @@
     else {
       state.plotMode = null;
       state.mode = mode;
+      if (embedded) state.plotMode = 'measurements';
       if (mode !== 'cells') {
         const available = study.features.filter((f) => layerFor(null, f.id) === mode);
         if (available.length && !available.some((f) => f.id === state.feature))
@@ -851,7 +892,7 @@
 
   function visitPlayer() {
     return (
-      '<div class="ed-playback"><button type="button" id="trajectoryPlayback" aria-label="Play visits" title="Play observed visits">▶</button>' +
+      '<div class="ed-playback">' + (embedded ? '' : '<button type="button" id="trajectoryPlayback" aria-label="Play visits" title="Play observed visits">▶</button>') +
       '<label for="trajectoryBrowse">Browse visits</label><input id="trajectoryBrowse" type="range" aria-label="Browse observed visits" min="0" step="1">' +
       '<output for="trajectoryBrowse" id="trajectoryFrame"></output></div>'
     );
@@ -862,7 +903,8 @@
       button = $('trajectoryPlayback'),
       output = $('trajectoryFrame');
     slider.max = Math.max(0, visits.length - 1);
-    slider.disabled = button.disabled = visits.length < 2;
+    slider.disabled = visits.length < 2;
+    if (button) button.disabled = slider.disabled;
     const show = (index) => {
       const visit = visits[index] ?? null;
       playbackVisit = visit;
@@ -878,6 +920,7 @@
       stopPlayback();
       show(Number(slider.value));
     };
+    if (!button) return;
     button.onclick = () => {
       if (playbackTimer) {
         stopPlayback();
@@ -926,6 +969,21 @@
   }
 
   function overview() {
+    if (embedded) {
+      if (!$('worksheetView')) {
+        $('page').innerHTML = '<nav class="worksheet-controls" aria-label="Participant analysis"><label>Worksheet view<select id="worksheetView"></select></label>' +
+          button('configure', 'sliders', 'Configure comparison') + '</nav><section id="atlasResultMount" aria-label="Participant worksheet"></section>';
+        const select = $('worksheetView');
+        for (const [value, label] of Object.entries({participants:'Participant register', comparison:'Contrast',
+          trajectory:'Time course', changes:'Change distribution', measurements:'Participant measurements',
+          results:'Results table', bench:'Pinned contrasts'})) select.append(new Option(label, value));
+        select.onchange = () => plotModes.includes(select.value) ? changeViewMode(select.value) : navigate(select.value);
+      }
+      if (state.view === 'overview' && !state.plotMode) state.plotMode = 'comparison';
+      $('worksheetView').value = state.view === 'overview' ? state.plotMode : state.view;
+      renderWorksheetPanel($('atlasResultMount'));
+      return;
+    }
     let host = $('atlasStage');
     if (!host) {
       host = document.createElement('div');
@@ -972,7 +1030,10 @@
     });
     if (!plotOpen) return;
     const mount = $('atlasResultMount');
-    if (!mount) return;
+    if (mount) renderWorksheetPanel(mount);
+  }
+
+  function renderWorksheetPanel(mount) {
     if (state.view === 'results') renderResultsView();
     else if (state.view === 'participants') {
       renderPeople(
@@ -1075,9 +1136,12 @@
           ) +
           selectField(
             'arm',
-            twoGroups ? 'Group order' : 'Group',
-            arms.map((a) => [a, twoGroups ? a + ' − ' + arms.find((other) => other !== a) : a]),
+            twoGroups ? (arms.length > 2 ? 'Comparison group' : 'Group order') : 'Group',
+            arms.map(a => [a, twoGroups && arms.length === 2 ? a + ' − ' + referenceFor(a) : a]),
           ) +
+          (twoGroups && arms.length > 2
+            ? selectField('reference', 'Reference group', pairs(arms.filter(a => a !== draft.arm)))
+            : '') +
           (longitudinal
             ? selectField(
                 'baseline',
@@ -1115,7 +1179,8 @@
         const field = e.target.dataset.setting;
         if (!field) return;
         draft[field] = e.target.value;
-        if (['baseline', 'design'].includes(field)) {
+        if (field === 'arm') draft.reference = referenceFor(draft.arm, draft.reference);
+        if (['baseline', 'design'].includes(field) || (field === 'arm' && arms.length > 2)) {
           draw();
           formFocus(field);
         }
@@ -1226,6 +1291,7 @@
     updateTop();
     overview();
     fitWhenVisible();
+    queueCheckpoint();
   }
   function navigate(view, context = {}) {
     peopleContext = context;
@@ -1239,7 +1305,11 @@
     if (!d.open) previousTrigger = document.activeElement;
     $('dialogTitle').textContent = title;
     $('dialogBody').innerHTML = html;
-    if (!d.open) d.showModal();
+    if (!d.open) {
+      // A dialog centers in its own frame, even when that frame is partly below the atlas viewport.
+      if (embedded) window.frameElement.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+      d.showModal();
+    }
   }
   function finish() {
     if ($('dialog').open) $('dialog').close();
@@ -1327,35 +1397,44 @@
     '</strong><small>' +
     esc(note) +
     '</small></span></button>';
+  function mapLauncherStudy() {
+    finish();
+    if (embedded) window.frameElement.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    void localStudyClient.openMapping(init).catch(error => toast(error.message));
+  }
+  const showLauncher = () => localStudyClient.available() && (!embedded || atlasHost.allowLauncher);
   function openStudy() {
     modal(
       'Open study',
       '<label class="drop-zone" id="drop" tabindex="0" role="button">' +
         icon('upload') +
         '<strong>Choose a participant CSV</strong><small>or drop a file here · up to 8 MB</small><input id="csvFile" type="file" accept=".csv,text/csv" hidden></label><p class="hint">One row per participant, group, visit, and cell population. Include cell counts and at least one numeric score. Imported studies support descriptive comparisons.</p><div id="importError" class="error" role="alert" hidden></div>' +
-        (localStudyClient.available()
+        (embedded && atlasHost.openStudy ? choice('atlasH5ad', 'layers', 'Open H5AD', 'Choose a study in the atlas') : '') +
+        (showLauncher()
           ? choice(
               'h5map',
               'layers',
-              'Map H5AD columns',
-              'Participant, visits, groups and outcome scores',
+              embedded ? 'Map launcher study' : 'Map H5AD columns',
+              embedded ? window.SCTRIAL_LOCAL.file.name : 'Participant, visits, groups and outcome scores',
             )
-          : '<details class="launch"><summary>Use an H5AD file</summary><p>From a checkout of this branch, install the package and launch it with a local study file.</p><code>python -m pip install -e .<br>python -m sctrial.interactive study.h5ad</code></details>') +
+          : embedded ? '' : '<details class="launch"><summary>Use an H5AD file</summary><p>From a checkout of this branch, install the package and launch it with a local study file.</p><code>python -m pip install -e .<br>python -m sctrial.interactive study.h5ad</code></details>') +
         choice(
           'openWorkbook',
           'file',
           'Open analysis workbook',
           'Add saved analysis sheets to the current study',
         ) +
-        choice('template', 'file', 'Download example CSV', 'Column names and a small test study') +
+        (embedded ? '' : choice('template', 'file', 'Download example CSV', 'Column names and a small test study') +
         choice('atlasExample', 'layers', atlasExample.study.name, 'Synthetic atlas with fitted participant contrasts') +
         choice(
           'restore',
           'layers',
           sample.study.name,
           'Original synthetic cohort and saved reference analyses',
-        ),
+        )),
     );
+    if ($('atlasH5ad')) $('atlasH5ad').onclick = () => { finish(); atlasHost.openStudy(); };
+    $('openWorkbook').disabled = !study;
     $('openWorkbook').onclick = () => {
       const picker = document.createElement('input');
       picker.type = 'file';
@@ -1404,12 +1483,8 @@
       ? '/sctrial-workbook.html'
       : location.href.split('#')[0];
     offlineApp.download = 'sctrial-workbook.html';
-    $('dialogBody').append(offlineApp);
-    if ($('h5map'))
-      $('h5map').onclick = () => {
-        finish();
-        void localStudyClient.openMapping(init).catch((e) => toast(e.message));
-      };
+    if (!embedded) $('dialogBody').append(offlineApp);
+    if ($('h5map')) $('h5map').onclick = mapLauncherStudy;
     $('csvFile').onchange = (e) => read(e.target.files[0]);
     $('drop').onkeydown = (e) => {
       if ([' ', 'Enter'].includes(e.key)) {
@@ -1428,6 +1503,7 @@
       $('drop').classList.remove('over');
       read(e.dataTransfer.files[0]);
     };
+    if (embedded) return;
     $('template').onclick = () =>
       download('participant-summaries.csv', studyCSVTemplate(), 'text/csv');
     $('atlasExample').onclick = () => {
@@ -1622,6 +1698,7 @@
       [
         'design',
         'arm',
+        'reference',
         'atlasArm',
         'baseline',
         'visit',
@@ -1696,7 +1773,7 @@
     redo: () => travel(false),
   };
   document.addEventListener('sctrial:menu-command', ({ detail }) => {
-    if (!detail || document.querySelector('dialog[open]')) return;
+    if (!detail || !study || document.querySelector('dialog[open]')) return;
     if (detail.action && Object.hasOwn(actions, detail.action)) actions[detail.action]();
     else if (detail.view === 'overview' && detail.mode) changeViewMode(detail.mode);
     else if (Object.hasOwn(titles, detail.view)) navigate(detail.view);
@@ -1737,6 +1814,7 @@
     }
   });
   document.addEventListener('keydown', (e) => {
+    if (!study) return;
     if (
       document.querySelector('dialog[open]') ||
       ['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) ||
@@ -1756,7 +1834,103 @@
       search();
     }
   });
-  init(atlasExample);
-  if (localStudyClient.available())
-    void localStudyClient.openMapping(init).catch((e) => toast(e.message));
+  function checkpoint() {
+    if (!worksheetIdentity || study !== atlasPayload || !study) return null;
+    return {
+      version: 1,
+      identity: worksheetIdentity,
+      workbook: sheets.exportWorkbook(),
+      view: state.view,
+      selectedId: state.selectedId,
+      pins: bench.checkpoint(),
+      fits: [...fitCache],
+    };
+  }
+  function queueCheckpoint() {
+    if (!embedded || !atlasHost.onChange || restoringWorksheet || checkpointPending || study !== atlasPayload) return;
+    checkpointPending = true;
+    queueMicrotask(() => {
+      checkpointPending = false;
+      const saved = checkpoint();
+      if (saved) atlasHost.onChange?.(saved);
+    });
+  }
+  function restoreCheckpoint(saved) {
+    if (!saved || saved.version !== 1 || saved.identity !== worksheetIdentity || !worksheetIdentity) return;
+    // Reuse workbook validation before restoring any result or participant view.
+    sheets.importWorkbook(saved.workbook, {replace: true});
+    if (Array.isArray(saved.fits)) {
+      for (const entry of saved.fits) {
+        if (!Array.isArray(entry) || entry.length !== 2) continue;
+        const [scope, result] = entry;
+        if (typeof scope !== 'string' || !Array.isArray(result?.rows)) continue;
+        if (result.rows.length !== study.features.length ||
+            result.rows.some((row, index) => row?.id !== study.features[index].id)) continue;
+        fitCache.set(scope, {...result, studyId: study.studyId});
+      }
+    }
+    bench.restoreCheckpoint(saved.pins);
+    if (Object.hasOwn(titles, saved.view)) state.view = saved.view;
+    if (personById.has(saved.selectedId)) state.selectedId = saved.selectedId;
+  }
+  function mountWorksheet(next, options) {
+    const priorPayload = atlasPayload;
+    atlasPayload = next;
+    atlasHost = options;
+    restoringWorksheet = true;
+    try {
+      // Bind stored results to the original file, complete participant roster, feature panel and mapping.
+      worksheetIdentity = options.workspaceId ? JSON.stringify([
+        options.workspaceId, next.mapping, next.features, next.participants, [...next.visits].sort(),
+        next.populations, next.observations.length,
+      ]) : '';
+      init(next, options.context);
+      if (next !== priorPayload && options.checkpoint) {
+        try { restoreCheckpoint(options.checkpoint); }
+        catch (error) { toast('The saved worksheet settings could not be restored. ' + error.message); }
+      }
+    } finally {
+      restoringWorksheet = false;
+    }
+    render();
+  }
+  if (embedded) {
+    document.body.dataset.mode = 'worksheet';
+    document.body.dataset.worksheetReady = 'false';
+    window.sctrialParticipantWorksheet = Object.freeze({
+      checkpoint,
+      mount(next, options = {}) {
+        if (next?.participants?.length && next?.observations?.length && next?.features?.length) {
+          mountWorksheet(next, options);
+          return;
+        }
+        atlasHost = options;
+        atlasPayload = null;
+        worksheetIdentity = '';
+        clearFit();
+        stopPlayback();
+        finish();
+        study = null;
+        document.body.dataset.worksheetReady = 'false';
+        const empty = document.createElement('div');
+        empty.className = 'worksheet-empty';
+        const message = document.createElement('p');
+        message.textContent = options.message || 'Open a study with participant IDs and measured outcomes.';
+        empty.append(message);
+        for (const [label, action] of [['Open H5AD', options.openStudy], ['Map launcher study', showLauncher() && mapLauncherStudy], ['Open participant CSV', openStudy]]) {
+          if (typeof action !== 'function') continue;
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = label;
+          button.onclick = action;
+          empty.append(button);
+        }
+        $('page').replaceChildren(empty);
+      },
+    });
+  } else {
+    init(atlasExample);
+    if (localStudyClient.available())
+      void localStudyClient.openMapping(init).catch((e) => toast(e.message));
+  }
 })();

@@ -68,7 +68,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         policy = (
             (
                 "default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'unsafe-inline'; "
-                "worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                "frame-src 'self'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
                 "font-src 'self' data:; connect-src 'self' https://data.broadinstitute.org/gsea-msigdb/msigdb/release/; "
                 "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
             )

@@ -1,0 +1,24 @@
+.participants-active :is(.console, .toolbar .filters, #studyStats, #resultStats, #footerScene) { display: none; }
+#participantWorkspace { min-width: 0; background: #0e1920; }
+.participant-head {
+  display: flex; align-items: start; flex-wrap: wrap; justify-content: space-between;
+  gap: .75rem; padding: 1rem 1.25rem; border-bottom: 1px solid #35454c;
+}
+.participant-head h2 { margin: 0; font: 600 1.3rem/1.4 var(--sans); letter-spacing: -.025em; }
+#participantOutcomes { max-width: 100%; }
+#participantOutcomes summary, #participantFeatureForm button, #participantRetry {
+  padding: .44rem .72rem; border-radius: 5px; border: 1px solid #49646a; background: #172b32;
+  font: 560 .85rem/1.4 var(--sans); color: #d8f3e9; cursor: pointer;
+}
+#participantFeatureForm { display: flex; align-items: end; flex-wrap: wrap; gap: .6rem; margin-top: .65rem; }
+#participantFeatureForm label { display: grid; gap: .25rem; min-width: 0; max-width: 100%; font-size: .8rem; }
+#participantFeatureForm :is(input,select) { min-width: 0; width: 12rem; max-width: 100%; }
+#participantFeatureForm :is(input,select) { background: #102329; color: #e6f3ef; border: 1px solid #48626c; border-radius: 4px; padding: .4rem; font: inherit; }
+#participantContent iframe { display: block; width: 100%; height: max(38rem, calc(100svh - 16rem)); border: 0; background: #101b22; }
+#participantStatus:not(:empty), #participantRetry { margin: .75rem 1.25rem; }
+#participantStatus:empty { display:none; }
+@media (max-width: 760px) {
+  .toolbar .layers { flex-wrap: wrap; }
+  #participantContent iframe { height: 78svh; min-height: 30rem; }
+  .participant-head { padding: .75rem; }
+}

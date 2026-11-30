@@ -127,25 +127,29 @@
       const raw = localStorage.getItem(prefix + key);
       if (!raw) return {};
       const saved = decode(raw);
-      if (!dict(saved) || saved.version !== storageVersion || !Array.isArray(saved.pins)) return {};
-      const seen = new Set();
-      const valid = saved.pins.filter((p) => {
-        if (
-          !dict(p) ||
-          typeof p.id !== 'string' ||
-          !p.id ||
-          seen.has(p.id) ||
-          typeof p.name !== 'string' ||
-          !isSnapshot(p.snapshot)
-        )
-          return false;
-        seen.add(p.id);
-        return true;
-      });
-      return { pins: valid, left: saved.left, right: saved.right };
+      return validatedPins(saved);
     } catch {
       return {};
     }
+  }
+
+  function validatedPins(saved) {
+    if (!dict(saved) || saved.version !== storageVersion || !Array.isArray(saved.pins)) return {};
+    const seen = new Set();
+    const valid = saved.pins.filter((p) => {
+      if (
+        !dict(p) ||
+        typeof p.id !== 'string' ||
+        !p.id ||
+        seen.has(p.id) ||
+        typeof p.name !== 'string' ||
+        !isSnapshot(p.snapshot)
+      )
+        return false;
+      seen.add(p.id);
+      return true;
+    });
+    return { pins: valid, left: saved.left, right: saved.right };
   }
 
   const designNames = {
@@ -789,7 +793,18 @@
         pendingFocus = null;
       }
     }
-    return Object.freeze({ setStudy, pin, render, count: () => pins.length });
+    function checkpoint() {
+      return clone({version: storageVersion, pins, left: leftId, right: rightId});
+    }
+    function restoreCheckpoint(value) {
+      const saved = validatedPins(value);
+      if (!saved.pins) return;
+      pins = saved.pins;
+      leftId = saved.left;
+      rightId = saved.right;
+      changed();
+    }
+    return Object.freeze({setStudy, pin, render, checkpoint, restoreCheckpoint, count: () => pins.length});
   }
   window.createContrastBench = createContrastBench;
 })();

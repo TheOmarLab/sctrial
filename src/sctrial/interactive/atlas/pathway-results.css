@@ -263,3 +263,13 @@ body.show-result-plot #resultProjection:has(.ep-curve) {
 @media (max-width: 760px) {
   body.show-result-plot #resultProjection { overflow: visible; }
 }
+
+.library-contrast {
+  display: grid;
+  gap: 4px;
+  margin-block: 8px;
+  color: #adbec4;
+  font-size: 12px;
+}
+.library-contrast[hidden] { display: none; }
+.library-contrast select { width: 100%; min-width: 0; }

@@ -306,7 +306,7 @@ def test_native_h5ad_participant_and_observation_panel_evidence(chromium_browser
                 overview.get_by_role("button", name="Close study overview").click()
                 # No per-cell pathway was pinned or scored. Native participant-paired
                 # enrichment remains directly accessible from the empty Pathways tab.
-                entry = page.get_by_role("button", name="Paired GSEA", exact=True)
+                entry = page.get_by_role("button", name="Run GSEA", exact=True)
                 expect(entry).to_be_hidden()
                 page.get_by_role("button", name="Pathways", exact=True).click()
                 expect(page.get_by_role("dialog", name="Gene-set library")).to_be_hidden()

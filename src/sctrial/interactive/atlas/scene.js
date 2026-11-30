@@ -49,7 +49,7 @@ void main(){
     float shine=max(0.,1.-length(q+vec2(.23,.28)))*.24;
     c=c*(1.-r2*.16)+c*shine;
   }
-  alpha*=u_alpha*mix(.56,1.,v_selected);
+  alpha*=u_alpha*mix(.28,1.,v_selected);
   gl_FragColor=vec4(c,clamp(alpha,0.,1.));
 }`;
 
@@ -186,7 +186,7 @@ function softwareRenderer(canvas) {
             const px = x + v[i] * scale,
               py = y - v[i + 1] * scale;
             if (px < -size || px > w + size || py < -size || py > h + size) continue;
-            const a = !emphasis || v[i + 5] ? 0.83 : 0.45;
+            const a = v[i + 5] ? 0.83 : 0.83 * (1 - 0.72 * emphasis);
             const r = Math.round(v[i + 2] * 255),
               green = Math.round(v[i + 3] * 255),
               b = Math.round(v[i + 4] * 255);
@@ -283,7 +283,7 @@ export function createScene(
     return t * t * (3 - 2 * t);
   }
   const guards = Array.from(
-    parent.querySelectorAll('.field-label,.camera-tools,.field-legend,.focus-tool')
+    parent.querySelectorAll('.field-label,.camera-tools,.map-axis-readout,.focus-tool')
   );
   let reserved = [];
   let width = 1,
@@ -495,18 +495,20 @@ export function createScene(
         const i = j * 6,
           p = pops[r],
           focus = p === selected || (state.pop === ALL_CELL_TYPES && state.layer !== 'composition');
+        const muted = Boolean(state.mapHighlight) && !focus;
         let color = palette[p];
         if (signal || f >= 0)
           color =
             state.visiblePopulations || focus || selected < 0
               ? signalPalette[signal ? signal[r] : view.getUint8(r * layout.stride + signalOffset + f)]
               : [0.19, 0.27, 0.32];
+        if (muted) color = [0.17, 0.23, 0.27];
         out[i] = xy[2 * r];
         out[i + 1] = xy[2 * r + 1];
         out[i + 2] = color[0];
         out[i + 3] = color[1];
         out[i + 4] = color[2];
-        out[i + 5] = focus || (state.visiblePopulations && state.layer !== 'composition') ? 1 : 0;
+        out[i + 5] = !muted && (focus || (state.visiblePopulations && state.layer !== 'composition')) ? 1 : 0;
       });
       return out;
     });
@@ -554,7 +556,8 @@ export function createScene(
         if (a) moveLens(projectX(a.x), projectY(a.y));
       }
     }
-    const sig = [state.arm, state.pop, state.gene, state.pathway, state.layer].join('|');
+    canvas.dataset.highlightedPopulation = state.mapHighlight || '';
+    const sig = [state.arm, state.pop, state.mapHighlight, state.gene, state.pathway, state.layer].join('|');
     if (fresh || filterChanged || sig !== signature) {
       upload(!fresh && !filterChanged && old?.arm === state.arm && !state.reduced);
       signature = sig;
@@ -606,7 +609,7 @@ export function createScene(
               '. Drag the lens or use arrow keys to move it. Tap elsewhere to position it.'
             : '. Drag or use arrow keys to pan.') +
           ' ' + cellCount + ' cells in the displayed populations at ' + timestep + '.' +
-          ' Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
+          ' Click a cell or label to highlight its type. Click empty space or press Escape to clear. Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
       );
     }
     invalidate();
@@ -923,7 +926,7 @@ export function createScene(
       scale: fit * zoom,
       size,
       passes: alphaMix(),
-      emphasis: state.layer === 'composition' ? 0.35 : 1
+      emphasis: state.layer === 'composition' && !state.mapHighlight ? 0 : 1
     });
     drawAxes(hud);
     drawLabels(hud, now);
@@ -1165,14 +1168,11 @@ export function createScene(
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (e.type === 'pointerup' && wasDown && !dragging && state?.points) {
-      if (state.compare) {clearHover(); moveLens(p.x, p.y);}
-      else {
-        const hit = hitAt(p);
-        if (hit) {
-          onSelect(state.study.populations[hit.p].id);
-          inspect(p, hit);
-        }
-      }
+      const hit = hitAt(p);
+      onSelect(hit ? state.study.populations[hit.p].id : null);
+      if (state.compare) { clearHover(); moveLens(p.x, p.y); }
+      else if (hit) inspect(p, hit);
+      else clearHover();
     }
     if (lensDrag?.id === e.pointerId) lensDrag = null;
     if (!pointers.size) {
@@ -1194,6 +1194,7 @@ export function createScene(
     if (e.key === '+' || e.key === '=') zoomBy(1.3);
     else if (e.key === '-') zoomBy(1 / 1.3);
     else if (e.key === 'Home' || e.key === '0') reset();
+    else if (e.key === 'Escape' && state.mapHighlight) onSelect(null);
     else if (e.key === 'Enter') focusPopulation();
     else if (e.key === '[' || e.key === ']') {
       const ps = state.study.populations.filter(p => !state.visiblePopulations || state.visiblePopulations.has(p.id));

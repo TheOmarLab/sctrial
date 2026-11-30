@@ -646,6 +646,20 @@ export async function openH5ad(source) {
     return {
       schema,
       readColumn,
+      readScoreColumn(name) {
+        if (!obsColumns.some(c => c.name === name && c.kind === 'numeric' && !c.isIndex))
+          throw Error('Choose a numeric observation column.');
+        const node = obs.get(name);
+        const nullable = node.type === 'Group';
+        const values = (nullable ? node.get('values') : node).value;
+        const mask = nullable ? node.get('mask').value : null;
+        return Float64Array.from(values, (value, i) => {
+          if (mask?.[i]) return NaN;
+          const n = Number(value);
+          if (n === Infinity || n === -Infinity) throw Error(name + ' contains infinite values.');
+          return n;
+        });
+      },
       listStoredGsea: () => stored.descriptors,
       readStoredGsea: stored.read,
       readStoredGseaCurve: stored.readCurve,

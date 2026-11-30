@@ -116,19 +116,23 @@ export function createImportProgress(cancel) {
 
 const gseaStages = [
   ['Reading gene set definitions', 'Opening gene sets', 'Reading the selected collection.'],
-  ['Computing paired gene ranks', 'Preparing paired analysis', 'Selecting the cells and visits for this analysis.'],
-  ['Preparing gene ranks', 'Identifying paired participants', 'Finding participants represented at both visits.'],
-  ['Reading expression', 'Reading expression', 'Reading the expression matrix for complete participant pairs.'],
+  ['Computing participant-level ranks', 'Preparing analysis', 'Selecting the cells and participants for this contrast.'],
+  ['Preparing gene ranks', 'Identifying paired participants', 'Finding participants represented at both selected levels.'],
+  ['Preparing participants', 'Identifying participants', 'Selecting independent participant groups at the chosen visit.'],
+  ['Reading expression', 'Reading expression', 'Reading expression for the selected participants and contrast.'],
   ['Ranking genes by paired', 'Ranking genes', 'Ordering genes by mean within-participant expression change.'],
-  ['Using cached paired', 'Loading paired ranks', 'Reusing the ranking for this population and contrast.'],
+  ['Ranking genes by the difference', 'Ranking genes', 'Ordering genes by differences between participant groups.'],
+  ['Using cached participant', 'Loading gene ranks', 'Reusing the ranking for this population and contrast.'],
   ['Matching gene sets', 'Matching gene sets', 'Checking pathway membership against the ranked genes.'],
   ['Swapping visits', 'Swapping paired visits', 'Swapping visit labels within participants.'],
+  ['Swapping levels', 'Swapping paired levels', 'Swapping the two level labels within participants.'],
+  ['Permuting labels between', 'Permuting participant labels', 'Reassigning participants while preserving group sizes.'],
   ['Permuting size-matched', 'Permuting gene sets', 'Drawing gene sets matched by overlap size.'],
   ['Calculating normalized', 'Calculating NES and FDR', 'Normalizing enrichment scores and estimating FDR across this collection.'],
   ['Preparing completed', 'Preparing results', 'Adding the tested pathways to this run.']
 ];
 
-export function createGseaProgress(host) {
+export function createGseaProgress(host, onUpdate) {
   const { panel, ui, paint, reset } = progressCard('GSEA progress', 'Gene set enrichment',
     '<div class="im-run-count" data-scan="scopeIndex"></div>');
   host.replaceChildren(panel);
@@ -147,7 +151,8 @@ export function createGseaProgress(host) {
         detail = numbers.format(done) + ' of ' + numbers.format(total) + ' ' + counts[3] + ' processed.';
       }
     }
-    paint(title, detail, percent, ui.file.textContent);
+    const announce = paint(title, detail, percent, ui.file.textContent);
+    onUpdate?.({ title, percent, scope: ui.file.textContent, position: ui.scopeIndex.textContent, announce });
   }
   return {
     start(total) {
@@ -162,7 +167,7 @@ export function createGseaProgress(host) {
       reset();
       ui.file.textContent = label;
       ui.scopeIndex.textContent = 'Analysis ' + index + ' of ' + totalScopes;
-      update('Computing paired gene ranks…');
+      update('Computing participant-level ranks…');
     },
     update,
     finish() {

@@ -224,6 +224,16 @@
       document.createTextNode(m.mode === 'changes' ? 'Group mean' : 'Mean at each visit'),
     );
     legend.append(k1, k2);
+    if (document.documentElement.hasAttribute('data-embedded-worksheet')) {
+      legend.setAttribute('aria-label', 'Plot legend');
+      for (const group of data.groups) {
+        const key = html('span', 'cc-arm-key');
+        const marker = html('i', 'cc-readout-arm');
+        marker.style.setProperty('--mark-color', group.color);
+        key.append(marker, document.createTextNode(group.name));
+        legend.append(key);
+      }
+    }
 
     function read(person) {
       readMain.replaceChildren();
@@ -645,7 +655,7 @@
           rx: 4,
           fill: isActive ? '#e7e5ff' : isBase ? '#f1f2f7' : '#ffffff',
           stroke: isActive ? '#b5b0ee' : '#c6cada',
-          class: isActive ? '' : 'cc-chip',
+          class: isActive ? 'cc-chip-active' : 'cc-chip',
         });
       }
       text(g, cx, cy + 4, label, {
@@ -655,7 +665,7 @@
         fill: isActive ? '#3a317b' : fg,
       });
       if (isActive || isBase)
-        text(svg, cx, bottom + 42, (isActive ? selectedLabel : referenceLabel).toUpperCase(), {
+        text(svg, Math.max(36, Math.min(width - 36, cx)), bottom + 42, (isActive ? selectedLabel : referenceLabel).toUpperCase(), {
           'text-anchor': 'middle',
           'font-size': 8.4,
           'letter-spacing': 1.0,

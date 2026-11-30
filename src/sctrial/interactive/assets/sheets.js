@@ -51,7 +51,7 @@
     return control;
   }
 
-  window.createAnalysisSheets = function ({ getSpec, getStudy, onOpen, onRename = () => {} }) {
+  window.createAnalysisSheets = function ({ getSpec, getStudy, onOpen, onRename = () => {}, onChange }) {
     const list = document.getElementById('sheetList');
     const addButton = document.getElementById('newSheet');
     list.setAttribute('role', 'tablist');
@@ -359,6 +359,7 @@
         list.append(undoButton);
       }
       markActive();
+      onChange?.();
     }
 
     function studySchema(study) {
@@ -398,6 +399,9 @@
       if (atlasArm !== null && !schema.arms.includes(atlasArm)) throw Error('Unknown atlas arm.');
       if (!study.designs.includes(design)) throw Error('Unsupported study design.');
       if (!schema.arms.includes(arm)) throw Error('Unknown group.');
+      const reference = settings.reference ?? study.arms.find(other => other !== arm) ?? null;
+      if (reference !== null && (!schema.arms.includes(reference) || reference === arm))
+        throw Error('Select a different reference group in this study.');
       if (!schema.populations.includes(population)) throw Error('Unknown cell population.');
       if (!schema.features.some((f) => f.id === feature)) throw Error('Unknown outcome.');
       if (!schema.visits.includes(baseline) || !schema.visits.includes(visit))
@@ -431,6 +435,7 @@
       return {
         design,
         arm,
+        reference,
         baseline,
         visit,
         population,
@@ -470,7 +475,7 @@
       );
     }
 
-    function importWorkbook(text) {
+    function importWorkbook(text, {replace = false} = {}) {
       let file;
       try {
         file = JSON.parse(text.replace(/^\uFEFF/, ''));
@@ -530,7 +535,7 @@
       )
         throw Error('The workbook has no valid active sheet.');
 
-      const names = new Set(papers.map((paper) => paper.title));
+      const names = new Set(replace ? [] : papers.map((paper) => paper.title));
       const imported = file.sheets.map((sheet, i) => {
         if (
           !sheet ||
@@ -551,7 +556,7 @@
         return { id: nextId + i, title, spec };
       });
       nextId += imported.length;
-      papers = papers.concat(imported);
+      papers = replace ? imported : papers.concat(imported);
       open(imported[file.activeSheet - 1], true);
       return imported.length;
     }

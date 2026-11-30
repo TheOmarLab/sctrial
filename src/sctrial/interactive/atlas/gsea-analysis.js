@@ -1,30 +1,31 @@
 import { openH5ad } from './h5-reader.js';
 import { createPairedRankingSession } from './study-builder.js';
 import { runPrerankedGSEA, gseaCurve } from './preranked-gsea.js';
-import { runVisitSwapGsea } from './paired-gsea.js';
+import { runParticipantGsea } from './paired-gsea.js';
 
 export function analysisWorker() {
   let session, cachedKey, ranking, lastSets, lastWeight;
   async function run({ file, config, params }, onProgress) {
     const { analysisScope = 'cellType', population, arm, nullModel, sets } = params;
-    if (!['paired', 'preranked'].includes(nullModel)) throw Error('Choose a GSEA permutation method.');
-    const key = JSON.stringify([analysisScope, population, params.populationLabel, arm, params.fieldScope]);
+    const independent = params.contrastSpec?.design === 'independent';
+    if (![independent ? 'independent' : 'paired', 'preranked'].includes(nullModel)) throw Error('Choose a GSEA permutation method.');
+    const key = JSON.stringify([analysisScope, population, params.populationLabel, arm, params.armValue, params.fieldScope, params.contrastSpec]);
     if (!ranking || key !== cachedKey) {
-      onProgress('Preparing gene ranks for participants measured at both visits…');
-      if (!file) throw Error('Open the source H5AD to run paired gene set enrichment.');
+      onProgress(independent ? 'Preparing participants in each contrast group…' : 'Preparing gene ranks for participants measured at both levels…');
+      if (!file) throw Error('Open the source H5AD to run gene set enrichment.');
       if (!session) session = await createPairedRankingSession(await openH5ad(file), config);
       ranking = await session.pairedRanking(
         {
           analysisScope, population, populationLabel: params.populationLabel, arm,
-          fieldScope: params.fieldScope, includeArtifacts: config.includeArtifacts
+          armValue: params.armValue, contrastSpec: params.contrastSpec, fieldScope: params.fieldScope, includeArtifacts: config.includeArtifacts
         },
         onProgress
       );
       cachedKey = key;
-    } else onProgress('Using cached paired gene ranks…');
-    const { genes, deltas, ...contrast } = ranking;
+    } else onProgress('Using cached participant-level gene ranks…');
+    const { genes, deltas, participantMeans, ...contrast } = ranking;
     contrast.rankedGenes = genes.length;
-    contrast.unpairedParticipants =
+    if (!independent) contrast.unpairedParticipants =
       contrast.availableParticipants.pre + contrast.availableParticipants.post - 2 * contrast.participants;
     const options = {
       weight: params.weight ?? 1,
@@ -35,7 +36,7 @@ export function analysisWorker() {
       onProgress
     };
     let result;
-    if (nullModel === 'paired') result = runVisitSwapGsea(ranking, sets, options);
+    if (nullModel !== 'preranked') result = runParticipantGsea(ranking, sets, options);
     else result = await runPrerankedGSEA(genes, sets, options);
     onProgress('Preparing completed pathway results…');
     result.parameters = {

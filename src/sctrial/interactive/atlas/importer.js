@@ -189,7 +189,7 @@ const dialogHTML = `
       <label>Or paste GMT rows<textarea data-im="gmt" rows="3" spellcheck="false" placeholder="Name&#9;Description&#9;Gene1&#9;Gene2"></textarea></label>
       <small>Set members must match the selected gene identifiers.</small>
     </fieldset>
-    <div class="im-actions"><button type="button" data-im="cancel">Cancel</button><button type="submit" data-im="build">Explore study</button></div>
+    <div class="im-actions"><button type="button" data-im="cancel">Cancel</button><button type="button" data-im="participants" hidden>Open participant analyses</button><button type="submit" data-im="build">Explore study</button></div>
   </form>
   <p class="im-status" data-im="status" role="status" aria-live="polite"></p>
   <p class="im-error" data-im="error" role="alert" hidden></p>`;
@@ -223,7 +223,7 @@ function catalogOptions(select, selected) {
   select.value = selected;
 }
 
-export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, sessionStore,
+export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, onStatus = () => {}, sessionStore,
   onSessionError = () => {}, onSessionSaving = () => {}, onSessionReady = () => {} }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'im-dialog';
@@ -365,6 +365,8 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
       loadingVisits ||
       Boolean(ui.baseline.value && ui.followup.value && ui.baseline.value !== ui.followup.value);
     const missingGMT = ui.catalog.value === 'gmt' && !selectedGMT && !ui.gmt.value.trim();
+    ui.participants.hidden = collectionOnly || !onParticipantStudy || !ui.participant.value;
+    ui.participants.disabled = busy || loadingVisits || loadingGenes || missingGMT;
     if (collectionOnly) {
       ui.build.disabled = busy || missingGMT;
       return;
@@ -633,11 +635,13 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
       if (call !== levelsTask || active !== epoch) return;
       const suggested = detectVisits(values);
       const list = [['', 'Choose a visit'], ...values.map((n) => [n, n])];
-      setOptions(ui.baseline, list, previous?.baseline ?? suggested.baseline);
+      setOptions(ui.baseline, list, previous?.baseline ?? (values.length === 1 ? values[0] : suggested.baseline));
       setOptions(ui.followup, list, previous?.followup ?? suggested.followup);
       if (values.length < 2) {
         ui.advanced.open = true;
-        error('Choose a visit column with at least two observed values.');
+        ui.visitHint.textContent = 'Maps compare two observed visits. Participant analyses can use a single visit.';
+      } else {
+        ui.visitHint.textContent = 'Choose the order of the two observed visits.';
       }
     } catch (e) {
       if (call === levelsTask && active === epoch) error(e.message);
@@ -840,9 +844,10 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
     dialog.scrollTop = 0;
     if (dialog.open) progress.panel.querySelector('button').focus({preventScroll: true});
   }
-  async function build(event, saved = null) {
+  async function build(event, saved = null, participantsOnly = false) {
     event?.preventDefault();
-    if (ui.build.disabled || (!worker && !collectionOnly)) return;
+    if ((participantsOnly ? ui.participants.disabled || !onParticipantStudy || !ui.participant.value : ui.build.disabled) ||
+        (!worker && !collectionOnly)) return;
     const active = epoch;
     try {
       error('');
@@ -853,6 +858,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
       }
       const gmtText = ui.gmt.value;
       const config = {
+        ...(participantsOnly ? {mode: 'participantsOnly'} : {}),
         title: ui.title.value.trim() || schema.name,
         population: ui.population.value,
         visit: ui.visit.value,
@@ -877,13 +883,13 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
       if (new Set(roles).size !== roles.length)
         throw Error('Assign a different observation column to each study field.');
       if (
-        !config.embedding &&
+        !participantsOnly && !config.embedding &&
         (!config.axisGenes.every((g) => geneIndex.has(g)) || config.axisGenes[0] === config.axisGenes[1])
       )
         throw Error('Choose two distinct measured genes or an existing embedding.');
       const choice = ui.catalog.value;
       if (
-        onLibraryChange &&
+        !participantsOnly && !last?.session?.participantsOnly && onLibraryChange &&
         last?.file === file &&
         last.session &&
         Object.keys(config).every((k) => JSON.stringify(config[k]) === JSON.stringify(last.config[k]))
@@ -905,15 +911,33 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
         ? await selectedCatalog()
         : [];
       if (epoch !== active) return;
-      notify('Preparing your selected visits…');
-      const result = await worker.request('build', { config, savedRanking: saved?.config.ranking });
+      const visitLevels = Array.from(ui.baseline.options, option => option.value).filter(Boolean);
+      let result;
+      if (participantsOnly) {
+        notify('Preparing participant analyses…');
+        const {population, visit, participant, arm, layer, symbolColumn, normalization} = config;
+        const metadata = {title: config.title.replace(/\.h5ad$/i, ''), availableVisitCount: visitLevels.length,
+          mapping: {population: population || null, visit: visit || null, participant, arm, layer, symbolColumn,
+            normalization, baseline: config.baseline || null, followup: config.followup || null}};
+        const study = await worker.request('participantSetup', {metadata});
+        result = {study: {study, visits: visitLevels.map(label => ({id: label, label})), arms: [], populations: [],
+          features: [
+            ...config.genes.map(label => ({id: 'gene:' + label, label, kind: 'gene'})),
+            ...config.customPathways.map(set => ({...set, kind: 'pathway'}))
+          ]}};
+      } else {
+        notify('Preparing your selected visits…');
+        result = await worker.request('build', { config, savedRanking: saved?.config.ranking });
+      }
       if (epoch !== active) return;
       const ranked = result.ranking?.genes || [];
       const current = worker;
       const sourceFile = file;
       const session = {
-        request: (type, args) => current.request(type, args),
+        request: (type, args, progress) => current.request(type, args, progress),
         filename: sourceFile.name,
+        fromLauncher: !(sourceFile instanceof Blob) && sourceFile.url === '/local/h5ad',
+        participantsOnly,
         sessionId: saved?.id ?? (last?.file === sourceFile ? last.session?.sessionId : null),
         restoredRuns: saved?.runs || [],
         exportH5ad: (runs, progress, signal) => exportH5ad(sourceFile, runs, progress, signal),
@@ -925,11 +949,13 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
         readStoredGsea: (resultId) => readStoredResult(current, resultId),
         species,
         collectionId: choice,
+        visitLevels,
+        readContrastLevels: (field, atVisit) => current.request('contrastLevels', { field, atVisit, visit: config.visit }),
         mapParticipants: result.mapParticipants,
         mapFacetColumns: result.mapFacetColumns,
         readMapFacet: (column) => current.request('mapFacet', { column }),
         allGenes: geneNames,
-        sameFile: last?.file === file,
+        sameFile: last?.file === file && Boolean(last.session?.participantsOnly) === participantsOnly,
         visitsSwapped: last?.file === file && config.baseline === last.config.followup &&
           config.followup === last.config.baseline && choice === last.config.catalog &&
           (choice !== 'gmt' || (gmtText === last.config.gmtText && selectedGMT === last.config.gmtFile)) &&
@@ -939,8 +965,9 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
         ranking: result.ranking,
         pathways: catalog
       };
-      result.study.study.availableVisitCount = ui.baseline.options.length - 1;
-      await onStudy(result.study, result.points, false, session);
+      result.study.study.availableVisitCount = visitLevels.length;
+      if (participantsOnly) await onParticipantStudy(result.study, session);
+      else await onStudy(result.study, result.points, false, session);
       if (epoch !== active) return;
       worker = null;
       last = {
@@ -995,6 +1022,7 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
     }
   }
   ui.openStored.onclick = () => void viewStored(null).catch(e => error(e.message));
+  ui.participants.onclick = event => void build(event, null, true);
   ui.form.addEventListener('submit', build);
   ui.close.onclick = ui.cancel.onclick = dismiss;
   dialog.addEventListener('cancel', (e) => {
@@ -1078,8 +1106,10 @@ export function setupImporter({ onStudy, onLibraryChange, onStatus = () => {}, s
           await viewStored(saved);
           return true;
         }
-        if (ui.build.disabled) throw Error(ui.error.textContent || 'The saved study mapping could not be restored.');
-        return Boolean(await build(null, saved));
+        const participantsOnly = saved.config.mode === 'participantsOnly';
+        if ((participantsOnly ? ui.participants : ui.build).disabled)
+          throw Error(ui.error.textContent || 'The saved study mapping could not be restored.');
+        return Boolean(await build(null, saved, participantsOnly));
       } catch (error) {
         dismiss();
         throw error;

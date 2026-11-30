@@ -46,6 +46,9 @@ export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
   scope.append(rankedButton, measuredButton);
   const changeCollection = element('button', 'Change collection', 'library-change');
   changeCollection.type = 'button';
+  const contrastLabel = element('label', 'Saved contrast', 'library-contrast');
+  const contrast = element('select');
+  contrastLabel.append(contrast);
   const search = element('input');
   search.type = 'search';
   const info = element('div', null, 'library-info');
@@ -60,7 +63,7 @@ export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
   nav.append(back, page, next);
   const status = element('p', '', 'library-status');
   status.setAttribute('role', 'status');
-  dialog.append(header, description, scope, search, info, results, nav, status);
+  dialog.append(header, description, scope, contrastLabel, search, info, results, nav, status);
   document.body.append(dialog);
   let library,
     kind,
@@ -153,8 +156,9 @@ export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
       .filter(Boolean);
     matches = [];
     records.forEach((record) => {
+      if (kind === 'pathway' && contrast.value && record.contrastKey !== contrast.value) return;
       const label = (typeof record === 'string' ? record : record.label).toUpperCase();
-      const indexed = kind === 'pathway' ? label + ' ' + (record.source || '').toUpperCase() : label;
+      const indexed = kind === 'pathway' ? label + ' ' + [record.source, record.contrastLabel].filter(Boolean).join(' ').toUpperCase() : label;
       if (terms.every((t) => indexed.includes(t))) matches.push(record);
     });
     offset = 0;
@@ -198,6 +202,7 @@ export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
     }
   });
   search.oninput = filter;
+  contrast.onchange = filter;
   back.onclick = () => {
     offset = Math.max(0, offset - pageSize);
     render();
@@ -223,12 +228,17 @@ export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
       changeCollection.hidden = isGene || !library.editable || !onEditCollection;
       search.placeholder = isGene ? 'Search gene identifiers' : 'Search gene-set names';
       search.value = '';
+      contrastLabel.hidden = true;
       status.textContent = '';
       if (isGene) {
         const preferred = options.scope === 'measured' && measured.length;
         setScope(preferred || (!ranked.length && measured.length) ? 'measured' : 'ranked');
       } else {
         records = library.selectedFeatures.pathwayChoices();
+        const contrasts = new Map(records.filter(r => r.recordId).map(r => [r.contrastKey, r.contrastLabel]));
+        contrastLabel.hidden = !contrasts.size;
+        contrast.replaceChildren(new Option('All pathways and contrasts', ''),
+          ...[...contrasts].map(([key, label]) => new Option(label, key)));
         heading.textContent = 'Gene-set library';
         description.hidden = !records.some((r) => r.recordId);
         description.textContent = description.hidden ? ''

@@ -392,8 +392,6 @@ class LocalStudy:
                 raise ValueError(
                     "A participant maps to more than one group. Use a fixed group assignment."
                 )
-            if people.arm.nunique() > 2:
-                raise ValueError("Select one or two groups in the input study for this workspace.")
             visit_column = frame["visit"]
             ordered_visits = isinstance(visit_column.dtype, pd.CategoricalDtype) and (
                 visit_column.cat.ordered

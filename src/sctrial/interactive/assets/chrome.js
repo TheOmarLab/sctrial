@@ -22,6 +22,7 @@
 // A link selects a workspace view. Study names, participant IDs and outcomes stay in the document.
 (() => {
   'use strict';
+  if (document.documentElement.hasAttribute('data-embedded-worksheet')) return;
   const fragments = new Map(
     Object.entries({
       cells: 'cells',
