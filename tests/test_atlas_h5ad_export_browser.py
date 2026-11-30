@@ -20,12 +20,16 @@ public_h5ad = atlas.public_h5ad
 ARCHIVE = "sctrial_atlas_gsea"
 
 
-def open_study(page, path, launcher=False):
+def open_study(page, path, launcher=False, *, start_new_copy=False):
     from playwright.sync_api import expect
 
     if not launcher:
         page.get_by_role("button", name="Open H5AD").click()
         page.get_by_label("Choose an H5AD file").set_input_files(str(path))
+        if start_new_copy:
+            saved = page.get_by_role("region", name="Saved studies")
+            expect(saved.get_by_role("heading", name="Saved studies for this file")).to_be_visible()
+            saved.get_by_role("button", name="Start a new study with this file").click()
     page.locator("[data-im=geneCatalog]").select_option("manual")
     page.locator("[data-im=catalog]").select_option("reactome")
     page.locator("[data-im=build]").click()
@@ -88,7 +92,7 @@ def test_download_preexisting_results_only(chromium_browser, public_h5ad, tmp_pa
         saved = save_study(page, tmp_path / "download")
         assert saved.name == "recorded_with_gsea.h5ad"
         assert filecmp.cmp(path, saved, shallow=False)
-        open_study(page, saved)
+        open_study(page, saved, start_new_copy=True)
         assert menu_results(page) == before
         first_run, terms = next(iter(before.items()))
         selected = json.dumps(["gsea", first_run, next(iter(terms))], separators=(",", ":"))
