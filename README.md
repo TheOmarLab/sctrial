@@ -24,6 +24,10 @@
 
 ---
 
+**[Open your H5AD in the interactive cell atlas](https://www.omar-lab.com/sctrial/atlas/#open)**
+
+Choose a local AnnData (`.h5ad`) file to explore cell populations, gene expression and participant-level contrasts. The atlas runs in your browser without installation. Your file stays on your device.
+
 ## Overview
 
 **sctrial** is a Python package for participant-level differential analysis of longitudinal single-cell RNA-seq data from clinical trials and translational studies. Built on [AnnData](https://anndata.readthedocs.io/) and the [scverse](https://scverse.org/) ecosystem, it provides:

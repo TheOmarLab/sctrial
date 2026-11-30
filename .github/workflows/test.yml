@@ -87,6 +87,10 @@ jobs:
       run: |
         cd docs && sphinx-build -b html -d build/doctrees source build/html
         touch build/html/.nojekyll
+    - name: Add the standalone cell atlas
+      run: |
+        install -D -m 0644 design/interactive-mode/sctrial-interactive-preview.html docs/build/html/atlas/index.html
+        install -m 0644 LICENSE docs/build/html/atlas/LICENSE.txt
     - name: Deploy to GitHub Pages
       uses: peaceiris/actions-gh-pages@v3
       with:
