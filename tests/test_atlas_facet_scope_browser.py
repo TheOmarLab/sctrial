@@ -216,6 +216,18 @@ def test_keyboard_entry_and_return_for_comparisons_and_lens(chromium_browser, wi
         canvas.press("Escape")
         expect(side).to_be_focused()
 
+        if width == 390:
+            page.add_style_tag(content=".contrast-nav :is(button, select, label) { font-size: 20px }")
+            split = page.locator("#contrastSplit")
+            split.focus()
+            split.select_option("armVisit")
+            expect(page.locator(".mv-panel")).to_have_count(4)
+            expect(page.locator(":focus")).to_be_in_viewport(ratio=0.99)
+            if canvas.evaluate("e => e === document.activeElement"):
+                canvas.press("Escape")
+                expect(split).to_be_focused()
+                expect(split).to_be_in_viewport(ratio=0.99)
+
         single = page.locator("#contrastSingle")
         single.press("Enter")
         canvas = page.locator("#map")

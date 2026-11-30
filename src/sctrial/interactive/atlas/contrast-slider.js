@@ -244,7 +244,10 @@ export function createContrastSlider({ options, onSelect, onAxis, onClearGroup, 
       await onLayout(mode, field);
       if (task === layoutTask) {
         status.textContent = '';
-        if (launcher && document.activeElement === launcher) onEnterMap(launcher);
+        if (launcher && document.activeElement === launcher) {
+          const { top, bottom } = launcher.getBoundingClientRect();
+          if (launcher.tagName !== 'SELECT' || top < 0 || bottom > window.innerHeight) onEnterMap(launcher);
+        }
       }
     } catch (error) {
       if (task === layoutTask) status.textContent = error.message || 'Could not open this layout.';
@@ -260,7 +263,10 @@ export function createContrastSlider({ options, onSelect, onAxis, onClearGroup, 
       void chooseLayout(layout.previousSplit?.mode ?? 'visit', launcher, layout.previousSplit?.field);
     else if (launcher) onEnterMap(launcher);
   };
-  get('contrastSplit').onchange = get('contrastField').onchange = () => void chooseLayout(get('contrastSplit').value);
+  get('contrastSplit').onchange = get('contrastField').onchange = event => {
+    const select = event.currentTarget;
+    void chooseLayout(get('contrastSplit').value, select.matches(':focus-visible') && select);
+  };
   get('contrastArmFilter').onchange = () => onArmFilter(get('contrastArmFilter').value);
   get('contrastMembers').onclick = async () => {
     try { await onShowMembers(); }
