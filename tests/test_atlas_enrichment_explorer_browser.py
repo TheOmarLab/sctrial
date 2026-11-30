@@ -164,7 +164,7 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
         page.get_by_role("button", name="Open H5AD").click()
         page.get_by_label("Choose an H5AD file").set_input_files(str(path))
         page.get_by_role(
-            "button", name=f"Open stored GSEA results ({len(rows)} pathway results)"
+            "button", name=f"Preview stored GSEA results ({len(rows)} pathway results)"
         ).click()
         viewer = page.get_by_role("dialog", name="Stored GSEA results")
         recorded = viewer.get_by_role("combobox", name="Saved contrast")

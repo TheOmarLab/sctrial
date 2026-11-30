@@ -54,7 +54,12 @@ export function populationLegend(host, populations, limit, highlighted, onSelect
     if (buttons.length > limit) {
       const more = document.createElement('details');
       const summary = document.createElement('summary');
-      summary.textContent = '+' + (buttons.length - limit) + ' cell types';
+      const count = buttons.length - limit;
+      const showMore = '+' + count + (count === 1 ? ' cell type' : ' cell types');
+      summary.textContent = showMore;
+      more.addEventListener('toggle', () => {
+        summary.textContent = more.open ? 'Show fewer' : showMore;
+      });
       const extra = document.createElement('div');
       extra.append(...buttons.slice(limit));
       more.append(summary, extra);

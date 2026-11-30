@@ -78,11 +78,11 @@
 [data-embedded-worksheet] .sce .sce-direct-effect { stroke: var(--base); }
 [data-embedded-worksheet] :is(.sce .sce-summary h3,.sce-summary-value,.sce-summary-detail,.cc-readout-main strong,.cc-readout-main span) { color: var(--ink); }
 [data-embedded-worksheet] :is(.pe-legend,.cc-legend,.sce .sce-caption) {
-  color: var(--ink); font-size: 14px; line-height: 1.5; font-weight: 550;
-  padding: 7px 10px; border-radius: 4px; background: #172d35;
+  color: var(--ink); font-size: 13px; line-height: 1.4; font-weight: 520;
+  padding: 5px 8px; border-radius: 4px; background: #172d35;
 }
-[data-embedded-worksheet] .cc-legend { display: flex; flex-wrap: wrap; gap: 7px 16px; }
-[data-embedded-worksheet] .pe-legend { column-gap: 16px; row-gap: 7px; }
+[data-embedded-worksheet] .cc-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+[data-embedded-worksheet] .pe-legend { column-gap: 12px; row-gap: 5px; }
 [data-embedded-worksheet] :is(.cc-legend .cc-key,.pe-key .pe-mark) { flex-shrink: 0; }
 [data-embedded-worksheet] .sce :is(.sce-arm-label,.sce-arm-n,.sce-visit,.sce-ci-label) { font-size: 13px; }
 [data-embedded-worksheet] .sce .sce-point-tip { background: var(--surface); color: var(--ink); border-color: #526d76; }
