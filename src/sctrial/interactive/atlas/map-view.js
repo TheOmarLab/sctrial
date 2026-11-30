@@ -1544,6 +1544,7 @@ export function createMapViews({
     if (settings) populationDisplay = settings.display;
     applyConfig({ arm, armExplicit: settings?.armExplicit ?? state.armExplicit });
     if (focus !== null) selectPanelGroup(focus);
+    if (!host.hidden) ui.grid.firstElementChild?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   function snapshot() {
     if (!state) return null;
