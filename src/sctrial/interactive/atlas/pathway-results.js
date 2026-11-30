@@ -1,4 +1,4 @@
-import { reportedNominal, permutationDetails } from './gsea-statistics.js';
+import { enrichmentRunSummary, reportedNominal, permutationDetails } from './gsea-statistics.js';
 import { groupSavedContrasts, nativeResultScope, savedContrast } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 import { analysisScope, renderEnrichmentPlot, resetEnrichmentPlot, selectPlotPopulation } from './enrichment-plots.js';
@@ -35,7 +35,6 @@ export function createPathwayResults({
   refresh,
   onChoose,
   onMeasure,
-  onPickFeature,
   onExplorerScope,
   onRedo
 }) {
@@ -97,6 +96,7 @@ export function createPathwayResults({
       if (!records.has(r.id)) registerComputed(r);
     }
     $('resultFeedback').textContent = '';
+    delete $('resultTerm').dataset.record;
     $('resultSearch').value = '';
     document.body.classList.remove('has-result-terms', 'show-result-plot');
   }
@@ -230,7 +230,7 @@ export function createPathwayResults({
       onRecordSelect: (id, rowId) => void choose(id, rowId)
     });
     $('resultRange').textContent = visible.length
-      ? offset + 1 + '–' + (offset + table.length) + ' of ' + visible.length.toLocaleString() + ' pathways'
+      ? offset + 1 + '–' + (offset + table.length) + ' of ' + visible.length.toLocaleString() + ' pathways · ordered by FDR, then |NES|'
       : 'No matching pathways';
     $('resultPrev').disabled = offset === 0;
     $('resultNext').disabled = offset + pageSize >= visible.length;
@@ -261,6 +261,7 @@ export function createPathwayResults({
       const scope = active.scope || {};
       $('resultHeaderScope').textContent =
         [scope.population, scope.arm].filter(Boolean).join(' · ') || 'Recorded GSEA results';
+      $('resultHeaderTermsLabel').textContent = enrichmentRunSummary(active).complete ? 'tested pathways' : 'reported pathways';
       $('resultHeaderTerms').textContent = active.rows.length.toLocaleString();
       const count = active.contrast?.participants;
       $('resultHeaderPeopleWrap').hidden = !Number.isInteger(count);
@@ -278,11 +279,13 @@ export function createPathwayResults({
     if (sourceKey !== ids) {
       sourceKey = ids;
       const groups = groupSavedContrasts(all);
+      const title = 'Browse ' + groups.size.toLocaleString() + ' saved contrast' + (groups.size === 1 ? '' : 's');
+      $('savedContrastHeading').textContent = title;
       $('resultContrast').replaceChildren(new Option('All saved contrasts', ''),
         ...[...groups.values()].map(group => new Option(group.label, group.key)));
       $('resultContrast').value = contrastFilter;
       const options = document.createDocumentFragment();
-      options.append(new Option('Gene set expression', ''));
+      options.append(new Option('Choose a result table', ''));
       for (const group of groups.values()) {
         if (contrastFilter && group.key !== contrastFilter) continue;
         const node = document.createElement('optgroup');
@@ -293,13 +296,23 @@ export function createPathwayResults({
       $('resultSet').replaceChildren(options);
     }
     $('resultSet').value = requested;
+    $('resultTermWrap').hidden = !has;
     if (!has) return;
     const selector = session.selectedFeatures;
     const pendingScope = explorer?.pendingOrMissing;
     if (pendingScope) $('resultSet').selectedIndex = -1;
     const current = term && !pendingScope ? selector.resultKey(active.id, term.id) : '';
-    selector.bind($('resultTerm'), 'pathway', current, onPickFeature, contrastFilter);
-    selector.bind($('quickFeature'), 'pathway', current, onPickFeature, contrastFilter);
+    const picker = $('resultTerm');
+    if (picker.dataset.record !== active.id || picker.dataset.query !== $('resultSearch').value) {
+      const group = document.createElement('optgroup');
+      group.label = active.menuLabel;
+      for (const row of visible) group.append(new Option(row.label, selector.resultKey(active.id, row.id)));
+      picker.replaceChildren(group);
+      picker.dataset.record = active.id;
+      picker.dataset.query = $('resultSearch').value;
+    }
+    picker.value = current;
+    $('quickFeature').value = current;
     $('resultRecordScope').textContent = pendingScope ? '' : [
       scopeName(active),
       active.path,
@@ -328,7 +341,10 @@ export function createPathwayResults({
       ? statistics.join('  ·  ') || 'Statistics unavailable for this term.'
       : '';
     const set = definition();
-    const canMap = Boolean(!pendingScope && set && session?.allGenes?.length);
+    const hasExpression = Boolean(state.study.study.mapping?.layer);
+    const canMap = Boolean(!pendingScope && hasExpression && set && session?.allGenes?.length);
+    $('redoEnrichment').hidden = !hasExpression;
+    $('plotCellScore').hidden = !hasExpression;
     const useCurrentLibrary = canMap && active.origin === 'stored' && !active.atlasArchive && !term.members?.length;
     $('plotCellScore').disabled = !canMap;
     $('plotCellScore').textContent = useCurrentLibrary ? 'Map current collection definition' : 'Cell map';
@@ -341,6 +357,10 @@ export function createPathwayResults({
     $('plotCellScore').setAttribute('aria-pressed', String(!inPlot));
     if (inPlot) paintPlot();
   }
+  $('resultTerm').onchange = e => {
+    const result = session?.selectedFeatures.resultOption(e.target.value);
+    if (result?.recordId === active?.id) pickTerm(result.rowId);
+  };
   $('resultSearch').oninput = () => {
     if (active) {
       setTerms(term?.id);

@@ -171,7 +171,8 @@ function fractions(state, groups) {
     '<h2>Cell fraction</h2><div class="ev-metrics">' +
     metric(visitLabel(state.study, state.visit), pct(current.fraction)) +
     metric('Change across visits', signed(difference, 1), 'pp') +
-    '</div>' +
+    '</div><p class="ev-denominator">' +
+    fmtCount.format(current.cells) + ' of ' + fmtCount.format(current.totalCells) + ' captured cells</p>' +
     '<figure class="ev-chart"><div data-ev-slopes' +
     (pairs.length
       ? ' tabindex="0" role="slider" aria-label="Inspect paired participants" aria-valuemin="0" aria-valuemax="' +

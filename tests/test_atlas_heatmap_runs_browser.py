@@ -8,7 +8,13 @@ from pathlib import Path
 
 import pytest
 import test_interactive_atlas as atlas
-from test_atlas_h5ad_export_browser import menu_results, open_study, run_gsea, save_study
+from test_atlas_h5ad_export_browser import (
+    menu_results,
+    open_study,
+    run_gsea,
+    save_study,
+    select_result,
+)
 
 chromium_browser = atlas.browser
 
@@ -43,12 +49,12 @@ def test_repeated_overall_runs_are_distinct_optional_heatmap_columns(chromium_br
         (first,) = menu_results(page)
         term = next(k for k, row in first_table.items() if row["NES"] and float(row["NES"]) < 0)
         choice = json.dumps(["gsea", first, term], separators=(",", ":"))
-        page.locator("#firstPathway:visible, #resultTerm:visible").first.select_option(choice)
+        select_result(page, choice)
         chart = page.locator("#resultBars")
         second_table = run_gsea(page)
         first_and_second = menu_results(page)
         (second,) = set(first_and_second) - {first}
-        page.locator("#firstPathway:visible, #resultTerm:visible").first.select_option(choice)
+        select_result(page, choice)
         chart.get_by_role("button", name="Heatmap", exact=True).click()
         headers = chart.locator("thead th[data-ep-record]")
 
@@ -95,7 +101,7 @@ def test_repeated_overall_runs_are_distinct_optional_heatmap_columns(chromium_br
         saved = save_study(page, tmp_path / "repeated")
         page.reload()
         open_study(page, saved)
-        page.locator("#firstPathway:visible, #resultTerm:visible").first.select_option(choice)
+        select_result(page, choice)
         chart.get_by_role("button", name="Heatmap", exact=True).click()
         verify_columns(first)
         chart.locator("[data-ep-control=choose]").click()
@@ -165,7 +171,7 @@ def test_compare_runs_by_recorded_h5ad_field(chromium_browser, tmp_path):
 
         def check_columns():
             afile = json.dumps(["gsea", by_level["All values"], term], separators=(",", ":"))
-            page.locator("#firstPathway:visible, #resultTerm:visible").first.select_option(afile)
+            select_result(page, afile)
             root.get_by_role("button", name="Heatmap", exact=True).click()
             root.locator("[data-ep-control=group]").select_option("obs:CyclingBinary")
             headers = root.locator("thead th[data-ep-record]")

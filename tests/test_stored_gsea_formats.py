@@ -54,25 +54,21 @@ def check_stored_menu(page, path, tables):
     page.locator("[data-im=build]").click()
     expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=60_000)
     page.locator("[data-layer=pathway]").click()
-    first = page.locator("#firstPathway")
-    expect(first).to_be_visible()
+    index = page.locator("#quickFeature")
+    expect(page.locator("#firstPathway")).to_be_hidden()
+    expect(page.locator("#savedContrastHeading")).to_be_visible()
     total = sum(len(t["index"]) for t in tables)
     options = 'optgroup[label^="H5AD"] option'
-    expect(first.locator(options)).to_have_count(total)
-
-    labels = first.locator(options).all_text_contents()
+    expect(index.locator(options)).to_have_count(total)
+    labels = index.locator(options).all_text_contents()
     assert sorted(labels) == sorted(term["label"] for t in tables for term in t["index"])
-    current = first
-    for table in (t for t in tables if t["result"]["path"].endswith("/results")):
+    current = page.locator("#resultTerm")
+    for n, table in enumerate(t for t in tables if t["result"]["path"].endswith("/results")):
         record = table["result"]
         # The same alpha-interferon pathway has different observed NES values in each arm.
         term = next(row for row in record["rows"] if row["label"].endswith("ALPHA_RESPONSE"))
-        choice = current.locator(f'optgroup[label*="{record["path"]}"] option').filter(
-            has_text=term["label"]
-        )
-        value = choice.get_attribute("value")
-        assert json.loads(value) == ["gsea", record["id"], term["id"]]
-        switching_arms = current is not first
+        value = json.dumps(["gsea", record["id"], term["id"]], separators=(",", ":"))
+        switching_arms = n > 0
         if switching_arms:
             # Hold the real second read so the chart cannot pass using the first
             # arm's selected pathway, which has exactly the same label.
@@ -88,7 +84,7 @@ def check_stored_menu(page, path, tables):
             }""",
                 record["id"],
             )
-        current.select_option(value)
+        page.locator("#resultSet").select_option(record["id"])
         if switching_arms:
             page.wait_for_function("typeof window.releaseStudyRead === 'function'")
             expect(page.locator("#resultProjection")).to_be_hidden()
@@ -96,7 +92,8 @@ def check_stored_menu(page, path, tables):
             page.evaluate("window.releaseStudyRead()")
         expect(page.locator("#resultRecordScope")).to_contain_text(record["path"])
         expect(page.locator("#resultRecordScope")).to_contain_text(record["scope"]["arm"])
-        expect(page.locator("#resultTerm")).to_have_value(value)
+        current.select_option(value)
+        expect(current).to_have_value(value)
         bars = page.locator("#resultBars [data-ep-plot=bars]")
         bar = bars.get_by_role("button", name=term["label"] + ", NES", exact=False)
         expect(bar).to_have_attribute("aria-pressed", "true")
@@ -105,16 +102,20 @@ def check_stored_menu(page, path, tables):
         )
         assert term["nes"] == observed
         assert float(bar.get_attribute("data-ep-nes")) == observed
-        current = page.locator("#resultTerm")
-        expect(current.locator(options)).to_have_count(total)
+        expect(current.locator(options)).to_have_count(len(record["rows"]))
 
     partial = next(t["result"] for t in tables if t["result"]["path"].endswith("/partial"))
     term = partial["rows"][0]
+    page.locator("#resultSet").select_option(partial["id"])
     opt = current.locator(f'optgroup[label*="{partial["path"]}"] option').filter(
         has_text=term["label"]
     )
     current.select_option(opt.get_attribute("value"))
     chart = page.locator("#resultBars")
+    expect(chart.locator(".ep-run-summary")).to_contain_text(
+        "FDR unavailable in the reported table"
+    )
+    expect(chart.locator(".ep-run-summary")).to_contain_text("Participant design and n unreported")
     expect(chart.get_by_role("button", name="ES bars", exact=True)).to_be_visible()
     mark = chart.get_by_role("button", name=term["label"] + ", ES", exact=False)
     assert float(mark.get_attribute("data-ep-es")) == pytest.approx(term["es"])

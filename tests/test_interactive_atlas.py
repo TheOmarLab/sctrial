@@ -473,7 +473,8 @@ def test_lens_direction_and_filtered_visit_panels(browser):
         for i, visit in enumerate(study["visits"]):
             n = int((pop_mask & (points[:, 5] == combo) & (points[:, 6] == i)).sum())
             page.locator(f'button[data-visit="{visit["id"]}"]').click()
-            expect(page.locator("#captureCount")).to_have_text(f"{n:,} visible cells")
+            expect(page.locator("#captureCount")).to_have_text(f"{n:,} cells in selection")
+            expect(page.locator("#cohortCellsLabel")).to_have_text("Cells in selection")
 
         page.locator("#mapViews").click()
         page.locator('[data-mv="mode"]').select_option("armVisit")
@@ -482,6 +483,7 @@ def test_lens_direction_and_filtered_visit_panels(browser):
         expect(page.locator("#arm")).to_have_value("all")
         cards = page.locator("#facetMaps .mv-panel")
         expect(cards).to_have_count(4)
+        expect(page.locator("#cohortCellsLabel")).to_have_text("Cells in selected panel")
         for arm_index, arm in enumerate(study["arms"][1:], start=1):
             for visit_index, visit in enumerate(study["visits"]):
                 n = int(
@@ -491,11 +493,23 @@ def test_lens_direction_and_filtered_visit_panels(browser):
                     f'xpath=self::*[@data-arm="{arm["id"]}" and @data-visit="{visit["id"]}"]'
                 )
                 expect(card.locator(".mv-panel-count")).to_contain_text(f"{n:,}")
+        for layer in ("expression", "pathway"):
+            page.locator(f'[data-layer="{layer}"]').click()
+            expect(page.locator("#chooseFeatureSource")).to_be_visible()
+            for selector in ("#mapViews", "#contrastSide", "#reference", "#facetMaps"):
+                expect(page.locator(selector)).to_be_hidden()
+        page.locator('[data-layer="composition"]').click()
+        expect(cards).to_have_count(4)
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert cards.nth(0).locator("canvas").bounding_box()["width"] > 300
+        cards.last.get_by_role("button", name="View evidence").click()
+        expect(page.locator("#populationInspector")).to_be_focused()
         page.locator("#mapViews").click()
         page.locator('[data-mv="mode"]').select_option("single")
         page.locator('[data-mv="apply"]').click()
         expect(page.locator("#field")).to_be_visible()
         expect(page.locator("#facetMaps")).to_be_hidden()
+        expect(page.locator("#mapSelectionValue")).to_contain_text(page.locator("#popName").inner_text())
 
 
 def test_atlas_and_worksheet_fonts_load_locally_and_offline(browser):

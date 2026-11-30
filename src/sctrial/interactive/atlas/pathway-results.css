@@ -3,14 +3,14 @@
   gap: 10px;
   margin: 12px 0;
 }
-.results-controls label {
+.results-controls label, #resultSearchWrap {
   display: grid;
   gap: 4px;
   color: #adbec4;
   font-size: 12px;
 }
 .results-controls select,
-.results-controls input {
+.results-controls input, #resultSearch {
   background: #142a34;
   border: 1px solid #39545c;
   padding: 8px;
@@ -245,7 +245,7 @@ body.show-result-plot :is(#reference, #swapLens) {
 #h5adExportStatus:not(:empty) {
   margin-top: 6px;
 }
-body.waiting-for-pathway .projection > :is(#field, #facetMaps),
+body.waiting-for-pathway :is(#field, #facetMaps, .contrast-nav, #fieldLegend, #mapViews, #armPicker, #fly, #footerScene),
 body.show-result-plot #pathwayEmpty,
 body.has-result-terms #firstPathwayWrap {
   display: none !important;
@@ -273,3 +273,15 @@ body.show-result-plot #resultProjection:has(.ep-curve) {
 }
 .library-contrast[hidden] { display: none; }
 .library-contrast select { width: 100%; min-width: 0; }
+
+.results-controls { margin: 0; padding: 12px clamp(14px, 2.6vw, 35px); }
+.result-pickers { display: flex; flex-wrap: wrap; gap: 8px; }
+.result-pickers label { min-width: 0; flex: 1 1 11rem; }
+.result-pickers label[hidden], #archiveActions[hidden], #savedContrastHeading[hidden] { display: none; }
+#resultList { margin: 12px 0; }
+.pathway-archive-entry :is(#field, #fieldLegend, #facetMaps, .contrast-nav, #mapViews, #armPicker,
+  #fly, #footerScene, #panelEvidence, #evidence, #noPanel) { display: none !important; }
+.rp-actions button[hidden],
+.pathway-archive-entry :is(#findMeasuredGene, #editCollection):disabled { display: none; }
+.pathway-archive-entry #resultsControls { flex: 1; align-content: center; gap: 16px; }
+.pathway-archive-entry #savedContrastHeading { font-size: clamp(24px, 3vw, 38px); line-height: 1.15; }

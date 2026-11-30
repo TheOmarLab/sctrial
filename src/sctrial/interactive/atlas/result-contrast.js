@@ -23,7 +23,10 @@ export function savedContrast(record) {
   if (!kind && externalField) kind = 'obs';
   if (!kind && ordered) kind = 'visit';
   const field = spec?.field ?? externalField ?? (kind === 'visit' ? record.mapping?.visit : null) ?? '';
-  const design = spec?.design ?? scope.contrastDesign ?? (ordered && record.mapping ? 'paired' : null);
+  const reportedDesign = spec?.design ?? scope.contrastDesign ?? (ordered && record.mapping ? 'paired' : null);
+  const designKey = String(reportedDesign ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  const design = ['independent', 'unpaired', 'betweenparticipant', 'betweenparticipants'].includes(designKey) ? 'independent'
+    : ['paired', 'withinparticipant', 'withinparticipants'].includes(designKey) ? 'paired' : reportedDesign;
   const atVisit = spec?.atVisit ?? scope.atVisit ?? null;
   const fieldFilters = [...studyFieldFilters(record)];
   let arm = scope.arm ?? record.armLabel ?? '';

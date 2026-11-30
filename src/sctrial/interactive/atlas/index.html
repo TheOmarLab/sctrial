@@ -43,14 +43,14 @@
     <div class="current-view" id="studyStats" aria-label="Selected map summary" hidden>
       <p id="viewScope" class="view-scope"></p>
       <div class="study-stats">
-      <div><strong id="cohortCells">…</strong><span>visible cells</span></div>
+      <div><strong id="cohortCells">…</strong><span id="cohortCellsLabel">Cells in selection</span></div>
       <div id="participantStat"><strong id="cohortPeople">…</strong><span>participants</span></div>
       <div><strong id="cohortVisits">…</strong><span>selected visit</span></div>
       </div>
     </div>
     <div id="resultStats" class="current-view" aria-label="Enrichment contrast summary" hidden>
       <p id="resultHeaderScope" class="view-scope"></p><div class="study-stats">
-        <div><strong id="resultHeaderTerms"></strong><span>tested pathways</span></div>
+        <div><strong id="resultHeaderTerms"></strong><span id="resultHeaderTermsLabel">tested pathways</span></div>
         <div id="resultHeaderPeopleWrap"><strong id="resultHeaderPeople"></strong><span id="resultHeaderPeopleLabel">paired participants</span></div>
         <div><strong id="resultHeaderVisits"></strong><span>contrast</span></div>
       </div>
@@ -86,36 +86,8 @@
     </section>
     <div class="console">
       <div class="projection">
-        <div id="field" class="field">
-          <canvas id="map" tabindex="0" aria-label="Study cell coordinates. Drag to pan, or use the zoom, fit and population controls."></canvas>
-          <div id="pathwayStage" hidden></div>
-          <div id="pathwaySwitch" class="pathway-switch" hidden role="group" aria-label="Pathway display"><button type="button" data-projection="members">Gene profile</button><button type="button" data-projection="map">Cell map</button></div>
-          <div class="field-label"><span class="live-mark"></span><span id="projectionType">Cells</span><span class="field-slash">/</span><span id="visitBadge">Loading study</span><span class="field-n" id="captureCount"></span></div>
-          <div class="camera-tools" aria-label="Map camera">
-            <button type="button" data-camera="in" title="Zoom in" aria-label="Zoom in"><span data-icon="plus"></span></button>
-            <button type="button" data-camera="out" title="Zoom out" aria-label="Zoom out"><span data-icon="minus"></span></button>
-            <button type="button" data-camera="reset" title="Fit map" aria-label="Fit map"><span data-icon="fit"></span></button>
-          </div>
-          <div id="busy" role="status" class="busy">Loading measured cells…</div>
-          <div id="cellTip" class="cell-tip" hidden></div>
-          <div class="map-axis-readout" id="coordinateReadout"></div>
-          <button id="focus" class="focus-tool" aria-pressed="false" title="Expand map" aria-label="Expand map"><span data-icon="expand"></span></button>
-        </div>
-        <div id="fieldLegend" class="map-color-key" role="group" aria-label="Map color legend"></div>
-        <section id="pathwayEmpty" hidden class="pathway-empty"><h2 id="featurePromptTitle"></h2><p id="pathwayPrompt"></p><button id="chooseFeatureSource" type="button" class="browse-features" hidden></button></section>
-        <section id="resultProjection" class="result-projection" aria-label="Gene set enrichment plot" hidden>
-          <div class="rp-head"><div><p id="resultSource"></p><h2 id="resultPlotTitle">Gene set enrichment</h2></div><div class="rp-scale-name">NES</div></div>
-          <p id="resultScope"></p>
-          <div id="resultBars" role="group" aria-label="Normalized enrichment scores"></div>
-          <div class="rp-bottom"><span id="resultRange"></span><button type="button" id="resultPrev">Previous</button><button type="button" id="resultNext">Next</button></div>
-        </section>
-        <section id="facetMaps" aria-label="Faceted cell maps" hidden></section>
+        <span id="mapKeyboardReturn" hidden>Press Escape to return to the comparison controls.</span>
         <div class="contrast-nav" role="group" aria-label="Browse study contrasts">
-          <div class="contrast-summary">
-            <div class="contrast-context"><span id="contrastContextTitle"></span><strong id="contrastContext"></strong></div>
-            <div id="contrastVisits" class="contrast-visits" role="group" aria-label="Visits in this contrast" hidden></div>
-            <button type="button" id="mapVisitChange" class="ref-button" hidden>Visit change</button>
-          </div>
           <div class="contrast-layout">
             <div class="contrast-layout-switch" role="group" aria-label="Plot layout">
               <button id="contrastSingle" type="button" aria-pressed="true">Single</button>
@@ -124,7 +96,13 @@
             <label id="contrastSplitWrap" hidden>Split by<select id="contrastSplit"></select></label>
             <label id="contrastFieldWrap" hidden>Study field<select id="contrastField"></select></label>
             <label id="contrastArmWrap" hidden>Arm filter<select id="contrastArmFilter"></select></label>
+            <div id="mapDisplayChoices" role="group" aria-label="Map display" hidden><button type="button" data-mv-display="cells">Cells</button><button type="button" data-mv-display="density">Population density</button><button type="button" data-mv-display="change">Visit change</button></div>
             <button type="button" id="contrastMembers" class="ref-button" hidden>Gene profile</button>
+          </div>
+          <div class="contrast-summary">
+            <div class="contrast-context"><span id="contrastContextTitle"></span><strong id="contrastContext"></strong></div>
+            <div id="contrastVisits" class="contrast-visits" role="group" aria-label="Visits in this contrast" hidden></div>
+            <button type="button" id="mapVisitChange" class="ref-button" hidden>Visit change</button>
           </div>
           <div class="contrast-bar">
             <label class="contrast-axis">Browse by <select id="contrastAxis"></select></label>
@@ -149,8 +127,45 @@
             </div>
           </div>
         </div>
+        <div id="mapSelection" class="map-selection" hidden>
+          <div><strong id="mapSelectionValue"></strong><span id="mapSelectionScope"></span></div>
+          <button type="button" id="inspectMapSelection" aria-controls="populationInspector">View evidence</button>
+        </div>
+        <section id="resultsControls" class="results-controls" aria-label="Pathway results" hidden>
+          <h2 id="savedContrastHeading"></h2>
+          <div class="result-pickers">
+            <label>Saved contrast<select id="resultContrast"></select></label>
+            <label id="resultSourceWrap">Result table<select id="resultSet"></select></label>
+            <label id="resultTermWrap" hidden>Pathway<select id="resultTerm"></select></label>
+          </div>
+          <div class="rp-actions" id="archiveActions" hidden><button type="button" id="archiveNewAnalysis">New analysis</button><button type="button" id="archiveExpression">Gene set expression</button><button type="button" id="archiveOpenStudy" hidden>Open another study</button></div>
+        </section>
+        <div id="field" class="field">
+          <canvas id="map" tabindex="0" aria-label="Study cell coordinates. Drag to pan, or use the zoom, fit and population controls."></canvas>
+          <div id="pathwayStage" hidden></div>
+          <div id="pathwaySwitch" class="pathway-switch" hidden role="group" aria-label="Pathway display"><button type="button" data-projection="members">Gene profile</button><button type="button" data-projection="map">Cell map</button></div>
+          <div class="field-label"><span class="live-mark"></span><span id="projectionType">Cells</span><span class="field-slash">/</span><span id="visitBadge">Loading study</span><span class="field-n" id="captureCount"></span></div>
+          <div class="camera-tools" aria-label="Map camera">
+            <button type="button" data-camera="in" title="Zoom in" aria-label="Zoom in"><span data-icon="plus"></span></button>
+            <button type="button" data-camera="out" title="Zoom out" aria-label="Zoom out"><span data-icon="minus"></span></button>
+            <button type="button" data-camera="reset" title="Fit map" aria-label="Fit map"><span data-icon="fit"></span></button>
+          </div>
+          <div id="busy" role="status" class="busy">Loading measured cells…</div>
+          <div id="cellTip" class="cell-tip" hidden></div>
+          <div class="map-axis-readout" id="coordinateReadout"></div>
+          <button id="focus" class="focus-tool" aria-pressed="false" title="Expand map" aria-label="Expand map"><span data-icon="expand"></span></button>
+        </div>
+        <div id="fieldLegend" class="map-color-key" role="group" aria-label="Map color legend"></div>
+        <section id="pathwayEmpty" hidden class="pathway-empty"><h2 id="featurePromptTitle"></h2><p id="pathwayPrompt"></p><button id="chooseFeatureSource" type="button" class="browse-features" hidden></button></section>
+        <section id="resultProjection" class="result-projection" aria-label="Gene set enrichment plot" hidden>
+          <div class="rp-head"><div><p id="resultSource"></p><h2 id="resultPlotTitle">Gene set enrichment</h2></div><div class="rp-scale-name">NES</div></div>
+          <p id="resultScope"></p>
+          <div id="resultBars" role="group" aria-label="Normalized enrichment scores"></div>
+          <div class="rp-bottom"><span id="resultRange"></span><button type="button" id="resultPrev">Previous</button><button type="button" id="resultNext">Next</button></div>
+        </section>
+        <section id="facetMaps" aria-label="Faceted cell maps" hidden></section>
       </div>
-      <aside class="inspector" aria-label="Selected population and evidence">
+      <aside id="populationInspector" class="inspector" aria-label="Selected population and evidence" tabindex="-1">
         <div class="inspector-top"><span class="section-caption"><span data-icon="target"></span><span id="inspectorTitle">Population inspector</span></span><button id="openPop" aria-haspopup="dialog" title="Browse populations"><span data-icon="list"></span><span class="sr">Browse populations</span></button></div>
         <button class="population-identity" id="choosePop" aria-haspopup="dialog"><i id="popSwatch"></i><span id="popName">Loading…</span><span data-icon="chevron"></span></button>
         <div class="selection-summary"><div class="selected-count" id="popMeta"></div><button id="fly" type="button" aria-label="Zoom to selected population" title="Zoom to selected population"><span data-icon="locate"></span></button></div>
@@ -168,18 +183,13 @@
           <p id="h5adExportStatus" role="status"></p>
         </div>
         <label id="firstPathwayWrap" class="ev-select" hidden><span>Pathway</span><select id="firstPathway" aria-label="Pathway"></select></label>
-        <section id="resultsControls" class="results-controls" aria-label="Pathway results" hidden>
-          <label>Saved contrast<select id="resultContrast"></select></label>
-          <label id="resultSourceWrap">Result table<select id="resultSet"></select></label>
-          <div id="resultList" hidden>
-            <label id="resultSearchWrap">Filter plotted terms<input type="search" id="resultSearch" autocomplete="off" placeholder="Find a gene set"></label>
-            <label>Pathway<select id="resultTerm"></select></label>
-            <div id="resultNumbers" class="result-numbers"></div>
-            <p id="resultRecordScope"></p>
-            <div class="rp-actions"><button type="button" id="plotEnrichment">Enrichment plot</button><button type="button" id="plotCellScore">Cell map</button><button type="button" id="redoEnrichment">Redo GSEA</button></div>
-            <p id="resultFeedback" role="status"></p>
-          </div>
-        </section>
+        <div id="resultList" hidden>
+          <label id="resultSearchWrap">Filter plotted terms<input type="search" id="resultSearch" autocomplete="off" placeholder="Find a gene set"></label>
+          <div id="resultNumbers" class="result-numbers"></div>
+          <p id="resultRecordScope"></p>
+          <div class="rp-actions"><button type="button" id="plotEnrichment">Enrichment plot</button><button type="button" id="plotCellScore">Cell map</button><button type="button" id="redoEnrichment">Redo GSEA</button></div>
+          <p id="resultFeedback" role="status"></p>
+        </div>
         <div id="noPanel" hidden><p>No selected panel matches this study group.</p><button type="button" id="chooseMapGroup" class="browse-features">Choose map groups</button></div>
         <div id="evidence"></div>
         <p id="measurementStatus" role="status"></p>

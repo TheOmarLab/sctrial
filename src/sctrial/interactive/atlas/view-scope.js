@@ -64,6 +64,8 @@ export function viewSummary(state, panel) {
     visibleCells,
     visibleParticipants: visiblePeople(state, groups),
     cells: selected.cells,
+    totalCells: selected.totalCells,
+    fraction: selected.fraction,
     participants: selected.participants,
     totalParticipants: selected.totalParticipants
   };

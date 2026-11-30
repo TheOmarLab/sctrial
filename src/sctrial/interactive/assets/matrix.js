@@ -240,7 +240,12 @@
       config.longitudinal ? 'Comparison visit' : 'Selected visit',
       'followup',
     );
-    if (config.longitudinal) addColumn('Change', 'Comparison − reference', 'delta');
+    if (config.longitudinal) {
+      const deltaLabel = config.changeUnit && config.changeUnit !== config.unit
+        ? 'Comparison − reference · ' + config.changeUnit
+        : 'Comparison − reference';
+      addColumn('Change', deltaLabel, 'delta');
+    }
     addColumn('Analysis set');
     head.append(headings);
     const body = node('tbody');

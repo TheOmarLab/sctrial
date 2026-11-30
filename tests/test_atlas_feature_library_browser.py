@@ -90,7 +90,7 @@ def test_library_search_paging_and_same_term_in_native_results(
         expect(library).to_be_hidden(timeout=60_000)
 
         # Each native result originates in a real arm-specific GSEApy table.
-        entries = page.locator("#firstPathway optgroup option").evaluate_all(
+        entries = page.locator("#quickFeature optgroup option").evaluate_all(
             """(opts, label) => opts.filter(o => o.label === label && o.value.startsWith('['))
                                  .map(o => JSON.parse(o.value))""",
             term,

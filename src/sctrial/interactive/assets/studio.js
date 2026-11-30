@@ -127,6 +127,10 @@
   const unitOf = (f) =>
     f?.unit || study.unit || (synthetic() ? 'Mean module score' : 'Recorded score');
   const unit = () => unitOf(feature());
+  const estimateUnit = (observedUnit) =>
+    state.design !== 'observe' && observedUnit === 'Percentage of captured cells'
+      ? 'Percentage points'
+      : observedUnit;
   function fdrFamily(f) {
     if (study === atlasExample) return study.study.fdrFamily;
     if (study === sample)
@@ -180,6 +184,13 @@
   ];
   const contrast = (visit = state.visit) =>
     armsIn().join(' − ') + ' · ' + datesIn(visit).join(' → ');
+  function resultContrast() {
+    const change = state.visit + ' − ' + state.baseline;
+    if (state.design === 'did')
+      return '(' + change + ' in ' + state.arm + ') − (' + change + ' in ' + second() + ')';
+    if (state.design === 'paired') return change + ' in ' + state.arm;
+    return armsIn().join(' − ') + ' at ' + state.visit;
+  }
   const analyticVisit = (visit) => (isLong() && visit === state.baseline ? state.visit : visit);
   const key = () =>
     JSON.stringify([state.design, armsIn(), state.baseline, state.visit, state.population]);
@@ -444,8 +455,8 @@
               mode: state.plotMode || state.mode,
               layer: state.mode,
             },
-            rows: currentRows(),
-            unit: unit(),
+            rows: currentRows().map(row => ({...row, unit: estimateUnit(row.unit)})),
+            unit: estimateUnit(unit()),
             method: method(),
           },
     onRestore: (spec) => {
@@ -620,6 +631,7 @@
       interval: [r?.lo, r?.hi].every(Number.isFinite) ? [r.lo, r.hi] : null,
       contrast: formula,
       unit: unit(),
+      estimateUnit: estimateUnit(unit()),
       feature: feature().label,
       longitudinal: isLong(),
       baseline: state.baseline,
@@ -654,6 +666,7 @@
       visit: state.visit,
       feature: feature().label,
       unit: unit(),
+      changeUnit: estimateUnit(unit()),
       armLabels: armsIn(),
       studyArms: arms,
       longitudinal: isLong(),
@@ -683,6 +696,7 @@
         design: state.design,
         feature: feature(),
         unit: unit(),
+        changeUnit: estimateUnit(unit()),
         groups: active.map((a) => ({ name: a, color: color(a) })),
         series: [...byId.values()],
         mode: state.plotMode,
@@ -725,7 +739,7 @@
     const record = comparisonRecords().find((p) => p.id === person.id);
     const summary = record?.contributes
       ? isLong()
-        ? 'Paired change ' + measurement(record.followupValue - record.baselineValue, true)
+        ? 'Paired change ' + measurement(record.followupValue - record.baselineValue, true) + ' · ' + estimateUnit(unit())
         : 'Selected score ' + measurement(record.followupValue)
       : record?.reason || 'Outside this comparison';
     return (
@@ -1246,15 +1260,18 @@
     renderResults(
       page,
       {
-        rows: currentRows(),
+        rows: currentRows().map(row => ({...row, estimateUnit: estimateUnit(row.unit)})),
         selected: state.feature,
-        unit: unit(),
+        population: state.population,
+        method: method(),
+        arms: armsIn(),
+        paired: isLong(),
         reference: fitted(),
         fdrDescription: study === atlasExample ? study.study.multiplicity : study === sample
           ? 'FDR is calculated separately for the four original module scores and the eight additional gene and pathway outcomes.'
           : null,
         isMean: state.design === 'observe',
-        contrast: contrast(),
+        contrast: resultContrast(),
       },
       {
         onSelect: (id) => {
@@ -1593,7 +1610,7 @@
         r.estimate,
         r.n,
         ...(fitted() ? [r.lo, r.hi, r.p, r.q, r.fdrFamily, r.fitPackage] : []),
-        r.unit,
+        estimateUnit(r.unit),
       ]);
       download('sctrial-results.csv', csv([headers, ...rows]), 'text/csv');
     } else {

@@ -496,3 +496,9 @@
   padding: 3px 0;
   overflow-wrap: anywhere;
 }
+.ev-denominator {
+  margin: 3px 0 8px;
+  color: #bbcdcf;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}

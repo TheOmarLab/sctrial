@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 import test_interactive_atlas as atlas
-from test_atlas_h5ad_export_browser import menu_results, open_study
+from test_atlas_h5ad_export_browser import menu_results, open_study, select_result
 
 chromium_browser = atlas.browser
 
@@ -118,9 +118,7 @@ def test_graphical_progress_for_single_redo_and_batch(chromium_browser):
         records = menu_results(page)
         assert len(records) == 1
         ((run_id, terms),) = records.items()
-        page.locator("#firstPathway").select_option(
-            json.dumps(["gsea", run_id, next(iter(terms))], separators=(",", ":"))
-        )
+        select_result(page, json.dumps(["gsea", run_id, next(iter(terms))], separators=(",", ":")))
 
         # Cancel a redo from the actual swap stage, after the ranking is available.
         page.locator("#redoEnrichment").click()

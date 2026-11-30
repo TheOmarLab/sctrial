@@ -182,10 +182,11 @@ function choicesBox(root, title) {
 }
 const formHTML = `<div class="mv-dialog-head"><h2 id="mvTitle">Map views</h2><button type="button" data-mv="close" aria-label="Close map views">×</button></div>
 <form data-mv="form"><div class="mv-controls"><label>Split maps by<select data-mv="mode"></select></label><label data-mv="columnWrap" hidden>Study field<select data-mv="column"></select></label></div>
+<div class="mv-controls"><label data-mv="armWrap">Arm filter<select data-mv="arm"></select></label><label data-mv="displayWrap" hidden>Map display<select data-mv="display"><option value="cells">Cells</option><option value="density">Population density</option><option value="change">Visit change</option></select></label></div>
 <div data-mv="populations" class="mv-choices"></div><div data-mv="arms" class="mv-choices" hidden></div><div data-mv="participants" class="mv-choices" hidden></div><div data-mv="fieldValues" class="mv-choices" hidden></div>
-<p data-mv="status" class="mv-status" role="status"></p><div class="mv-actions"><button type="button" data-mv="cancel">Cancel</button><button type="submit" data-mv="apply">Apply views</button></div></form>`;
-const panelHTML = `<div class="mv-facet-head"><div><h3 data-mv="heading"></h3><small data-mv="scope"></small></div><div class="mv-camera"><button type="button" data-mv="out" aria-label="Zoom out all maps">−</button><button type="button" data-mv="in" aria-label="Zoom in all maps">+</button><button type="button" data-mv="fit">Fit maps</button></div></div>
-<div class="mv-display-bar"><div data-mv="displays" role="group" aria-label="Map display"><button type="button" data-mv-display="cells">Cells</button><button type="button" data-mv-display="density">Population density</button><button type="button" data-mv-display="change">Visit change</button></div><div data-mv="plotKey" class="mv-plot-key"></div></div><div data-mv="legend" class="mv-legend" role="group" aria-label="Map color legend"></div><div data-mv="grid" class="mv-grid"></div><div class="mv-bottom"><div class="mv-ruler" data-mv="ruler"></div><div data-mv="paging" class="mv-paging"><button type="button" data-mv="prev">Previous</button><span data-mv="page"></span><button type="button" data-mv="next">Next</button></div></div>
+<p data-mv="preview" role="status"></p><p data-mv="status" class="mv-status" role="status"></p><div class="mv-actions"><button type="button" data-mv="cancel">Cancel</button><button type="submit" data-mv="apply">Apply views</button></div></form>`;
+const panelHTML = `<div class="mv-facet-head"><div><h3 data-mv="heading"></h3><small id="mapPanelCount" hidden></small><small data-mv="scope"></small></div><div class="mv-camera"><button type="button" data-mv="out" aria-label="Zoom out all maps">−</button><button type="button" data-mv="in" aria-label="Zoom in all maps">+</button><button type="button" data-mv="fit">Fit maps</button></div></div>
+<div class="mv-display-bar"><div data-mv="plotKey" class="mv-plot-key"></div></div><div data-mv="legend" class="mv-legend" role="group" aria-label="Map color legend"></div><div data-mv="grid" class="mv-grid"></div><div class="mv-bottom"><div class="mv-ruler" data-mv="ruler"></div><div data-mv="paging" class="mv-paging"><button type="button" data-mv="prev">Previous</button><span data-mv="page"></span><button type="button" data-mv="next">Next</button></div></div>
 <output data-mv="hit" class="mv-hit"></output>`;
 function tick(value) {
   if (value === 0) return '0';
@@ -327,8 +328,33 @@ function densityPaint(context, g, model, facet, visit, display) {
   }
 }
 
+const mapLaunchers = new WeakMap();
+export function focusMapFrom(launcher, target = null, scroll = true) {
+  target ??= document.querySelector('#facetMaps:not([hidden]) .mv-panel[data-active="true"] .mv-plot-box canvas')
+    || document.querySelector('#field:not([hidden]) #map[tabindex="0"]');
+  if (!target?.getClientRects().length || !launcher) return;
+  const handleEscape = event => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const control = launcher.getClientRects().length ? launcher : document.getElementById('contrastSide');
+    control.focus();
+  };
+  mapLaunchers.set(target, launcher);
+  target.addEventListener('keydown', handleEscape, true);
+  target.addEventListener('blur', () => {
+    target.removeEventListener('keydown', handleEscape, true);
+    mapLaunchers.delete(target);
+    target.removeAttribute('aria-describedby');
+  }, { once: true });
+  target.setAttribute('aria-describedby', 'mapKeyboardReturn');
+  target.focus({ preventScroll: true });
+  if (scroll) target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+}
+
 export function createMapViews({
   onChange = () => {},
+  onInspectEvidence = () => {},
   onSelectPopulation = () => {},
   onPanelChange = () => {}
 } = {}) {
@@ -346,6 +372,8 @@ export function createMapViews({
       el
     ])
   );
+  ui.displays = document.getElementById('mapDisplayChoices');
+  const panelCount = document.getElementById('mapPanelCount');
   const boxes = Object.fromEntries(
     [
       ['populations', 'Cell types'],
@@ -377,9 +405,10 @@ export function createMapViews({
     fitBounds = null,
     fitArm = null;
 
+  let previousSplit = null;
   let sliderLevels = [],
     sliderPageSize = 1;
-  let populationDisplay = 'density',
+  let populationDisplay = 'cells',
     selectedFacet = null,
     selectedPanel = null,
     exactCache = null,
@@ -401,8 +430,21 @@ export function createMapViews({
     if (!data) data = decode(state);
     return data;
   }
+  function layoutArm(mode) {
+    if (dimension(mode) === 'arms' && dimension(config.mode) !== 'arms' && !state.armExplicit)
+      return state.study.arms[0].id;
+    return state.arm;
+  }
+  function numberOfPanels(mode, groups, display) {
+    return groups * (bothVisits(mode) && display !== 'change' ? state.study.visits.length : 1);
+  }
+  function panelLabel(n) { return count.format(n) + (n === 1 ? ' panel' : ' panels'); }
+  let draftArmExplicit = false, draftArm = '';
   function ready() {
     const kind = dimension(ui.mode.value);
+    const groups = kind ? boxes[kind].count : 1;
+    const display = ui.displayWrap.hidden ? 'cells' : ui.display.value;
+    ui.preview.textContent = loading || fieldError ? '' : panelLabel(numberOfPanels(ui.mode.value, groups, display));
     ui.apply.disabled =
       loading || !!fieldError || !boxes.populations.count || Boolean(kind && !boxes[kind].count);
     ui.status.textContent =
@@ -431,6 +473,9 @@ export function createMapViews({
     fieldError = '';
     draftData = null;
     ui.columnWrap.hidden = kind !== 'fieldValues';
+    ui.armWrap.hidden = kind === 'arms' || state.study.arms.length <= 1;
+    ui.arm.value = draftArmExplicit ? draftArm : layoutArm(mode);
+    ui.displayWrap.hidden = mode === 'single' || state.layer !== 'composition';
     for (const name of ['arms', 'participants', 'fieldValues']) ui[name].hidden = name !== kind;
     if (!kind) {
       ready();
@@ -458,12 +503,27 @@ export function createMapViews({
     }
     if (call !== fieldTask) return;
     const keep = dimension(config.mode) === kind && (kind !== 'fieldValues' || config.field === fieldName);
-    boxes[kind].load(rowsFor(kind, draftData), keep ? config.facets : null, ready);
+    const armIndex = state.study.arms.findIndex(a => a.id === ui.arm.value);
+    const repeat = config.mode === 'single' && previousSplit?.mode === mode && previousSplit.field === (kind === 'fieldValues' ? fieldName : '');
+    const priorFacets = keep ? config.facets : repeat ? previousSplit.facets : null;
+    const ids = kind === 'arms' && armIndex > 0 ? [String(armIndex)] : priorFacets;
+    boxes[kind].load(rowsFor(kind, draftData), ids, () => {
+      if (kind === 'arms') {
+        const ids = boxes.arms.ids();
+        draftArm = ids?.length === 1 ? state.study.arms[Number(ids[0])].id : state.study.arms[0].id;
+        draftArmExplicit = true;
+      }
+      ready();
+    });
     ready();
   }
   function open() {
     if (!state) return;
     ui.mode.value = config.mode;
+    ui.display.value = populationDisplay;
+    draftArmExplicit = false;
+    draftArm = state.arm;
+    ui.arm.replaceChildren(...state.study.arms.map(a => new Option(a.label, a.id)));
     const cols = state.mapFacetColumns || [];
     ui.column.replaceChildren(...cols.map((name) => new Option(name, name)));
     if (cols.includes(config.field)) ui.column.value = config.field;
@@ -512,7 +572,7 @@ export function createMapViews({
       setLegendContent(ui.legend, [tag('strong', f.label), range,
         tag('small', state.mapHighlight ? inspectorPopulation(state.study, state.pop).label : 'Across visible cell types')]);
     } else {
-      populationLegend(ui.legend, pops, 9, state.mapHighlight, onSelectPopulation);
+      populationLegend(ui.legend, pops, 5, state.mapHighlight, onSelectPopulation);
     }
   }
   function displayedMode() {
@@ -693,6 +753,9 @@ export function createMapViews({
     onPanelChange(selectedPanel, { activate: false });
   }
   function buildPanels() {
+    const focused = document.activeElement;
+    const priorPanel = panels.find(p => focused === p.canvas || focused === p.select);
+    const launcher = mapLaunchers.get(focused);
     const d = getData(),
       kind = dimension(config.mode),
       both = bothVisits(config.mode);
@@ -823,6 +886,9 @@ export function createMapViews({
     for (const button of ui.displays.querySelectorAll('button'))
       button.setAttribute('aria-pressed', String(button.dataset.mvDisplay === display));
     ui.displays.hidden = state.layer !== 'composition';
+    panelCount.hidden = false;
+    const total = numberOfPanels(config.mode, all.length, display);
+    panelCount.textContent = total > panels.length ? panelLabel(panels.length) + ' of ' + count.format(total) : panelLabel(total);
     const focusLabel =
       inspectorPopulation(state.study, state.pop)?.label || 'Selected population';
     if (display !== 'cells') {
@@ -840,7 +906,7 @@ export function createMapViews({
     } else
       ui.plotKey.textContent = currentSignal
         ? currentSignal.feature.label + ' · measured cell positions'
-        : 'Measured cell positions';
+        : '';
     if (
       exactCache?.error &&
       currentSignal?.feature === exactCache.feature &&
@@ -930,7 +996,7 @@ export function createMapViews({
               '. ' +
               (changeView ? 'Signed change in ' : '') +
               focusLabel +
-              ' cells per 100 captured cells in each shared coordinate bin. Select to inspect this panel.'
+              ' cells per 100 captured cells in each shared coordinate bin. Press Enter to inspect this panel. Arrow keys pan, plus and minus zoom.'
           );
         box.append(canvas);
         p.canvas = canvas;
@@ -944,7 +1010,16 @@ export function createMapViews({
           box.append(
             tag('span', p.total ? 'No cells of the selected types' : 'No cells at this visit', 'mv-empty')
           );
-        card.append(cap, readout(p), box);
+        const evidence = readout(p);
+        const details = action('View evidence', () => {
+          selectPanel(p, true);
+          onInspectEvidence();
+        }, 'mv-inspect-evidence');
+        details.setAttribute('aria-controls', 'populationInspector');
+        const context = tag('div', null, 'mv-mobile-context');
+        context.append(tag('span', p.summary.armLabel), details);
+        evidence.append(context);
+        card.append(cap, evidence, box);
         bindCanvas(p);
         return card;
       })
@@ -978,6 +1053,14 @@ export function createMapViews({
       panels.find((p) => p.visit === selectedVisit()) ||
       panels[0];
     selectPanel(choose, false);
+    // Exact H5AD measurements can finish after the keyboard user has entered a panel.
+    if (priorPanel && document.activeElement === document.body) {
+      const current = panels.find(p => p.visit === priorPanel.visit && p.facet?.id === priorPanel.facet?.id) || choose;
+      if (current) {
+        if (launcher) focusMapFrom(launcher, current.canvas, false);
+        else (focused === priorPanel.canvas ? current.canvas : current.select).focus({ preventScroll: true });
+      }
+    }
   }
   function geometry(canvas) {
     const w = canvas.clientWidth,
@@ -1227,6 +1310,7 @@ export function createMapViews({
     }
     state = next;
     const active = config.mode !== 'single';
+    if (!active) ui.displays.hidden = panelCount.hidden = true;
     host.hidden = !active;
     field.hidden = active;
     const visitChanged = lastVisit !== state.visit;
@@ -1273,8 +1357,9 @@ export function createMapViews({
     // Reversing the identical visit pair retains the same source rows in the same order.
     if (!keepLayout) {
       config = initial();
+      previousSplit = null;
       browse = null;
-      populationDisplay = 'density';
+      populationDisplay = 'cells';
       selectedFacet = null;
       page = 0;
     }
@@ -1301,20 +1386,24 @@ export function createMapViews({
   ui.form.onsubmit = (e) => {
     e.preventDefault();
     if (ui.apply.disabled) return;
-    const old = config.mode,
-      mode = ui.mode.value,
-      kind = dimension(mode);
-    config = {
-      mode,
-      populationIds: boxes.populations.ids(),
-      facets: kind ? boxes[kind].ids() : null,
-      field: kind === 'fieldValues' ? ui.column.value : '',
-      fieldData: kind === 'fieldValues' ? draftData : null
-    };
-    if (browse?.kind === kind && (kind !== 'fieldValues' || browse.field === config.field)) browse = null;
-    applyConfig(kind === 'arms' && dimension(old) !== 'arms');
+    const mode = ui.mode.value, kind = dimension(mode);
+    let facets = kind ? boxes[kind].ids() : null;
+    let arm = ui.arm.value;
+    if (kind === 'arms') {
+      if (facets?.length === 1) {
+        arm = state.study.arms[Number(facets[0])].id;
+        facets = null;
+      } else if (facets) arm = state.study.arms[0].id;
+      else if (draftArmExplicit) arm = draftArm;
+    }
+    const keyboard = document.activeElement?.matches(':focus-visible');
+    const settings = { arm, armExplicit: state.armExplicit || draftArmExplicit, facets,
+      populationIds: boxes.populations.ids(), display: ui.display.value, fieldData: draftData };
+    void setLayout(mode, ui.column.value, settings).then(() => {
+      if (keyboard && document.activeElement === trigger) focusMapFrom(trigger);
+    });
   };
-  function applyConfig(resetArm, preserveLayout = false) {
+  function applyConfig({ arm = state.arm, armExplicit = state.armExplicit, preserveLayout = false } = {}) {
     const mode = config.mode;
     viewKey = '';
     close();
@@ -1333,7 +1422,7 @@ export function createMapViews({
       mode,
       active: mode !== 'single',
       populationIds: config.populationIds,
-      resetArm
+      arm, armExplicit
     });
     if (state) setState(state);
   }
@@ -1344,7 +1433,7 @@ export function createMapViews({
     browse = null;
     config = { ...initial(), mode: 'armVisit' };
     populationDisplay = 'change';
-    applyConfig(true);
+    applyConfig({ arm: state.study.arms[0].id });
     return true;
   }
   function setPopulationDisplay(display) {
@@ -1352,7 +1441,7 @@ export function createMapViews({
     populationDisplay = display;
     if (config.mode === 'single' && display === 'change') {
       config = { ...config, mode: 'visit' };
-      applyConfig(false);
+      applyConfig();
       return;
     }
     page = 0;
@@ -1360,7 +1449,12 @@ export function createMapViews({
     setState(state);
   }
   for (const button of ui.displays.querySelectorAll('button'))
-    button.onclick = () => setPopulationDisplay(button.dataset.mvDisplay);
+    button.onclick = event => {
+      setPopulationDisplay(button.dataset.mvDisplay);
+      if (event.detail === 0) focusMapFrom(button);
+    };
+  ui.display.onchange = ready;
+  ui.arm.onchange = () => { draftArm = ui.arm.value; draftArmExplicit = true; ready(); };
   ui.mode.onchange = ui.column.onchange = () => void optionsChanged();
   trigger.onclick = open;
   ui.cancel.onclick = ui.close.onclick = close;
@@ -1409,16 +1503,16 @@ export function createMapViews({
     return { id, items: sliderLevels, value: selectedFacet, focused: false };
   }
   let layoutRequest = 0;
-  async function setLayout(mode, field = '') {
+  async function setLayout(mode, field = '', settings = null) {
     const request = ++layoutRequest;
     if (!state || !Object.hasOwn(modes, mode)) return;
     const kind = dimension(mode);
     field = kind === 'fieldValues' ? field : '';
-    if (config.mode === mode && config.field === field) return;
+    if (!settings && config.mode === mode && config.field === field) return;
     const prior = config, study = state.study;
     let fieldData = null;
     if (kind === 'fieldValues') {
-      fieldData = field === prior.field && prior.fieldData ? prior.fieldData : await state.readMapFacet(field);
+      fieldData = settings?.fieldData || (field === prior.field && prior.fieldData ? prior.fieldData : await state.readMapFacet(field));
       if (request !== layoutRequest || state?.study !== study || prior !== config) return;
       if (fieldData?.codes.length !== study.map.rows) throw Error('Study field values are unavailable for this map.');
     }
@@ -1439,10 +1533,16 @@ export function createMapViews({
       focus = String(browse.code);
       browse = null;
     } else if (sameDimension) focus = selectedFacet;
-    config = { ...prior, mode, field, fieldData, facets: sameDimension ? prior.facets : null };
+    if (mode === 'single' && prior.mode !== 'single')
+      previousSplit = { mode: prior.mode, field: prior.field, facets: prior.facets };
+    const repeat = prior.mode === 'single' && previousSplit?.mode === mode && previousSplit.field === field;
+    const arm = settings?.arm ?? layoutArm(mode);
+    config = { ...prior, mode, field, fieldData,
+      facets: settings ? settings.facets : sameDimension ? prior.facets : repeat ? previousSplit.facets : null,
+      populationIds: settings ? settings.populationIds : prior.populationIds };
     selectedFacet = focus;
-    if (mode === 'single' || prior.mode === 'single') populationDisplay = 'cells';
-    applyConfig(false);
+    if (settings) populationDisplay = settings.display;
+    applyConfig({ arm, armExplicit: settings?.armExplicit ?? state.armExplicit });
     if (focus !== null) selectPanelGroup(focus);
   }
   function snapshot() {
@@ -1518,12 +1618,12 @@ export function createMapViews({
     config = { mode, field: kind === 'fieldValues' ? saved.field : '', fieldData,
       facets: facets?.length ? facets : null, populationIds: populations?.length ? populations : null };
     browse = focus;
-    populationDisplay = ['cells','density','change'].includes(saved.populationDisplay) ? saved.populationDisplay : 'density';
+    populationDisplay = ['cells','density','change'].includes(saved.populationDisplay) ? saved.populationDisplay : 'cells';
     selectedFacet = matchingRow(available, saved.selectedFacet)?.id ?? null;
     page = Number.isSafeInteger(saved.page) ? Math.max(0, saved.page) : 0;
     fitBounds = fitArm = null;
     densityKey = '';
-    applyConfig(false, true);
+    applyConfig({ preserveLayout: true });
     const camera = saved.camera;
     if (mode !== 'single' && camera && [camera.zoom, camera.centerX, camera.centerY].every(Number.isFinite)) {
       zoom = Math.max(0.65, Math.min(50, camera.zoom));
@@ -1537,11 +1637,18 @@ export function createMapViews({
     showArmChanges,
     showAllPopulations() {
       config = { ...config, populationIds: null };
-      applyConfig(false);
+      applyConfig();
     },
     setPopulationDisplay,
     setLayout,
-    getLayout() { return { mode: config.mode, field: config.field }; },
+    clearArmSubset() {
+      if (previousSplit && dimension(previousSplit.mode) === 'arms') previousSplit.facets = null;
+      if (dimension(config.mode) === 'arms' && config.facets) {
+        config = { ...config, facets: null };
+        viewKey = '';
+      }
+    },
+    getLayout() { return { mode: config.mode, field: config.field, previousSplit }; },
     get showingChange() {
       return config.mode !== 'single' && displayedMode() === 'change';
     },
@@ -1576,12 +1683,12 @@ export function createMapViews({
       const name = participant ? 'Participant' : fieldName;
       browse = { id, kind, field: fieldName, items, codes: payload.codes, code: Number(first), label,
         scopeLabel: name + ' · ' + label };
-      applyConfig(false, true);
+      applyConfig({ preserveLayout: true });
     },
     clearContrastGroup() {
       if (!browse) return;
       browse = null;
-      applyConfig(false, true);
+      applyConfig({ preserveLayout: true });
     },
     selectSliderGroup(id) {
       if (browse) {

@@ -609,7 +609,7 @@ export function createScene(
               '. Drag the lens or use arrow keys to move it. Tap elsewhere to position it.'
             : '. Drag or use arrow keys to pan.') +
           ' ' + cellCount + ' cells in the displayed populations at ' + timestep + '.' +
-          ' Click a cell or label to highlight its type. Click empty space or press Escape to clear. Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
+          ' Click a cell or label to highlight its type. Click empty space to clear the highlight. Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
       );
     }
     invalidate();

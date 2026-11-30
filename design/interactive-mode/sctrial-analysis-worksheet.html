@@ -670,6 +670,13 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   gap: 16px;
   padding: 19px 21px;
 }
+.results-layout .result-context {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
 .results-layout .results-scroll {
   overflow-x: auto;
   overscroll-behavior-x: contain;
@@ -687,6 +694,9 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   padding: 11px 14px;
   text-align: right;
   white-space: nowrap;
+}
+.results-layout .results-table .result-unit {
+  white-space: normal;
 }
 .results-layout .results-table thead th {
   font-size: 11px;
@@ -776,8 +786,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   gap: 14px 32px;
   margin: 21px 0 17px;
 }
-.results-layout .fact dt,
-.results-layout .selected-contrast > span {
+.results-layout .fact dt {
   color: #5b647b;
   font-size: 11px;
   font-weight: 600;
@@ -794,15 +803,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   font-size: 23px;
   line-height: 1;
   color: #215b44;
-}
-.results-layout .selected-contrast {
-  border-top: 1px solid var(--line, #e2e6ec);
-  padding-top: 12px;
-}
-.results-layout .selected-contrast p {
-  margin: 3px 0 0;
-  line-height: 1.45;
-  font-size: 14px;
 }
 @media (max-width: 600px) {
   .results-layout .result-head,
@@ -5330,6 +5330,18 @@ body[data-mode='atlas'] .source-led {
 [data-embedded-worksheet] :is(.pe-table,.results-layout .results-table,.mx-table) tbody tr:hover > * {
   color: var(--ink); background: var(--surface);
 }
+[data-embedded-worksheet] .results-layout .card,
+[data-embedded-worksheet] #atlasResultMount :is(.pending,.fit-warnings) {
+  color: var(--ink); background: var(--surface); border-color: var(--line);
+}
+[data-embedded-worksheet] .results-layout .results-table tbody tr > * {
+  background: var(--base); color: var(--ink);
+}
+[data-embedded-worksheet] .results-layout .results-table tbody tr:hover > * { background: #1f3640; }
+[data-embedded-worksheet] .results-layout .results-table tbody tr.chosen-feature > * { background: #23453f; }
+[data-embedded-worksheet] .results-layout .results-table tbody tr.chosen-feature:hover > * { background: #2b514b; }
+[data-embedded-worksheet] .results-layout :is(.detail-kicker,.fact dt,.sort-arrow) { color: var(--muted); }
+[data-embedded-worksheet] .results-layout :is(.chosen-feature .feature-link,.feature-estimate dd) { color: var(--focus); }
 [data-embedded-worksheet] .pe-table { white-space: normal; }
 [data-embedded-worksheet] :is(.pe-filter,.pe-search,.pe-input,.cc-readout,.ed-playback,.sce .sce-summary,.cc-counts,.result-tools,.pe-footer,.pe-notes) {
   background: var(--surface); color: var(--ink); border-color: var(--line);
@@ -6208,16 +6220,14 @@ body[data-mode='atlas'] .source-led {
     const card = el('section', 'card results-table-card');
     const heading = el('div', 'section-head result-head');
     const left = el('div');
+    const title = model.reference
+      ? 'Feature estimates'
+      : isMean ? 'Participant means' : 'Descriptive contrasts';
+    const scopedTitle = title + ' · ' + model.population;
     left.append(
-      el(
-        'h2',
-        '',
-        model.reference
-          ? 'Feature estimates'
-          : isMean
-            ? 'Participant means'
-            : 'Descriptive contrasts',
-      ),
+      el('h2', '', scopedTitle),
+      el('p', 'result-context', model.method),
+      el('p', 'result-context', model.contrast),
     );
     heading.append(left);
     const exportButton = el('button', 'btn small', 'Export CSV');
@@ -6230,14 +6240,7 @@ body[data-mode='atlas'] .source-led {
 
     const scroller = el('div', 'results-scroll');
     const table = el('table', 'results-table');
-    table.setAttribute(
-      'aria-label',
-      model.reference
-        ? 'Feature estimates and uncertainty'
-        : isMean
-          ? 'Participant means by feature'
-          : 'Descriptive participant-level contrasts',
-    );
+    table.setAttribute('aria-label', scopedTitle);
     const header = table.createTHead().insertRow();
     function createColumn(key, name) {
       const th = el('th');
@@ -6273,6 +6276,7 @@ body[data-mode='atlas'] .source-led {
       createColumn('p', 'p');
       createColumn('q', 'FDR');
     }
+    createColumn('unit', 'Estimate units');
     createColumn('n', 'n');
     const body = table.createTBody();
     for (const row of rows) {
@@ -6303,6 +6307,7 @@ body[data-mode='atlas'] .source-led {
           adjusted,
         );
       }
+      tr.append(el('td', 'result-unit', row.estimateUnit));
       tr.append(el('td', 'result-number', Number.isFinite(row.n) ? String(row.n) : '—'));
     }
     if (!source.length) {
@@ -6312,15 +6317,14 @@ body[data-mode='atlas'] .source-led {
     }
     scroller.append(table);
     card.append(scroller);
+    const countDefinition = model.paired
+      ? 'n = participants with measurements at both visits.'
+      : 'n = participants measured at the selected visit.';
     const foot = el(
       'p',
       'result-foot muted',
-      model.reference
-        ? 'n = contributing participants. ' +
-            (model.fdrDescription || 'FDR is reported across the tested features.')
-        : isMean
-          ? 'Each participant contributes one summary at the selected visit.'
-          : 'Differences are calculated from the imported participant summaries.',
+      countDefinition +
+        (model.reference ? ' ' + (model.fdrDescription || 'FDR is reported across the tested features.') : ''),
     );
     card.append(foot);
     layout.append(card);
@@ -6329,7 +6333,10 @@ body[data-mode='atlas'] .source-led {
       const detail = el('section', 'card result-detail');
       const group = el('div', 'result-detail-top');
       const name = el('div');
-      name.append(el('span', 'detail-kicker', 'Selected feature'), el('h2', '', selected.label));
+      name.append(
+        el('span', 'detail-kicker', 'Selected feature'),
+        el('h2', '', selected.label + ' · ' + model.population),
+      );
       group.append(name);
       const trace = el('button', 'btn small', 'View trajectory');
       trace.type = 'button';
@@ -6350,21 +6357,20 @@ body[data-mode='atlas'] .source-led {
       );
       if (model.reference) fact('95% confidence interval', interval(selected));
       fact('Participants', Number.isFinite(selected.n) ? String(selected.n) : '—');
-      const selectedUnit = selected.unit || model.unit;
-      if (selectedUnit) fact('Units', selectedUnit);
+      const counts = [selected.nFirst, selected.nOther];
+      const groupCounts = model.arms.flatMap((arm, i) =>
+        Number.isFinite(counts[i]) ? [counts[i] + ' in ' + arm] : [],
+      );
+      if (groupCounts.length) {
+        fact(model.paired ? 'Paired participants by arm' : 'Participants by arm', groupCounts.join(' · '));
+      }
+      fact('Estimate units', selected.estimateUnit);
+      if (selected.unit !== selected.estimateUnit) fact('Observed measurements', selected.unit);
       if (model.reference && selected.fdrFamily) {
         fact('Adjusted p-value', probability(selected.q));
         fact('FDR family', selected.fdrFamily);
       }
       detail.append(facts);
-      if (model.contrast) {
-        const contrast = el('div', 'selected-contrast');
-        contrast.append(
-          el('span', '', isMean ? 'Summary' : 'Contrast'),
-          el('p', '', model.contrast),
-        );
-        detail.append(contrast);
-      }
       layout.append(detail);
     }
     container.replaceChildren(layout);
@@ -8158,7 +8164,11 @@ body[data-mode='atlas'] .source-led {
         'font-size': 10,
       });
     });
-    const unit = paired ? 'Change in ' + (m.unit || 'score').toLowerCase() : m.unit || 'Score';
+    let unit = m.unit || 'Score';
+    if (paired) {
+      unit = m.changeUnit && m.changeUnit !== m.unit
+        ? m.changeUnit : 'Change in ' + unit.toLowerCase();
+    }
     text(svg, (left + right) / 2, bottom + 42, trim(unit, right - left, 11), {
       'text-anchor': 'middle',
       'font-size': 10.6,
@@ -9819,7 +9829,12 @@ body[data-mode='atlas'] .source-led {
       config.longitudinal ? 'Comparison visit' : 'Selected visit',
       'followup',
     );
-    if (config.longitudinal) addColumn('Change', 'Comparison − reference', 'delta');
+    if (config.longitudinal) {
+      const deltaLabel = config.changeUnit && config.changeUnit !== config.unit
+        ? 'Comparison − reference · ' + config.changeUnit
+        : 'Comparison − reference';
+      addColumn('Change', deltaLabel, 'delta');
+    }
     addColumn('Analysis set');
     head.append(headings);
     const body = node('tbody');
@@ -10184,7 +10199,8 @@ body[data-mode='atlas'] .source-led {
   function drawRaw(chart, config, model, box, items) {
     const { paired, groups, rawScale } = model;
     word(chart, 5, 20, config.longitudinal && !paired ? 'Participant changes' : 'Participant measurements', 'sce-heading');
-    fitWord(chart, 5, 39, config.unit || 'Recorded score', 'sce-subtitle', box.right - 10, 'start');
+    const readingUnit = config.longitudinal && !paired ? config.estimateUnit : config.unit;
+    fitWord(chart, 5, 39, readingUnit || 'Recorded score', 'sce-subtitle', box.right - 10, 'start');
     drawAxis(chart, rawScale, box, false);
     if (!groups.length || !rawScale) {
       word(chart, (box.left + box.right) / 2, (box.top + box.bottom) / 2,
@@ -10272,7 +10288,7 @@ body[data-mode='atlas'] .source-led {
     const summary = document.createElement('div');
     summary.className = 'sce-summary';
     const title = document.createElement('h3');
-    title.textContent = model.estimand;
+    title.textContent = [model.estimand, config.estimateUnit].filter(Boolean).join(' · ');
     const value = document.createElement('strong');
     value.className = 'sce-summary-value';
     const detail = document.createElement('span');
@@ -10407,7 +10423,7 @@ body[data-mode='atlas'] .source-led {
     caption.textContent = notes.join(' ');
     const summary = effectHeader(config, model);
     const intervalPlot = svg('svg', { class: 'sce-interval-strip', role: 'group',
-      'aria-label': model.estimand + ' on the recorded measurement scale' });
+      'aria-label': [model.estimand, config.estimateUnit].filter(Boolean).join(' · ') });
     intervalPlot.hidden = !model.effectScale;
     if (model.effectScale) summary.append(intervalPlot);
     figure.append(summary, chart, tooltip, caption);
@@ -14312,6 +14328,10 @@ body[data-mode='atlas'] .source-led {
   const unitOf = (f) =>
     f?.unit || study.unit || (synthetic() ? 'Mean module score' : 'Recorded score');
   const unit = () => unitOf(feature());
+  const estimateUnit = (observedUnit) =>
+    state.design !== 'observe' && observedUnit === 'Percentage of captured cells'
+      ? 'Percentage points'
+      : observedUnit;
   function fdrFamily(f) {
     if (study === atlasExample) return study.study.fdrFamily;
     if (study === sample)
@@ -14365,6 +14385,13 @@ body[data-mode='atlas'] .source-led {
   ];
   const contrast = (visit = state.visit) =>
     armsIn().join(' − ') + ' · ' + datesIn(visit).join(' → ');
+  function resultContrast() {
+    const change = state.visit + ' − ' + state.baseline;
+    if (state.design === 'did')
+      return '(' + change + ' in ' + state.arm + ') − (' + change + ' in ' + second() + ')';
+    if (state.design === 'paired') return change + ' in ' + state.arm;
+    return armsIn().join(' − ') + ' at ' + state.visit;
+  }
   const analyticVisit = (visit) => (isLong() && visit === state.baseline ? state.visit : visit);
   const key = () =>
     JSON.stringify([state.design, armsIn(), state.baseline, state.visit, state.population]);
@@ -14629,8 +14656,8 @@ body[data-mode='atlas'] .source-led {
               mode: state.plotMode || state.mode,
               layer: state.mode,
             },
-            rows: currentRows(),
-            unit: unit(),
+            rows: currentRows().map(row => ({...row, unit: estimateUnit(row.unit)})),
+            unit: estimateUnit(unit()),
             method: method(),
           },
     onRestore: (spec) => {
@@ -14805,6 +14832,7 @@ body[data-mode='atlas'] .source-led {
       interval: [r?.lo, r?.hi].every(Number.isFinite) ? [r.lo, r.hi] : null,
       contrast: formula,
       unit: unit(),
+      estimateUnit: estimateUnit(unit()),
       feature: feature().label,
       longitudinal: isLong(),
       baseline: state.baseline,
@@ -14839,6 +14867,7 @@ body[data-mode='atlas'] .source-led {
       visit: state.visit,
       feature: feature().label,
       unit: unit(),
+      changeUnit: estimateUnit(unit()),
       armLabels: armsIn(),
       studyArms: arms,
       longitudinal: isLong(),
@@ -14868,6 +14897,7 @@ body[data-mode='atlas'] .source-led {
         design: state.design,
         feature: feature(),
         unit: unit(),
+        changeUnit: estimateUnit(unit()),
         groups: active.map((a) => ({ name: a, color: color(a) })),
         series: [...byId.values()],
         mode: state.plotMode,
@@ -14910,7 +14940,7 @@ body[data-mode='atlas'] .source-led {
     const record = comparisonRecords().find((p) => p.id === person.id);
     const summary = record?.contributes
       ? isLong()
-        ? 'Paired change ' + measurement(record.followupValue - record.baselineValue, true)
+        ? 'Paired change ' + measurement(record.followupValue - record.baselineValue, true) + ' · ' + estimateUnit(unit())
         : 'Selected score ' + measurement(record.followupValue)
       : record?.reason || 'Outside this comparison';
     return (
@@ -15431,15 +15461,18 @@ body[data-mode='atlas'] .source-led {
     renderResults(
       page,
       {
-        rows: currentRows(),
+        rows: currentRows().map(row => ({...row, estimateUnit: estimateUnit(row.unit)})),
         selected: state.feature,
-        unit: unit(),
+        population: state.population,
+        method: method(),
+        arms: armsIn(),
+        paired: isLong(),
         reference: fitted(),
         fdrDescription: study === atlasExample ? study.study.multiplicity : study === sample
           ? 'FDR is calculated separately for the four original module scores and the eight additional gene and pathway outcomes.'
           : null,
         isMean: state.design === 'observe',
-        contrast: contrast(),
+        contrast: resultContrast(),
       },
       {
         onSelect: (id) => {
@@ -15778,7 +15811,7 @@ body[data-mode='atlas'] .source-led {
         r.estimate,
         r.n,
         ...(fitted() ? [r.lo, r.hi, r.p, r.q, r.fdrFamily, r.fitPackage] : []),
-        r.unit,
+        estimateUnit(r.unit),
       ]);
       download('sctrial-results.csv', csv([headers, ...rows]), 'text/csv');
     } else {

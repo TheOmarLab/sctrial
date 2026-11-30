@@ -1,6 +1,6 @@
 // The same observed level controls the map, counts and inspector. Native range
 // keyboard/touch behavior and direct label selection use exactly the same IDs.
-export function createContrastSlider({ options, onSelect, onAxis, onClearGroup, onShowVisit, onShowChange, onLayout, onArmFilter, onShowMembers }) {
+export function createContrastSlider({ options, onSelect, onAxis, onClearGroup, onShowVisit, onShowChange, onLayout, onArmFilter, onShowMembers, onEnterMap }) {
   const get = (id) => document.getElementById(id);
   const axis = get('contrastAxis'), track = get('timeTrack'), stops = get('contrastStops');
   const jump = get('contrastJump'), value = get('contrastValue'), position = get('contrastPosition');
@@ -233,22 +233,32 @@ export function createContrastSlider({ options, onSelect, onAxis, onClearGroup, 
   };
   prev.onclick = () => select(index - 1);
   next.onclick = () => select(index + 1);
-  get('mapVisitChange').onclick = onShowChange;
-  async function chooseLayout(mode) {
-    const task = ++layoutTask, field = get('contrastField').value;
+  get('mapVisitChange').onclick = event => {
+    onShowChange();
+    if (event.detail === 0) onEnterMap(get('mapDisplayChoices').querySelector('[data-mv-display="change"]'));
+  };
+  async function chooseLayout(mode, launcher = null, field = get('contrastField').value) {
+    const task = ++layoutTask;
     status.textContent = mode.startsWith('obs') ? 'Opening ' + field + '…' : '';
     try {
       await onLayout(mode, field);
-      if (task === layoutTask) status.textContent = '';
+      if (task === layoutTask) {
+        status.textContent = '';
+        if (launcher && document.activeElement === launcher) onEnterMap(launcher);
+      }
     } catch (error) {
       if (task === layoutTask) status.textContent = error.message || 'Could not open this layout.';
     } finally {
       if (task === layoutTask) refresh();
     }
   }
-  get('contrastSingle').onclick = () => void chooseLayout('single');
-  get('contrastSide').onclick = () => {
-    if (options().layout?.mode === 'single') void chooseLayout('visit');
+  get('contrastSingle').onclick = event => void chooseLayout('single', event.detail === 0 && event.currentTarget);
+  get('contrastSide').onclick = event => {
+    const launcher = event.detail === 0 && event.currentTarget;
+    const layout = options().layout;
+    if (layout?.mode === 'single')
+      void chooseLayout(layout.previousSplit?.mode ?? 'visit', launcher, layout.previousSplit?.field);
+    else if (launcher) onEnterMap(launcher);
   };
   get('contrastSplit').onchange = get('contrastField').onchange = () => void chooseLayout(get('contrastSplit').value);
   get('contrastArmFilter').onchange = () => onArmFilter(get('contrastArmFilter').value);

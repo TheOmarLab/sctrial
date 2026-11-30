@@ -132,11 +132,18 @@ export function createImportedResults() {
     contrast.replaceChildren(new Option('All saved contrasts', ''), ...[...groups.values()].map(g => new Option(g.label, g.key)));
     chooseGroup(groups.has(view?.contrastFilter) ? view.contrastFilter : '');
     el('.im-origin').textContent = name;
+    // Commit the initial record before a fast user selection can supersede
+    // the first read and cancel registration of this results-only session.
+    contrast.disabled = select.disabled = true;
     dialog.showModal();
-    if (view?.recordId && session.byId.has(view.recordId)) {
-      if (!await choose(view.recordId, view.termId)) return false;
-      restoreEnrichmentPlotState(plot, view.plot);
-    } else if (!select.value || !await choose(...JSON.parse(select.value))) return false;
+    try {
+      if (view?.recordId && session.byId.has(view.recordId)) {
+        if (!await choose(view.recordId, view.termId)) return false;
+        restoreEnrichmentPlotState(plot, view.plot);
+      } else if (!select.value || !await choose(...JSON.parse(select.value))) return false;
+    } finally {
+      contrast.disabled = select.disabled = false;
+    }
     if (session) {
       session.onViewChange = onViewChange;
       session.lastView = null;

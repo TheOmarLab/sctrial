@@ -1,5 +1,6 @@
 """Exercise background GSEA and recovery of distinct contrasts on native participant data."""
 
+import json
 import os
 from pathlib import Path
 
@@ -7,7 +8,13 @@ import anndata as ad
 import numpy as np
 import pytest
 import test_interactive_atlas as atlas
-from test_atlas_h5ad_export_browser import menu_results, open_study, read_archive, save_study
+from test_atlas_h5ad_export_browser import (
+    menu_results,
+    open_study,
+    read_archive,
+    save_study,
+    select_result,
+)
 
 chromium_browser = atlas.browser
 
@@ -81,11 +88,11 @@ def test_background_gsea_and_contrast_archive(chromium_browser, tmp_path):
             sets[field] = new_run
 
         def check_groups():
-            term_selector = page.locator("#firstPathway:visible, #resultTerm:visible").first
-            selected = term_selector.locator("option").evaluate_all(
-                "(opts, id) => opts.find(o => o.value.includes(id)).value", sets["response"]
+            run = sets["response"]
+            selected = json.dumps(
+                ["gsea", run, next(iter(menu_results(page)[run]))], separators=(",", ":")
             )
-            term_selector.select_option(selected)
+            select_result(page, selected)
             group = page.locator("#resultBars").get_by_role(
                 "combobox", name="Study contrast", exact=True
             )

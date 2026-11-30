@@ -49,12 +49,10 @@ def save_study(page, directory):
 
 
 def menu_results(page):
-    """Read the user-facing Pathway dropdown before choosing any specific table."""
+    """Read the global feature index, including all result tables and their terms."""
     return {
         run: dict(terms)
-        for run, terms in page.locator(
-            "#firstPathway optgroup, #resultTerm optgroup"
-        ).evaluate_all("""groups => {
+        for run, terms in page.locator("#quickFeature optgroup").evaluate_all("""groups => {
           const runs = new Map();
           for (const group of groups) {
             for (const option of group.children) {
@@ -68,6 +66,21 @@ def menu_results(page):
           return [...runs].map(([id, terms]) => [id, [...terms]]);
         }""")
     }
+
+
+def select_result(page, value):
+    """Choose the result table and then its pathway through the archive controls."""
+    from playwright.sync_api import expect
+
+    _, run, _ = json.loads(value)
+    tables = page.locator("#resultSet")
+    if run not in tables.locator("option").evaluate_all("opts => opts.map(o => o.value)"):
+        page.locator("#resultContrast").select_option("")
+    tables.select_option(run)
+    terms = page.locator("#resultTerm")
+    expect(terms).to_be_visible()
+    terms.select_option(value)
+    expect(terms).to_have_value(value)
 
 
 @pytest.mark.parametrize("launcher", [False, True], ids=["file-picker", "python-launcher"])
@@ -96,7 +109,7 @@ def test_download_preexisting_results_only(chromium_browser, public_h5ad, tmp_pa
         assert menu_results(page) == before
         first_run, terms = next(iter(before.items()))
         selected = json.dumps(["gsea", first_run, next(iter(terms))], separators=(",", ":"))
-        page.locator("#firstPathway").select_option(selected)
+        select_result(page, selected)
         plot = page.locator("#resultBars")
         plot.get_by_role("button", name="Running ES").click()
         expect(plot.locator(".ep-empty")).to_contain_text("no ranked genes")
@@ -260,7 +273,7 @@ def test_all_runs_survive_download_reopen_and_redo(chromium_browser, tmp_path):
         assert menu_results(page) == expected_menu
         term = next(iter(reactome))
         key = json.dumps(["gsea", other_id, term], separators=(",", ":"))
-        page.locator("#firstPathway").select_option(key)
+        select_result(page, key)
         expect(page.locator("#resultHeaderVisits")).to_have_text("Post → Pre")
         plot = page.locator("#resultBars")
         plot.get_by_role("button", name="Running ES").click()

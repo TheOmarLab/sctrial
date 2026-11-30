@@ -15,6 +15,7 @@ from test_atlas_h5ad_export_browser import (
     read_archive,
     run_gsea,
     save_study,
+    select_result,
 )
 
 chromium_browser = atlas.browser
@@ -129,7 +130,7 @@ def test_refresh_restores_native_gene_participant_and_gsea_panels(
         )
         active = ids[1]
         selected = json.dumps(["gsea", active, pathway], separators=(",", ":"))
-        page.locator("#firstPathway:visible, #resultTerm:visible").first.select_option(selected)
+        select_result(page, selected)
         query = menu_results(page)[active][pathway]
         page.locator("#resultSearch").fill(query)
         chart = page.locator("#resultBars")

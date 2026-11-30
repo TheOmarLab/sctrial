@@ -141,6 +141,8 @@ def test_full_tnbc_map_highlight_and_clear_across_layers_and_facets(chromium_bro
         for layer in ("Populations", "Gene expression", "Pathways"):
             page.get_by_role("button", name=layer, exact=True).click()
             if layer == "Pathways":
+                if page.locator("#archiveExpression").is_visible():
+                    page.locator("#archiveExpression").click()
                 page.locator("#firstPathway").select_option(index=1)
                 page.get_by_role("button", name="Cell map", exact=True).click()
                 expect(page.locator("#fieldLegend")).to_contain_text("Interferon", timeout=120_000)

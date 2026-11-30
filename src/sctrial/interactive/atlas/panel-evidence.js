@@ -317,6 +317,8 @@ function addChart(section, state, panel) {
       track.append(mark);
     }
     row.append(label, track);
+    if (fraction) row.append(node('small', 'ev-denominator',
+      count.format(panel[line.id].cells) + ' of ' + count.format(panel[line.id].totalCells) + ' captured cells'));
     const ref = node(
       'small',
       'pe-reference-value',

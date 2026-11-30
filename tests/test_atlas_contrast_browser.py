@@ -91,9 +91,9 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
 
         check_both(counts["Pre"], counts["Post"])
         page.set_viewport_size({"width": 390, "height": 844})
-        left, right = (panel.bounding_box() for panel in panels.all())
-        assert left["x"] + left["width"] <= right["x"] + 1
-        assert abs(left["y"] - right["y"]) < 2
+        first, second = (panel.bounding_box() for panel in panels.all())
+        assert first["width"] > 300 and second["width"] > 300
+        assert first["y"] + first["height"] <= second["y"] + 1
         assert page.locator("#facetMaps").evaluate("el => el.scrollHeight <= el.clientHeight + 1")
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1")
         page.set_viewport_size({"width": 1280, "height": 720})
@@ -106,6 +106,8 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         page.get_by_role("button", name="Gene expression", exact=True).click()
         check_both(counts["Pre"], counts["Post"])
         page.get_by_role("button", name="Pathways", exact=True).click()
+        if page.locator("#archiveExpression").is_visible():
+            page.locator("#archiveExpression").click()
         page.locator("#firstPathway").select_option(index=1)
         expect(page.locator(".mv-panel .mv-plot-box canvas").first).to_be_visible(timeout=90_000)
         expect(page.locator("#facetMaps [data-mv=legend]")).to_contain_text(

@@ -354,6 +354,36 @@ select option {
   flex-direction: column;
   background: #080f17;
 }
+.map-selection, .mv-mobile-context { display: none; }
+@media (max-width: 570px) {
+  .map-selection:not([hidden]), .mv-mobile-context {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    color: #bacdce;
+    font-size: 12px;
+  }
+  .map-selection:not([hidden]) {
+    background: #13232b;
+    padding: 7px 11px;
+    border-block: 1px solid #31464e;
+  }
+  .map-selection strong { color: #e5f4ef; font-size: 14px; }
+  .map-selection span { display: block; }
+  .map-selection button, .mv-inspect-evidence {
+    flex: none;
+    padding: 4px;
+    min-height: 28px;
+    font: inherit;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    background: transparent;
+    color: #a8e6d5;
+    border: 0;
+    cursor: pointer;
+  }
+}
 .field {
   position: relative;
   isolation: isolate;

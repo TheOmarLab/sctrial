@@ -1,6 +1,7 @@
 // One row is one recorded pathway contrast. Unknown scores stay empty,
 // including when an otherwise compatible comparison has no matching term.
 import { savedContrast, studyFieldFilters as recordedFields } from './result-contrast.js';
+import { enrichmentRunSummary } from './gsea-statistics.js';
 import { loadRecordCurve } from './preranked-gsea.js';
 
 const views = new WeakMap();
@@ -1401,6 +1402,14 @@ export function renderEnrichmentPlot(container, props) {
     root.append(toolbar(view, redraw, metric));
     view.visibleCurves = new Set();
     if (!keepPathway(root, current, view, redraw)) {
+      const summary = enrichmentRunSummary(current.record);
+      const facts = tag('div', 'ep-run-summary');
+      facts.setAttribute('aria-label', 'Selected result table summary');
+      if (view.sideBySide || view.mode === 'heatmap')
+        facts.append(tag('span', '', 'Selected table · ' + (current.record.menuLabel || recordName(current.record))));
+      facts.append(tag('strong', '', summary.discovery), tag('span', '',
+        [summary.sets, summary.participants, summary.direction].join(' · ')));
+      root.prepend(facts);
       plotContrast(root, view, current);
       plotLayout(root, current, view, redraw);
       if (!current.rows?.length) root.append(tag('p', 'ep-caption', 'No pathways on this page.'));

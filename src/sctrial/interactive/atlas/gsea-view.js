@@ -1,5 +1,5 @@
 import { contrastFieldsMarkup, createContrastForm } from './gsea-contrast-form.js';
-import { nominalMethod, reportedNominal, permutationDetails } from './gsea-statistics.js';
+import { enrichmentRunSummary, nominalMethod, reportedNominal, permutationDetails } from './gsea-statistics.js';
 import { groupSavedContrasts } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 import { createGseaProgress } from './import-progress.js';
@@ -354,12 +354,6 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     if (!spec || spec.kind === 'visit') return current.visits.join(' → ');
     return [spec.field, spec.comparison && spec.reference ? spec.comparison + ' vs ' + spec.reference : '',
       spec.atVisit ? 'Visit ' + spec.atVisit : ''].filter(Boolean).join(' · ');
-  }
-  function participantSummary(saved) {
-    const c = saved.contrast;
-    if (saved.contrastSpec?.design !== 'independent') return count(c.participants) + ' paired participants';
-    return count(c.participantCounts.reference) + ' reference and ' +
-      count(c.participantCounts.comparison) + ' comparison participants';
   }
   function scopeOptions() {
     const selected = populationOptions.filter((p) => selectedPopulations.has(p.id));
@@ -866,19 +860,10 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       p = result.parameters;
     const pre = record.contrastSpec?.reference ?? record.visits[0],
       post = record.contrastSpec?.comparison ?? record.visits[1];
-    const sig = result.rows.filter((r) => finite(r.fdr) && r.fdr <= 0.05).length;
-    const valid = result.rows.filter((r) => finite(r.fdr)).length;
-    ui.cohort.textContent =
-      scopeTitle(record) + ' · ' + participantSummary(record) + ' · ' +
-      count(c.rankedGenes) +
-      ' ranked genes · ' +
-      count(result.rows.length) +
-      ' tested sets';
-    ui.discoveries.textContent = !valid
-      ? 'No tested pathway has an estimable FDR.'
-      : sig
-        ? count(sig) + ' of ' + count(valid) + ' pathways with an estimated FDR met the 5% threshold.'
-        : 'No pathway met the 5% FDR threshold.';
+    const runSummary = enrichmentRunSummary(record);
+    ui.cohort.textContent = [scopeTitle(record), runSummary.participants, runSummary.direction,
+      count(c.rankedGenes) + ' ranked genes', runSummary.sets].join(' · ');
+    ui.discoveries.textContent = runSummary.discovery;
     const method =
       p.nullModel === 'paired' ? 'Within-participant level swaps' :
       p.nullModel === 'independent' ? 'Participant group-label permutations' : 'Size-matched gene-set permutations';
@@ -1039,7 +1024,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         item.status =
           count(snapshotRecord.rows.length) +
           ' pathways · ' +
-          participantSummary(snapshotRecord);
+          enrichmentRunSummary(snapshotRecord).participants;
         storedTables();
         completedInScope = true;
         if (followBatch) showCompleted(item);

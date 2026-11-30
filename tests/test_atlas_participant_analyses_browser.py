@@ -18,6 +18,33 @@ from sctrial.interactive._study import read_elem
 chromium_browser = atlas.browser
 
 
+def assert_result_text_contrast(frame):
+    """Read the rendered foreground and the background behind each visible text node."""
+    minimum = frame.locator(".results-layout").evaluate(r"""root => {
+      function luminance(rgb) {
+        const channels = rgb.match(/[\d.]+/g).slice(0, 3).map(Number).map(n => n / 255)
+          .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+        return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      }
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const ratios = [];
+      while (walker.nextNode()) {
+        const text = walker.currentNode;
+        const el = text.parentElement;
+        if (!text.textContent.trim() || !el.checkVisibility()) continue;
+        let bg = el;
+        while (bg && getComputedStyle(bg).backgroundColor === 'rgba(0, 0, 0, 0)')
+          bg = bg.parentElement;
+        const foreground = luminance(getComputedStyle(el).color);
+        const background = luminance(bg ? getComputedStyle(bg).backgroundColor : 'rgb(255, 255, 255)');
+        ratios.push([(Math.max(foreground, background) + 0.05) /
+          (Math.min(foreground, background) + 0.05), text.textContent]);
+      }
+      return ratios.sort((a, b) => a[0] - b[0])[0];
+    }""")
+    assert minimum[0] >= 4.5, minimum
+
+
 def participant_means(path, genes, population):
     """Use the exact H5AD layer and every measured cell in the chosen population."""
     with h5py.File(path) as study:
@@ -173,11 +200,103 @@ def test_complete_h5ad_drives_participant_fits_and_exports(chromium_browser):
         menu_action(frame, "View", "Participant register")
         expect(frame.locator("#atlasResultMount")).to_contain_text("P005")
         menu_action(frame, "View", "Results table")
-        expect(frame.locator("#atlasResultMount table")).to_contain_text(gene)
+        expect(frame.locator(".result-head")).to_contain_text(population)
+        expect(frame.locator(".result-head")).to_contain_text(
+            "Participant-level ordinary least squares"
+        )
+        expect(frame.locator(".result-head")).to_contain_text(f"{treated} − {control} at Post")
+        expect(frame.locator(".result-detail h2")).to_have_text(f"{gene} · {population}")
+        expect(frame.locator(".results-table tbody .result-unit")).to_have_text(
+            ["stored log1p expression"] * len(genes)
+        )
+        page.mouse.move(0, 0)
+        assert_result_text_contrast(frame)
+        for selector in ("tr.chosen-feature", "tr:not(.chosen-feature)"):
+            frame.locator(".results-table tbody " + selector).hover()
+            assert_result_text_contrast(frame)
         page.get_by_role("button", name="Gene expression", exact=True).click()
         expect(page.locator("#atlasTitle")).to_have_text(path.stem)
         expect(page.get_by_role("button", name="Open a study with expression")).to_have_count(0)
         assert not errors
+
+
+def test_fraction_estimates_keep_population_direction_and_units(chromium_browser, tmp_path):
+    from playwright.sync_api import expect
+
+    filename = os.environ.get("SCTRIAL_TEST_TNBC_H5AD")
+    if not filename:
+        pytest.skip("Set SCTRIAL_TEST_TNBC_H5AD to the complete native GSE169246 file.")
+    path = Path(filename)
+    with h5py.File(path) as study:
+        obs = read_elem(study["obs"])
+    assert len(obs) == 141_553
+    groups = [obs.arm, obs.participant_id, obs.visit]
+    first, second = "anti-PDL1+Chemo", "Chemo"
+    with atlas.serve() as (server, _), chromium_browser.new_context() as ctx:
+        page = ctx.new_page()
+        page.goto(server.origin)
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(path)
+        review = page.get_by_role("dialog", name="Review your study")
+        review.locator("[data-im=geneCatalog]").select_option("manual")
+        review.get_by_role("button", name="Explore study").click()
+        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        page.get_by_role("button", name="Participants", exact=True).click()
+        frame = page.frame_locator('iframe[title="Participant analyses"]')
+        expect(frame.locator("#studyName")).to_contain_text(path.stem, timeout=120_000)
+        for population in ("CD8 T cell", "B cell"):
+            dialog = comparison_settings(frame)
+            dialog.locator("[data-setting=population]").select_option(population)
+            dialog.locator("[data-setting=arm]").select_option(first)
+            dialog.get_by_role("button", name="Apply changes").click()
+            menu_action(frame, "View", "Analysis plot")
+            expect(frame.locator(".sce-summary h3")).to_have_text(
+                "Difference in change · Percentage points"
+            )
+            expect(frame.locator(".sce-subtitle")).to_have_text("Percentage of captured cells")
+            menu_action(frame, "View", "Results table")
+            expect(frame.locator(".result-head")).to_contain_text(
+                f"Feature estimates · {population}"
+            )
+            expect(frame.locator(".result-head")).to_contain_text(
+                f"(Post − Pre in {first}) − (Post − Pre in {second})"
+            )
+            detail = frame.locator(".result-detail")
+            expect(detail.locator("h2")).to_have_text(f"Cell fraction · {population}")
+            fractions = obs.cell_type.eq(population).groupby(groups, observed=True).mean().unstack()
+            changes = 100 * (fractions.Post - fractions.Pre)
+            by_arm = changes.groupby(level="arm", observed=True)
+            expected = by_arm.mean()[first] - by_arm.mean()[second]
+            counts = by_arm.count()
+            expect(detail).to_contain_text(
+                f"{counts[first]} in {first} · {counts[second]} in {second}"
+            )
+            with page.expect_download() as event:
+                frame.get_by_role("button", name="Export CSV", exact=True).click()
+            (row,) = csv.DictReader(event.value.path().read_text().splitlines())
+            assert row["population"] == population and row["unit"] == "Percentage points"
+            assert float(row["estimate"]) == pytest.approx(expected)
+            displayed = frame.locator(".chosen-feature .result-number").first.inner_text()
+            assert float(displayed.replace("−", "-")) == pytest.approx(expected, abs=0.005)
+
+        # Reopen the exported participant measurements through the descriptive CSV path.
+        menu_action(frame, "File", "Export results…")
+        with page.expect_download() as event:
+            frame.locator("#obsFile").click()
+        measurements = tmp_path / "participant-measurements.csv"
+        event.value.save_as(measurements)
+        menu_action(frame, "File", "Open study")
+        frame.locator("#csvFile").set_input_files(measurements)
+        expect(frame.locator("#studyName")).to_contain_text(measurements.stem)
+        dialog = comparison_settings(frame)
+        dialog.locator("[data-setting=arm]").select_option(first)
+        dialog.get_by_role("button", name="Apply changes").click()
+        menu_action(frame, "View", "Results table")
+        expect(frame.locator(".result-head")).to_contain_text("Descriptive contrasts · B cell")
+        expect(frame.locator(".result-unit")).to_have_text("Percentage points")
+        expect(frame.locator(".result-detail")).to_contain_text("Percentage of captured cells")
+        observed = frame.locator(".chosen-feature .result-number").first.inner_text()
+        assert float(observed.replace("−", "-")) == pytest.approx(expected, abs=0.005)
 
 
 @pytest.mark.parametrize("launcher", [False, True], ids=["upload", "launcher"])

@@ -57,6 +57,18 @@
 [data-embedded-worksheet] :is(.pe-table,.results-layout .results-table,.mx-table) tbody tr:hover > * {
   color: var(--ink); background: var(--surface);
 }
+[data-embedded-worksheet] .results-layout .card,
+[data-embedded-worksheet] #atlasResultMount :is(.pending,.fit-warnings) {
+  color: var(--ink); background: var(--surface); border-color: var(--line);
+}
+[data-embedded-worksheet] .results-layout .results-table tbody tr > * {
+  background: var(--base); color: var(--ink);
+}
+[data-embedded-worksheet] .results-layout .results-table tbody tr:hover > * { background: #1f3640; }
+[data-embedded-worksheet] .results-layout .results-table tbody tr.chosen-feature > * { background: #23453f; }
+[data-embedded-worksheet] .results-layout .results-table tbody tr.chosen-feature:hover > * { background: #2b514b; }
+[data-embedded-worksheet] .results-layout :is(.detail-kicker,.fact dt,.sort-arrow) { color: var(--muted); }
+[data-embedded-worksheet] .results-layout :is(.chosen-feature .feature-link,.feature-estimate dd) { color: var(--focus); }
 [data-embedded-worksheet] .pe-table { white-space: normal; }
 [data-embedded-worksheet] :is(.pe-filter,.pe-search,.pe-input,.cc-readout,.ed-playback,.sce .sce-summary,.cc-counts,.result-tools,.pe-footer,.pe-notes) {
   background: var(--surface); color: var(--ink); border-color: var(--line);

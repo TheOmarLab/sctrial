@@ -225,9 +225,7 @@
 #facetMaps {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #405861 transparent;
+  overflow: visible;
   padding: 14px;
   background: radial-gradient(ellipse at 60% 5%, #13232b, #0a141b 60%);
 }
@@ -275,17 +273,17 @@
 .mv-grid.mv-single {
   grid-template-columns: minmax(0, 1fr);
 }
-.console:has(#facetMaps:not([hidden]) .mv-grid.mv-roomy) {
+.console:has(#facetMaps:not([hidden])) {
   height: auto;
 }
-#facetMaps:not([hidden]):has(.mv-grid.mv-roomy) {
+.console:has(#facetMaps:not([hidden])) > .inspector {
+  overflow-y: visible;
+}
+#facetMaps:not([hidden]) {
   flex: 1 0 auto;
   max-height: none;
-  overflow: visible;
 }
-@media (min-width: 761px) {
-  .console:has(#facetMaps:not([hidden]) .mv-grid.mv-roomy) > .inspector { max-height: max(610px, 76svh); }
-}
+
 .mv-panel {
   min-width: 0;
   display: flex;
@@ -415,7 +413,6 @@
 @media (max-width: 760px) {
   #facetMaps {
     flex: auto;
-    max-height: 74svh;
     min-height: 200px;
     padding: 10px;
   }
@@ -451,7 +448,8 @@
     font-size: 12px;
   }
   .mv-grid {
-    gap: 5px;
+    gap: 10px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .mv-panel figcaption {
     display: grid;
@@ -499,7 +497,7 @@
   gap: 5px 12px;
   margin: 0 0 10px;
 }
-.mv-display-bar [role='group'] {
+#mapDisplayChoices:not([hidden]) {
   display: inline-flex;
   gap: 2px;
   background: #0c1821;
@@ -507,14 +505,14 @@
   border-radius: 5px;
   padding: 2px;
 }
-.mv-display-bar button {
+#mapDisplayChoices button {
   color: #bed1d7;
   font-size: 11px;
   line-height: 1.2;
   padding: 6px 7px;
   border-radius: 3px;
 }
-.mv-display-bar button[aria-pressed='true'] {
+#mapDisplayChoices button[aria-pressed='true'] {
   background: #244138;
   color: #afffe3;
 }
@@ -744,4 +742,18 @@
   .mv-summary-line > [data-mv-stat='delta'] {
     font-size: 11px;
   }
+}
+
+#mapPanelCount:not([hidden])::after { content: ' · '; }
+.mv-display-bar:has(.mv-plot-key:empty) { display: none; }
+@media (min-width: 1151px) {
+  .projection:has(#facetMaps:not([hidden])) .contrast-nav {
+    grid-template-columns: minmax(92px, .55fr) minmax(90px, max-content) minmax(200px, 2fr);
+  }
+  .projection:has(#facetMaps:not([hidden])) .contrast-summary {
+    grid-column: auto;
+    border: 0;
+    padding: 0;
+  }
+  #facetMaps .mv-grid:not(.mv-roomy) .mv-plot-box { height: clamp(165px, 22svh, 240px); }
 }

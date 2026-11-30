@@ -11,7 +11,13 @@ import h5py
 import pandas as pd
 import pytest
 import test_interactive_atlas as atlas
-from test_atlas_h5ad_export_browser import menu_results, open_study, run_gsea, save_study
+from test_atlas_h5ad_export_browser import (
+    menu_results,
+    open_study,
+    run_gsea,
+    save_study,
+    select_result,
+)
 
 chromium_browser = atlas.browser
 
@@ -38,8 +44,7 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
             page.locator("#popList button").filter(has=page.get_by_text(label, exact=True)).click()
 
         def choose_result(run_id, term_id):
-            selector = page.locator("#firstPathway:visible, #resultTerm:visible").first
-            selector.select_option(json.dumps(["gsea", run_id, term_id], separators=(",", ":")))
+            select_result(page, json.dumps(["gsea", run_id, term_id], separators=(",", ":")))
             expect(page.locator("#resultSet")).to_have_value(run_id)
 
         def curve_digest(tsv):
@@ -130,7 +135,7 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
             grouped.locator("option").filter(has_text="Post vs Pre").get_attribute("value")
         )
         grouped.select_option(forward_filter)
-        expect(page.locator("#resultTerm optgroup")).to_have_count(2)
+        expect(page.locator("#resultTerm optgroup")).to_have_count(1)
         assert set(
             page.locator("#resultSet optgroup option").evaluate_all(
                 "items => items.map(o => o.value)"
@@ -144,7 +149,7 @@ def test_compare_cell_types_with_recorded_contrast(chromium_browser, tmp_path):
         )
         page.reload()
         expect(grouped).to_have_value(forward_filter, timeout=120_000)
-        expect(page.locator("#resultTerm optgroup")).to_have_count(2)
+        expect(page.locator("#resultTerm optgroup")).to_have_count(1)
         reverse_filter = (
             grouped.locator("option").filter(has_text="Pre vs Post").get_attribute("value")
         )
@@ -205,7 +210,7 @@ def check_scope_navigation(page, runs):
 
     def choose_result(record_id, term):
         option = json.dumps(["gsea", record_id, term], separators=(",", ":"))
-        page.locator("#firstPathway:visible, #resultTerm:visible").first.select_option(option)
+        select_result(page, option)
 
     def inspect_type(cell):
         page.locator("#choosePop").click()
@@ -282,6 +287,7 @@ def check_scope_navigation(page, runs):
                 "aria-label", re.compile(re.escape(label) + ", Post − Pre")
             )
         if mode == "NES bars":
+
             def select_last_panel():
                 last = panels.last
                 record_id = last.get_attribute("data-ep-panel")

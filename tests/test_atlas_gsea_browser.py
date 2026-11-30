@@ -3,6 +3,7 @@
 from urllib.parse import urlsplit
 
 import test_interactive_atlas as atlas
+from test_atlas_h5ad_export_browser import select_result
 
 chromium_browser = atlas.browser
 public_h5ad = atlas.public_h5ad
@@ -140,7 +141,7 @@ def test_completed_collections_survive_remapping_and_stop_at_the_file_boundary(
         expect(page.locator("#resultTerm option:checked")).to_have_text(wanted)
         expect(page.locator("#resultNumbers")).to_contain_text("NES")
         expect(page.locator("#resultProjection")).to_be_visible()
-        expect(page.locator("#resultTerm").locator("option")).to_have_count(3 + sum(by_run))
+        expect(page.locator("#resultTerm").locator("option")).to_have_count(by_run[0])
         page.locator("#browseFeatures").click()
         catalog = page.get_by_role("dialog", name="Gene-set library")
         catalog.get_by_role("searchbox").fill(wanted)
@@ -155,7 +156,7 @@ def test_completed_collections_survive_remapping_and_stop_at_the_file_boundary(
         settings.locator("[data-im=build]").click()
         expect(settings).to_be_hidden(timeout=120_000)
         page.get_by_role("button", name="Pathways", exact=True).click()
-        page.locator("#firstPathway").select_option(value)
+        select_result(page, value)
         expect(page.locator("#resultHeaderVisits")).to_have_text("Pre → Post")
         page.locator("#redoEnrichment").click()
         expect(gsea.locator("[data-gs=scope]")).to_contain_text("Pre → Post")

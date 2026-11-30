@@ -14,6 +14,7 @@ from test_atlas_h5ad_export_browser import (
     read_archive,
     run_gsea,
     save_study,
+    select_result,
 )
 
 chromium_browser = atlas.browser
@@ -45,7 +46,7 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
         page.locator("#popList button").filter(has=page.get_by_text("CTL", exact=True)).click()
         dialog = page.get_by_role("dialog", name="Gene set enrichment")
         chart = page.locator("#resultBars")
-        selector = page.locator("#firstPathway:visible, #resultTerm:visible").first
+        selector = page.locator("#resultTerm")
 
         def finish_run():
             dialog.locator("[data-gs=run]").click()
@@ -67,7 +68,7 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
             expect(dialog.locator("[data-gs=permutations]")).to_have_value("64")
 
         def choose(run):
-            selector.select_option(json.dumps(["gsea", run, term], separators=(",", ":")))
+            select_result(page, json.dumps(["gsea", run, term], separators=(",", ":")))
             expect(page.locator("#resultSet")).to_have_value(run)
 
         forward = run_gsea(page, "Hs:h.all")
@@ -135,8 +136,19 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
                 ) == set(tables)
                 for run in (reverse_id, grouped_id, forward_id):
                     row = tables[run][term]
+                    estimates = [float(r["FDR"]) for r in tables[run].values() if r["FDR"]]
                     control.select_option(run)
                     expect(page.locator("#resultSet")).to_have_value(run)
+                    summary = chart.locator(".ep-run-summary")
+                    expect(summary).to_contain_text(
+                        f"{sum(fdr <= 0.05 for fdr in estimates)} of {len(estimates)} pathways at FDR ≤ 0.05"
+                    )
+                    expect(summary).to_contain_text(
+                        f"{row['paired_participants']} paired participants"
+                    )
+                    expect(summary).to_contain_text(
+                        f"{row['comparison_visit']} − {row['reference_visit']}"
+                    )
                     expect(control).to_have_value(run)
                     expect(control.locator("option:checked")).to_contain_text(
                         row["comparison_visit"] + " vs " + row["reference_visit"]
@@ -174,6 +186,7 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
                 for run in (forward_id, reverse_id):
                     panel = chart.locator(f'[data-ep-panel="{run}"]')
                     row = tables[run][term]
+                    estimates = [float(r["FDR"]) for r in tables[run].values() if r["FDR"]]
                     key = panel.locator(".ep-panel-direction")
                     expect(key).to_contain_text(
                         f"{row['comparison_visit']} − {row['reference_visit']} ranking"

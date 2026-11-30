@@ -9,7 +9,13 @@ import numpy as np
 import pytest
 import test_interactive_atlas as atlas
 from test_atlas_enrichment_explorer_browser import check_scope_navigation
-from test_atlas_h5ad_export_browser import menu_results, open_study, read_archive, save_study
+from test_atlas_h5ad_export_browser import (
+    menu_results,
+    open_study,
+    read_archive,
+    save_study,
+    select_result,
+)
 
 chromium_browser = atlas.browser
 
@@ -108,9 +114,7 @@ def test_overall_and_all_cell_types_save_their_own_paired_rankings(chromium_brow
             }
             overall_id = next(key for key, run in runs.items() if run["analysisScope"] == "overall")
             selected = next(iter(terms[overall_id]))
-            page.locator("#firstPathway").select_option(
-                json.dumps(["gsea", overall_id, selected], separators=(",", ":"))
-            )
+            select_result(page, json.dumps(["gsea", overall_id, selected], separators=(",", ":")))
             expect(page.locator("#resultSet")).to_have_value(overall_id)
             check_scope_navigation(page, runs)
             assert not errors

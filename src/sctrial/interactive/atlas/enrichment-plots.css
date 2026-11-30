@@ -438,3 +438,7 @@ body:has(#resultProjection:not([hidden]) .ep-scope-pending) :is(#resultStats, #r
   .ep-plot:has(.ep-curve) > .ep-toolbar { margin: 0 15px 8px 0; vertical-align: bottom; }
   .ep-plot:has(.ep-curve) > .ep-populations { display: inline-flex; vertical-align: bottom; margin: 0 0 8px; }
 }
+
+.ep-run-summary { display: grid; gap: 3px; margin-bottom: 10px; overflow-wrap: anywhere; }
+.ep-run-summary strong { color: var(--ep-ink); font-size: 15px; }
+.ep-run-summary span { color: var(--ep-muted); font-size: 13px; }

@@ -25,6 +25,12 @@ const scopeNames = {
   field: ['field', 'fieldname'],
   fieldValue: ['fieldvalue']
 };
+const participantCounts = {
+  participants: ['participants', 'nparticipants'],
+  pairedParticipants: ['pairedparticipants'],
+  referenceParticipants: ['referenceparticipants'],
+  comparisonParticipants: ['comparisonparticipants']
+};
 const resultNames = {
   label: ['term', 'pathway', 'genesetname', 'pathwayname', 'geneset', 'description'],
   pathwayId: ['pathwayid', 'genesetid', 'termid', 'id'],
@@ -88,7 +94,7 @@ function blocked(path) {
 function scalarScope(group, keys, adapters) {
   const result = {};
   const add = (g, names) => {
-    const found = columnsOf(names, scopeNames);
+    const found = columnsOf(names, { ...scopeNames, ...participantCounts });
     for (const [k, label] of Object.entries(found)) {
       const value = clean(adapters.readScalar(g, label));
       if (value) result[k] = value;
@@ -159,6 +165,9 @@ export function storedGseaCatalog(uns, adapters) {
     const dimensions = Object.entries(scopes)
       .filter(([, name]) => sizeOf(name) === count)
       .map(([key, name]) => [key, values(name)]);
+    const counts = Object.entries(columnsOf(keys, participantCounts))
+      .filter(([, name]) => sizeOf(name) === count)
+      .map(([key, name]) => [key, values(name)]);
     const grouped = new Map();
     for (let i = 0; i < count; i++) {
       const scope = { ...inherited };
@@ -178,6 +187,12 @@ export function storedGseaCatalog(uns, adapters) {
     }
     let sequence = 0;
     for (const { scope, indices } of grouped.values()) {
+      // Missing row-level metadata must not split the original contrast into multiple tables.
+      for (const [key, data] of counts) {
+        const observed = new Set(indices.map(i => size(data[i])).filter(value => value != null));
+        if (observed.size === 1) scope[key] = [...observed][0];
+        else if (observed.size > 1) delete scope[key];
+      }
       const id = path + '#' + sequence++;
       const method = scope.method || scope.analysis;
       const named = method && /^prerank(?:ed)?$/i.test(method) ? 'Preranked GSEA' : method;

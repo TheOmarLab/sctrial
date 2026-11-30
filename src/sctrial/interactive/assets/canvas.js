@@ -969,7 +969,11 @@
         'font-size': 10,
       });
     });
-    const unit = paired ? 'Change in ' + (m.unit || 'score').toLowerCase() : m.unit || 'Score';
+    let unit = m.unit || 'Score';
+    if (paired) {
+      unit = m.changeUnit && m.changeUnit !== m.unit
+        ? m.changeUnit : 'Change in ' + unit.toLowerCase();
+    }
     text(svg, (left + right) / 2, bottom + 42, trim(unit, right - left, 11), {
       'text-anchor': 'middle',
       'font-size': 10.6,

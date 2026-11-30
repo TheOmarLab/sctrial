@@ -56,16 +56,14 @@
     const card = el('section', 'card results-table-card');
     const heading = el('div', 'section-head result-head');
     const left = el('div');
+    const title = model.reference
+      ? 'Feature estimates'
+      : isMean ? 'Participant means' : 'Descriptive contrasts';
+    const scopedTitle = title + ' · ' + model.population;
     left.append(
-      el(
-        'h2',
-        '',
-        model.reference
-          ? 'Feature estimates'
-          : isMean
-            ? 'Participant means'
-            : 'Descriptive contrasts',
-      ),
+      el('h2', '', scopedTitle),
+      el('p', 'result-context', model.method),
+      el('p', 'result-context', model.contrast),
     );
     heading.append(left);
     const exportButton = el('button', 'btn small', 'Export CSV');
@@ -78,14 +76,7 @@
 
     const scroller = el('div', 'results-scroll');
     const table = el('table', 'results-table');
-    table.setAttribute(
-      'aria-label',
-      model.reference
-        ? 'Feature estimates and uncertainty'
-        : isMean
-          ? 'Participant means by feature'
-          : 'Descriptive participant-level contrasts',
-    );
+    table.setAttribute('aria-label', scopedTitle);
     const header = table.createTHead().insertRow();
     function createColumn(key, name) {
       const th = el('th');
@@ -121,6 +112,7 @@
       createColumn('p', 'p');
       createColumn('q', 'FDR');
     }
+    createColumn('unit', 'Estimate units');
     createColumn('n', 'n');
     const body = table.createTBody();
     for (const row of rows) {
@@ -151,6 +143,7 @@
           adjusted,
         );
       }
+      tr.append(el('td', 'result-unit', row.estimateUnit));
       tr.append(el('td', 'result-number', Number.isFinite(row.n) ? String(row.n) : '—'));
     }
     if (!source.length) {
@@ -160,15 +153,14 @@
     }
     scroller.append(table);
     card.append(scroller);
+    const countDefinition = model.paired
+      ? 'n = participants with measurements at both visits.'
+      : 'n = participants measured at the selected visit.';
     const foot = el(
       'p',
       'result-foot muted',
-      model.reference
-        ? 'n = contributing participants. ' +
-            (model.fdrDescription || 'FDR is reported across the tested features.')
-        : isMean
-          ? 'Each participant contributes one summary at the selected visit.'
-          : 'Differences are calculated from the imported participant summaries.',
+      countDefinition +
+        (model.reference ? ' ' + (model.fdrDescription || 'FDR is reported across the tested features.') : ''),
     );
     card.append(foot);
     layout.append(card);
@@ -177,7 +169,10 @@
       const detail = el('section', 'card result-detail');
       const group = el('div', 'result-detail-top');
       const name = el('div');
-      name.append(el('span', 'detail-kicker', 'Selected feature'), el('h2', '', selected.label));
+      name.append(
+        el('span', 'detail-kicker', 'Selected feature'),
+        el('h2', '', selected.label + ' · ' + model.population),
+      );
       group.append(name);
       const trace = el('button', 'btn small', 'View trajectory');
       trace.type = 'button';
@@ -198,21 +193,20 @@
       );
       if (model.reference) fact('95% confidence interval', interval(selected));
       fact('Participants', Number.isFinite(selected.n) ? String(selected.n) : '—');
-      const selectedUnit = selected.unit || model.unit;
-      if (selectedUnit) fact('Units', selectedUnit);
+      const counts = [selected.nFirst, selected.nOther];
+      const groupCounts = model.arms.flatMap((arm, i) =>
+        Number.isFinite(counts[i]) ? [counts[i] + ' in ' + arm] : [],
+      );
+      if (groupCounts.length) {
+        fact(model.paired ? 'Paired participants by arm' : 'Participants by arm', groupCounts.join(' · '));
+      }
+      fact('Estimate units', selected.estimateUnit);
+      if (selected.unit !== selected.estimateUnit) fact('Observed measurements', selected.unit);
       if (model.reference && selected.fdrFamily) {
         fact('Adjusted p-value', probability(selected.q));
         fact('FDR family', selected.fdrFamily);
       }
       detail.append(facts);
-      if (model.contrast) {
-        const contrast = el('div', 'selected-contrast');
-        contrast.append(
-          el('span', '', isMean ? 'Summary' : 'Contrast'),
-          el('p', '', model.contrast),
-        );
-        detail.append(contrast);
-      }
       layout.append(detail);
     }
     container.replaceChildren(layout);

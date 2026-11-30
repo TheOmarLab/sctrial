@@ -195,7 +195,8 @@
   function drawRaw(chart, config, model, box, items) {
     const { paired, groups, rawScale } = model;
     word(chart, 5, 20, config.longitudinal && !paired ? 'Participant changes' : 'Participant measurements', 'sce-heading');
-    fitWord(chart, 5, 39, config.unit || 'Recorded score', 'sce-subtitle', box.right - 10, 'start');
+    const readingUnit = config.longitudinal && !paired ? config.estimateUnit : config.unit;
+    fitWord(chart, 5, 39, readingUnit || 'Recorded score', 'sce-subtitle', box.right - 10, 'start');
     drawAxis(chart, rawScale, box, false);
     if (!groups.length || !rawScale) {
       word(chart, (box.left + box.right) / 2, (box.top + box.bottom) / 2,
@@ -283,7 +284,7 @@
     const summary = document.createElement('div');
     summary.className = 'sce-summary';
     const title = document.createElement('h3');
-    title.textContent = model.estimand;
+    title.textContent = [model.estimand, config.estimateUnit].filter(Boolean).join(' · ');
     const value = document.createElement('strong');
     value.className = 'sce-summary-value';
     const detail = document.createElement('span');
@@ -418,7 +419,7 @@
     caption.textContent = notes.join(' ');
     const summary = effectHeader(config, model);
     const intervalPlot = svg('svg', { class: 'sce-interval-strip', role: 'group',
-      'aria-label': model.estimand + ' on the recorded measurement scale' });
+      'aria-label': [model.estimand, config.estimateUnit].filter(Boolean).join(' · ') });
     intervalPlot.hidden = !model.effectScale;
     if (model.effectScale) summary.append(intervalPlot);
     figure.append(summary, chart, tooltip, caption);

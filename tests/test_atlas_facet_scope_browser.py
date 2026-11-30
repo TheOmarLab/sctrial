@@ -76,6 +76,10 @@ def test_released_atlas_header_panel_selection_and_shared_fraction_denominator(c
                 )
 
         dialog = open_map_views(page, "armVisit")
+        # The previously chosen arm remains selected until both arms are requested.
+        expect(dialog.locator("[data-mv=preview]")).to_have_text("2 panels")
+        dialog.get_by_role("button", name="Select all study arms", exact=True).click()
+        expect(dialog.locator("[data-mv=preview]")).to_have_text("4 panels")
         dialog.get_by_role("button", name="Clear cell types", exact=True).click()
         dialog.get_by_role("checkbox", name="CD8 T cell", exact=True).check()
         dialog.get_by_role("checkbox", name="B cell", exact=True).check()
@@ -119,7 +123,7 @@ def test_released_atlas_header_panel_selection_and_shared_fraction_denominator(c
                     f"{(denominator & cd8).sum():,} / {denominator.sum():,} cells"
                 )
 
-        grid.locator('[data-mv-display="change"]').click()
+        page.locator('[data-mv-display="change"]').click()
         expect(grid.locator(".mv-panel")).to_have_count(2)
         for arm in ("chemo", "combo"):
             denominator = points[:, 5] == arms[arm]
@@ -136,9 +140,97 @@ def test_released_atlas_header_panel_selection_and_shared_fraction_denominator(c
             assert float(canvas.get_attribute("data-binned-change")) == pytest.approx(
                 change, abs=1e-8
             )
-        grid.locator('[data-mv-display="cells"]').click()
+        page.locator('[data-mv-display="cells"]').click()
 
         assert not errors
+
+
+def test_comparison_routes_preserve_layout_scope_and_encoding(chromium_browser):
+    from playwright.sync_api import expect
+
+    with atlas.serve() as (server, _), chromium_browser.new_context(
+        viewport={"width": 1280, "height": 800}, reduced_motion="reduce"
+    ) as ctx:
+        page = ctx.new_page()
+        panels = page.locator(".mv-panel")
+        signatures = []
+        for route in ("dialog", "toolbar"):
+            page.goto(server.origin)
+            expect(page.locator("#atlasTitle")).to_have_text("Tumor immune atlas")
+            if route == "dialog":
+                dialog = open_map_views(page, "armVisit")
+                expect(dialog.locator("[data-mv=preview]")).to_have_text("4 panels")
+                dialog.get_by_role("button", name="Apply views").click()
+            else:
+                page.locator("#contrastSide").click()
+                page.locator("#contrastSplit").select_option("armVisit")
+            expect(panels).to_have_count(4)
+            expect(page.locator("#mapPanelCount")).to_have_text("4 panels")
+            expect(page.locator("#facetMaps")).to_have_attribute("data-display", "cells")
+            signatures.append(panels.locator(".mv-select").all_inner_texts())
+            for pane in ("#facetMaps", ".inspector"):
+                assert page.locator(pane).evaluate("e => e.clientHeight >= e.scrollHeight - 1")
+            assert page.locator(".contrast-nav").evaluate(
+                "e => e.getBoundingClientRect().bottom <= document.querySelector('.mv-grid').getBoundingClientRect().top"
+            )
+            expect(panels.first).to_be_in_viewport(ratio=0.99)
+        assert signatures[0] == signatures[1]
+
+        page.locator("#contrastArmFilter").select_option("chemo")
+        page.get_by_role("button", name="Population density", exact=True).click()
+        expect(panels).to_have_count(2)
+        page.locator("#contrastSingle").click()
+        page.locator("#contrastSide").click()
+        expect(page.locator("#contrastSplit")).to_have_value("armVisit")
+        expect(page.locator("#contrastArmFilter")).to_have_value("chemo")
+        expect(page.locator("#facetMaps")).to_have_attribute("data-display", "density")
+        dialog = open_map_views(page, "armVisit")
+        expect(dialog.locator("[data-mv=preview]")).to_have_text("2 panels")
+        expect(dialog.get_by_label("Map display")).to_have_value("density")
+        dialog.get_by_label("Map display").select_option("change")
+        expect(dialog.locator("[data-mv=preview]")).to_have_text("1 panel")
+        dialog.get_by_role("button", name="Apply views").click()
+        expect(panels).to_have_count(1)
+        expect(page.locator("#mapPanelCount")).to_have_text("1 panel")
+
+
+@pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
+def test_keyboard_entry_and_return_for_comparisons_and_lens(chromium_browser, width, height):
+    from playwright.sync_api import expect
+
+    with atlas.serve() as (server, _), chromium_browser.new_context(
+        viewport={"width": width, "height": height}, reduced_motion="reduce"
+    ) as ctx:
+        page = ctx.new_page()
+        page.goto(server.origin)
+        expect(page.locator("#atlasTitle")).to_have_text("Tumor immune atlas")
+        side = page.locator("#contrastSide")
+        side.press("Enter")
+        canvas = page.locator(".mv-panel[data-active=true] .mv-plot-box canvas")
+        expect(canvas).to_be_focused()
+        expect(canvas).to_be_in_viewport(ratio=0.99)
+        before = canvas.screenshot()
+        canvas.press("ArrowRight")
+        expect(canvas).to_be_focused()
+        assert canvas.screenshot() != before
+        canvas.press("Escape")
+        expect(side).to_be_focused()
+
+        single = page.locator("#contrastSingle")
+        single.press("Enter")
+        canvas = page.locator("#map")
+        expect(canvas).to_be_focused()
+        canvas.press("Escape")
+        expect(single).to_be_focused()
+        lens = page.locator("#reference")
+        lens.press("Enter")
+        expect(canvas).to_be_focused()
+        expect(canvas).to_have_attribute("data-lens-cells", re.compile(r"^\d+$"))
+        before_count = canvas.get_attribute("data-lens-cells")
+        canvas.press("Shift+ArrowRight")
+        expect(canvas).not_to_have_attribute("data-lens-cells", before_count)
+        canvas.press("Escape")
+        expect(lens).to_be_focused()
 
 
 def test_native_h5ad_participant_and_observation_panel_evidence(chromium_browser):
