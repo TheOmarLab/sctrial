@@ -5292,7 +5292,12 @@ body[data-mode='atlas'] .source-led {
   position: static; min-height: 37px; justify-content: flex-start; padding: 2px 12px;
   background: var(--surface); color: var(--ink); border-color: var(--line);
 }
-[data-embedded-worksheet] :is(.app-brand,.file-title,.app-file-actions,.app-status) { display: none; }
+[data-embedded-worksheet] :is(.app-brand,.app-file-actions,.app-status) { display: none; }
+[data-embedded-worksheet] .file-title {
+  position: static; display: flex; transform: none; max-width: none; margin-left: auto;
+  min-width: 0; color: var(--ink);
+}
+[data-embedded-worksheet] .file-title:hover { background: #234039; }
 [data-embedded-worksheet] [data-worksheet-ready=false] :is(.workspace-tools,.app-menubar) { display: none; }
 [data-embedded-worksheet] :is(.workspace-tools,.am-popup,.sheet-menu,.sheet-tab) {
   background: var(--surface); color: var(--ink); border-color: var(--line);
@@ -8440,6 +8445,14 @@ body[data-mode='atlas'] .source-led {
     ) {
       return baseline.test(labels[0]) ? visits.slice() : [visits[1], visits[0]];
     }
+    const stages = labels.map(label => {
+      if (baseline.test(label)) return 0;
+      if (/^early[- ]?post(?:[- ]?treatment)?$/.test(label)) return 1;
+      if (/^late[- ]?post(?:[- ]?treatment)?$/.test(label)) return 2;
+      return null;
+    });
+    if (stages.every(stage => stage !== null) && new Set(stages).size === stages.length)
+      return visits.slice().sort((a, b) => stages[visits.indexOf(a)] - stages[visits.indexOf(b)]);
     if (labels.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(v))) return visits.slice().sort();
     // Order only a single explicit scale. Mixed scales or unrecognized stages need confirmation.
     const units = {
@@ -8560,7 +8573,7 @@ body[data-mode='atlas'] .source-led {
   async function openCSV(study, onLoaded) {
     const visits = inferVisitOrder(study.visits) || (await reviewVisitOrder(study));
     if (!visits) return false;
-    onLoaded({ ...study, visits });
+    await onLoaded({ ...study, visits, orderedVisits: true });
     return true;
   }
 
@@ -8924,7 +8937,7 @@ body[data-mode='atlas'] .source-led {
     load();
     return promise;
   }
-  window.localStudyClient = Object.freeze({ available, openMapping, openCSV, reviewVisitOrder, fit });
+  window.localStudyClient = Object.freeze({ available, openMapping, openCSV, inferVisitOrder, reviewVisitOrder, fit });
 })();
 
 (() => {
@@ -9452,6 +9465,7 @@ body[data-mode='atlas'] .source-led {
         population,
         feature,
         visitOrder: [...visitOrder],
+        visitOrderConfirmed: typeof settings.visitOrderConfirmed === 'boolean' ? settings.visitOrderConfirmed : undefined,
         browseVisit,
         atlasArm,
         mode,
@@ -10480,6 +10494,8 @@ body[data-mode='atlas'] .source-led {
     Analysis: [
       { label: 'Configure comparison…', action: 'configure' },
       { label: 'New analysis', newSheet: true },
+      { label: 'Undo contrast change', action: 'undo' },
+      { label: 'Redo contrast change', action: 'redo' },
       { label: 'Pin contrast', action: 'pin', divider: true },
       { label: 'Pinned contrasts', view: 'bench' },
     ],
@@ -10565,6 +10581,13 @@ body[data-mode='atlas'] .source-led {
     if (spec.view) {
       const current = spec.view === state.view && (!spec.mode || spec.mode === state.mode);
       control.setAttribute('aria-checked', String(current));
+    }
+    if (spec.action === 'undo' || spec.action === 'redo')
+      control.setAttribute('aria-disabled', String(!(spec.action === 'undo' ? state.canUndo : state.canRedo)));
+    if (state.measurementViews && ['cells', 'genes', 'pathways', 'modules'].includes(spec.mode)) {
+      const available = state.measurementViews.includes(spec.mode);
+      control.setAttribute('aria-disabled', String(!available));
+      control.title = available ? '' : 'No measurements of this type in this worksheet';
     }
     if (spec.action === 'pin') {
       control.setAttribute('aria-disabled', String(!state.canPin));
@@ -14272,8 +14295,10 @@ body[data-mode='atlas'] .source-led {
   const labels = {
     did: 'Difference-in-differences',
     paired: 'Paired change',
-    cross: 'Cross-sectional',
-    observe: 'Single-visit mean',
+    get cross() { return visitsPooled() ? 'Between-group comparison across pooled cells' : 'Cross-sectional'; },
+    get observe() {
+      return visitsPooled() ? 'Participant mean across pooled cells' : 'Single-visit mean';
+    },
   };
   const molecularModes = ['genes', 'pathways', 'modules'];
   const figureModes = [
@@ -14321,6 +14346,8 @@ body[data-mode='atlas'] .source-led {
   const synthetic = () => study != null && (study === sample || study === atlasExample),
     native = () => study.source === 'h5ad',
     isLong = () => ['did', 'paired'].includes(state.design);
+  const visitsPooled = () => native() ? !study.mapping?.visit :
+    study.source === 'import' && study.visits.length === 1 && study.visits[0] === 'Visit not mapped';
   const fitted = () => synthetic() || (native() && state.design !== 'observe');
   const name = () => (synthetic() ? study.study.name : study.title);
   const source = () => (synthetic() ? 'Synthetic study' : native() ? 'Local H5AD' : 'Local CSV');
@@ -14384,12 +14411,13 @@ body[data-mode='atlas'] .source-led {
     ...(arms.length === 1 && study.visits.length === 1 ? ['observe'] : []),
   ];
   const contrast = (visit = state.visit) =>
-    armsIn().join(' − ') + ' · ' + datesIn(visit).join(' → ');
+    armsIn().join(' − ') + ' · ' + (visitsPooled() ? 'Visits pooled' : datesIn(visit).join(' → '));
   function resultContrast() {
     const change = state.visit + ' − ' + state.baseline;
     if (state.design === 'did')
       return '(' + change + ' in ' + state.arm + ') − (' + change + ' in ' + second() + ')';
     if (state.design === 'paired') return change + ' in ' + state.arm;
+    if (visitsPooled()) return armsIn().join(' − ') + ' · Visits pooled';
     return armsIn().join(' − ') + ' at ' + state.visit;
   }
   const analyticVisit = (visit) => (isLong() && visit === state.baseline ? state.visit : visit);
@@ -14425,7 +14453,8 @@ body[data-mode='atlas'] .source-led {
     fitStatus = 'idle';
     fitMessage = '';
   }
-  function setVisitOrder(visits) {
+  function setVisitOrder(visits, confirmed = true) {
+    study.orderedVisits = confirmed;
     if (visits.every((visit, index) => study.visits[index] === visit)) return;
     study.visits = [...visits];
     atlas?.destroy();
@@ -14434,8 +14463,13 @@ body[data-mode='atlas'] .source-led {
 
   function init(next, context = {}, sameStudy = false) {
     const previous = sameStudy ? {...state} : null;
-    if (sameStudy && study.visits.length === next.visits.length &&
-        study.visits.every(v => next.visits.includes(v))) next.visits = [...study.visits];
+    if (sameStudy && study.visits.length === next.visits.length && study.visits.every(v => next.visits.includes(v))) {
+      next.visits = [...study.visits];
+      next.orderedVisits = study.orderedVisits;
+    } else if (embedded && next.source === 'h5ad' && !next.orderedVisits) {
+      const order = localStudyClient.inferVisitOrder(next.visits);
+      if (order) { next.visits = order; next.orderedVisits = true; }
+    }
     finish();
     stopPlayback();
     atlas?.destroy();
@@ -14707,12 +14741,14 @@ body[data-mode='atlas'] .source-led {
       mode: state.plotMode || state.mode,
       layer: state.mode,
       visitOrder: [...study.visits],
+      visitOrderConfirmed: study.orderedVisits,
     }),
-    onOpen: ({ visitOrder, ...spec }) => {
+    onOpen: ({ visitOrder, visitOrderConfirmed, ...spec }) => {
       past = [];
       future = [];
       if (visitOrder) {
-        setVisitOrder(visitOrder);
+        const confirmed = visitOrderConfirmed ?? (study.orderedVisits && visitOrder.every((v, i) => v === study.visits[i]));
+        setVisitOrder(visitOrder, confirmed);
       }
       Object.assign(state, spec, {
         selectedId: null,
@@ -14734,6 +14770,7 @@ body[data-mode='atlas'] .source-led {
     const currentMode = state.view === 'overview' ? state.plotMode || state.mode : state.view;
     window.SctrialNavigation?.sync(currentMode);
     $('studyName').textContent = name();
+    if (embedded) $('studyName').parentElement.title = source() + ' · ' + (atlasHost.filename || name());
     $('sourceBadge').textContent = source();
     $('studyCount').textContent = nfmt(study.participants.length) + ' participants';
     $('pageTitle').textContent = state.view === 'overview' ? sheets.title() : titles[state.view];
@@ -14745,6 +14782,9 @@ body[data-mode='atlas'] .source-led {
       mode: currentMode,
       longitudinal: isLong(),
       canPin: fitStatus !== 'loading',
+      canUndo: past.length > 0,
+      canRedo: future.length > 0,
+      measurementViews: embedded ? study.features.map(f => layerFor(null, f.id)) : null,
     });
     $('pinButton').hidden = state.view === 'bench';
     $('pinButton').disabled = fitStatus === 'loading';
@@ -14978,7 +15018,9 @@ body[data-mode='atlas'] .source-led {
   const plotModes = ['comparison', 'trajectory', 'changes', 'measurements'];
   function layerFor(layer, id) {
     if (layer === 'cells' || molecularModes.includes(layer)) return layer;
-    const kind = study.features.find((f) => f.id === id)?.kind;
+    const item = study.features.find(f => f.id === id);
+    if (item?.inputSource === 'counts of captured cells' || item?.inputName?.toLowerCase() === 'fraction:cell fraction') return 'cells';
+    const kind = item?.kind;
     return (
       { gene: 'genes', pathway: 'pathways', module: 'modules', score: 'modules' }[kind] || 'cells'
     );
@@ -15004,7 +15046,7 @@ body[data-mode='atlas'] .source-led {
       state.plotMode = null;
       state.mode = mode;
       if (embedded) state.plotMode = 'measurements';
-      if (mode !== 'cells') {
+      if (embedded || mode !== 'cells') {
         const available = study.features.filter((f) => layerFor(null, f.id) === mode);
         if (available.length && !available.some((f) => f.id === state.feature))
           state.feature = available[0].id;
@@ -15194,6 +15236,7 @@ body[data-mode='atlas'] .source-led {
         select.onchange = () => plotModes.includes(select.value) ? changeViewMode(select.value) : navigate(select.value);
       }
       if (state.view === 'overview' && !state.plotMode) state.plotMode = 'comparison';
+      $('worksheetView').querySelector('option[value="changes"]').textContent = isLong() ? 'Change distribution' : 'Distribution';
       $('worksheetView').value = state.view === 'overview' ? state.plotMode : state.view;
       renderWorksheetPanel($('atlasResultMount'));
       return;
@@ -15272,6 +15315,16 @@ body[data-mode='atlas'] .source-led {
 
   function drawResult(mount) {
     const mode = state.plotMode;
+    if (mode === 'trajectory' && embedded && native() && !study.orderedVisits) {
+      if ($('plot')) disposeContrastCanvas($('plot'));
+      mount.innerHTML = '<div class="worksheet-empty"><p>Confirm the chronological order of the observed visits to plot the time course.</p><button type="button">Set visit order</button></div>';
+      mount.querySelector('button').onclick = async () => {
+        const active = study;
+        const order = await localStudyClient.reviewVisitOrder(study);
+        if (order && active === study) { remember(); setVisitOrder(order); render(); }
+      };
+      return;
+    }
     const previous = mount.firstElementChild;
     const focusKey = mount.contains(document.activeElement)
       ? document.activeElement.dataset.param
@@ -15290,6 +15343,8 @@ body[data-mode='atlas'] .source-led {
       '</div>';
     if (previous?.classList.contains('ed-document') && previous.dataset.display === mode) {
       previous.querySelector('.ed-heading').outerHTML = figureHeading();
+      const distribution = previous.querySelector('#atlasPlotType option[value="changes"]');
+      if (distribution) distribution.textContent = isLong() ? 'Change distribution' : 'Distribution';
     } else {
       if ($('plot')) disposeContrastCanvas($('plot'));
       const surface =
@@ -15416,7 +15471,7 @@ body[data-mode='atlas'] .source-led {
         const { visitOrder, ...next } = draft;
         if (
           JSON.stringify(next) !== JSON.stringify(snapshotSpec()) ||
-          (visitOrder && JSON.stringify(visitOrder) !== JSON.stringify(study.visits))
+          (visitOrder && (!study.orderedVisits || JSON.stringify(visitOrder) !== JSON.stringify(study.visits)))
         ) {
           remember();
           const changedVisit = state.visit !== next.visit;
@@ -15616,7 +15671,7 @@ body[data-mode='atlas'] .source-led {
     '</small></span></button>';
   function mapLauncherStudy() {
     finish();
-    if (embedded) window.frameElement.scrollIntoView({block: 'center', inline: 'nearest', behavior: 'instant'});
+    if (embedded && atlasHost.remapStudy) { atlasHost.remapStudy(); return; }
     void localStudyClient.openMapping(init).catch(error => toast(error.message));
   }
   const showLauncher = () => localStudyClient.available() && (!embedded || atlasHost.allowLauncher);
@@ -15686,11 +15741,12 @@ body[data-mode='atlas'] .source-led {
       try {
         if (file.size > 8 * 1024 * 1024) throw Error('Choose a CSV smaller than 8 MB.');
         const next = readStudyCSV(await file.text(), file.name);
-        finish();
-        await localStudyClient.openCSV(next, init);
+        await localStudyClient.openCSV(next, parsed => embedded && atlasHost.openCSV
+          ? atlasHost.openCSV(file, parsed) : init(parsed));
       } catch (e) {
-        $('importError').textContent = e.message;
-        $('importError').hidden = false;
+        const error = $('importError');
+        if (error) { error.textContent = e.message; error.hidden = false; }
+        else toast(e.message);
       }
     }
     const offlineApp = document.createElement('a');
@@ -15936,7 +15992,7 @@ body[data-mode='atlas'] .source-led {
     to.push(historyEntry());
     const entry = from.pop();
     Object.assign(state, entry.spec);
-    setVisitOrder(entry.visitOrder);
+    setVisitOrder(entry.visitOrder, entry.visitOrderConfirmed);
     state.selectedId = null;
     clearFit();
     render();
@@ -15945,6 +16001,7 @@ body[data-mode='atlas'] .source-led {
     return {
       spec: { ...snapshotSpec(), mode: state.mode, plotMode: state.plotMode },
       visitOrder: [...study.visits],
+      visitOrderConfirmed: study.orderedVisits,
     };
   }
   function remember() {
@@ -16122,6 +16179,13 @@ body[data-mode='atlas'] .source-led {
     document.body.dataset.worksheetReady = 'false';
     window.sctrialParticipantWorksheet = Object.freeze({
       checkpoint,
+      async readCSV(file, visits) {
+        const parsed = readStudyCSV(await file.text(), file.name);
+        if (!Array.isArray(visits) || visits.length !== parsed.visits.length ||
+          new Set(visits).size !== visits.length || visits.some(v => !parsed.visits.includes(v)))
+          throw Error('Saved visit order does not match this participant CSV.');
+        return {...parsed, visits, orderedVisits:true};
+      },
       mount(next, options = {}) {
         if (next?.participants?.length && next?.observations?.length && next?.features?.length) {
           mountWorksheet(next, options);

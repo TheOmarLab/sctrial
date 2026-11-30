@@ -194,6 +194,56 @@ def test_comparison_routes_preserve_layout_scope_and_encoding(chromium_browser):
         expect(page.locator("#mapPanelCount")).to_have_text("1 panel")
 
 
+def test_filtered_density_survives_clearing_highlight_and_reports_both_visits(chromium_browser):
+    from playwright.sync_api import expect
+
+    assets = files("sctrial.interactive").joinpath("atlas", "data")
+    study = json.loads(assets.joinpath("study.json").read_text("utf-8"))
+    groups = {
+        g["visit"]: g for g in study["groups"] if g["arm"] == "combo" and g["population"] == "mast"
+    }
+    with atlas.serve() as (server, _), chromium_browser.new_context(reduced_motion="reduce") as ctx:
+        page = ctx.new_page()
+        page.goto(server.origin)
+        page.locator("#arm").select_option("combo")
+        page.locator("#choosePop").click()
+        page.locator("#populationDialog").get_by_role(
+            "button", name=re.compile("^Mast cell")
+        ).click()
+        percentage = 100 * groups["pre"]["cells"] / groups["pre"]["totalCells"]
+        expect(page.locator("#evidence .ev-metric strong").first).to_have_text(f"{percentage:.3g}%")
+
+        page.locator("#focus").click()
+        expect(page.locator("#focus")).to_have_attribute("aria-pressed", "true")
+        page.locator("#contrastSide").click()
+        expect(page.locator("#populationInspector")).to_be_visible()
+        expect(page.locator("#focus")).to_have_attribute("aria-pressed", "false")
+        dialog = open_map_views(page, "visit")
+        dialog.get_by_role("button", name="Clear cell types").click()
+        dialog.get_by_role("checkbox", name="Mast cell", exact=True).check()
+        dialog.get_by_role("button", name="Apply views").click()
+        legend = page.locator("[data-mv=legend]").get_by_role(
+            "button", name="Mast cell", exact=True
+        )
+        if legend.get_attribute("aria-pressed") != "true":
+            legend.click()
+        legend.click()
+        expect(page.locator("#popName")).to_have_text("All cell types")
+
+        visits = study["visits"]
+        delta = 100 * (groups["post"]["fraction"] - groups["pre"]["fraction"])
+        caption = " / ".join(f"{v['label']} · {groups[v['id']]['cells']:,} cells" for v in visits)
+        for index in (0, 1):
+            page.locator("[data-mv-display=cells]").click()
+            page.locator("#contrastStops button").nth(index).click()
+            page.locator("[data-mv-display=change]").click()
+            panel = page.locator(".mv-panel")
+            expect(panel.locator(".mv-panel-count")).to_have_text(caption)
+            canvas = panel.locator("canvas")
+            expect(canvas).to_have_attribute("data-binned-change", re.compile(r"^-?\d"))
+            assert float(canvas.get_attribute("data-binned-change")) == pytest.approx(delta, abs=1e-9)
+
+
 @pytest.mark.parametrize("width,height", [(1280, 800), (390, 844)])
 def test_keyboard_entry_and_return_for_comparisons_and_lens(chromium_browser, width, height):
     from playwright.sync_api import expect

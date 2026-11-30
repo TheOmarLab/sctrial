@@ -121,14 +121,17 @@ export function createImportedResults() {
   };
   el('.im-head button').onclick = () => dialog.close();
   dialog.onclose = () => {
+    if (dialog.open) return;
+    const onClose = session?.onClose;
     generation++;
     session = active = null;
     resetEnrichmentPlot(plot);
     select.replaceChildren();
+    onClose?.();
   };
-  return async function open(name, records, read, {view, onViewChange} = {}) {
+  return async function open(name, records, read, {view, onViewChange, onClose} = {}) {
     const groups = groupSavedContrasts(records);
-    session = {records, groups, byId: new Map(records.map(r => [r.id, r])), cache: new Map(), read};
+    session = {records, groups, byId: new Map(records.map(r => [r.id, r])), cache: new Map(), read, onClose};
     contrast.replaceChildren(new Option('All saved contrasts', ''), ...[...groups.values()].map(g => new Option(g.label, g.key)));
     chooseGroup(groups.has(view?.contrastFilter) ? view.contrastFilter : '');
     el('.im-origin').textContent = name;

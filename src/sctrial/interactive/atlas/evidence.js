@@ -1,4 +1,4 @@
-import { ALL_CELL_TYPES, populationGroup } from './population-scope.js';
+import { ALL_CELL_TYPES, formatCellPercent, populationGroup } from './population-scope.js';
 const fmtCount = new Intl.NumberFormat('en-US');
 const visits = ['pre', 'post'];
 const cache = new WeakMap();
@@ -14,9 +14,6 @@ function num(value, digits = 2) {
   return Number.isFinite(value)
     ? value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
     : 'n/a';
-}
-function pct(value, digits = 1) {
-  return Number.isFinite(value) ? num(value * 100, digits) + '%' : 'n/a';
 }
 function signed(value, digits) {
   if (!Number.isFinite(value)) return 'n/a';
@@ -130,7 +127,7 @@ function fractions(state, groups) {
           '<text x="1" y="' +
           (y(v) + 3) +
           '" class="ev-axis">' +
-          pct(v, max < 0.1 ? 1 : 0) +
+          formatCellPercent(v, max < 0.1 ? 1 : 0) +
           '</text><path d="M40 ' +
           y(v) +
           ' H260" class="ev-grid"/>'
@@ -169,7 +166,7 @@ function fractions(state, groups) {
     '</svg>';
   return (
     '<h2>Cell fraction</h2><div class="ev-metrics">' +
-    metric(visitLabel(state.study, state.visit), pct(current.fraction)) +
+    metric(visitLabel(state.study, state.visit), formatCellPercent(current.fraction)) +
     metric('Change across visits', signed(difference, 1), 'pp') +
     '</div><p class="ev-denominator">' +
     fmtCount.format(current.cells) + ' of ' + fmtCount.format(current.totalCells) + ' captured cells</p>' +
@@ -193,7 +190,7 @@ function fractions(state, groups) {
     groupCounts(
       groups,
       state.study,
-      (g) => pct(g.fraction),
+      (g) => formatCellPercent(g.fraction),
       (g) => fmtCount.format(g.cells) + ' / ' + fmtCount.format(g.totalCells) + ' cells'
     )
   );
@@ -252,7 +249,7 @@ function expressionPlot(state, groups, feature) {
         '"/><text x="0" y="' +
         (y(v) + 3) +
         '" class="ev-axis">' +
-        pct(v, max < 0.1 ? 1 : 0) +
+        formatCellPercent(v, max < 0.1 ? 1 : 0) +
         '</text>'
     )
     .join('');
@@ -284,7 +281,7 @@ function expressionPlot(state, groups, feature) {
     state.study,
     (g) => {
       const s = g.signals[feature.id];
-      return s ? pct((g.cells - s.zeros) / g.cells) : 'n/a';
+      return s ? formatCellPercent((g.cells - s.zeros) / g.cells) : 'n/a';
     },
     (g) => {
       const s = g.signals[feature.id];
@@ -522,7 +519,7 @@ function bindPairs(element, groups, study, initialIndex) {
           '"><span>' +
           safe(visitLabel(study, visit)) +
           '</span><strong>' +
-          pct(g.fraction, 2) +
+          formatCellPercent(g.fraction, 2) +
           '</strong><small>' +
           count +
           ' cells</small></div>'
@@ -539,7 +536,7 @@ function bindPairs(element, groups, study, initialIndex) {
             (visit) =>
               visitLabel(study, visit) +
               ' ' +
-              pct(pair[visit].fraction, 2) +
+              formatCellPercent(pair[visit].fraction, 2) +
               ', ' +
               pair[visit].cells +
               ' of ' +

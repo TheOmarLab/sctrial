@@ -1,4 +1,4 @@
-import { ALL_CELL_TYPES, inspectorPopulation } from './population-scope.js';
+import { ALL_CELL_TYPES, formatCellPercent, inspectorPopulation } from './population-scope.js';
 import { setupImporter } from './importer.js';
 import { createGseaView } from './gsea-view.js';
 import { createFeatureBrowser } from './feature-library.js';
@@ -87,6 +87,7 @@ let importer;
 let studyLibrary = null;
 const participants = createParticipantWorkspace({
   state: () => state, library: () => studyLibrary, openStudy: () => importer.open(),
+  openCSV: openParticipantCSV, remapStudy: () => importer.open({remap:true}),
   changed: () => checkpoint.schedule()
 });
 let featureBrowser;
@@ -112,7 +113,8 @@ function sessionStatus(message, phase, library = savedLibrary) {
 function reportSessionError(message, library = savedLibrary) {
   if (library && (library !== savedLibrary || library.cleared)) return;
   const text = (message || 'Browser storage is unavailable.') +
-    (library?.participantsOnly ? ' Keep the source H5AD and export participant results from the Participants tab.' :
+    (library?.participantCSV ? ' Keep the source CSV and export participant results from the Participants tab.' :
+      library?.participantsOnly ? ' Keep the source H5AD and export participant results from the Participants tab.' :
       library?.resultsOnly ? ' Keep the original H5AD to reopen these results.' :
       ' Use Download updated H5AD to keep completed runs.');
   $('sessionNotice').hidden = false;
@@ -139,11 +141,12 @@ function captureView() {
   };
 }
 async function applySavedView(view) {
-  if (!view || !state || !studyLibrary) return;
+  if (!state || !studyLibrary) return;
   if (studyLibrary.participantsOnly) {
-    if (view.participants) participants.restore({...view.participants, open:true});
+    participants.restore({...view?.participants, open:true});
     return;
   }
+  if (!view) return;
   const library = studyLibrary, version = mountVersion;
   const current = () => version === mountVersion && library === studyLibrary;
   const selections = state.selectedFeatures;
@@ -204,9 +207,12 @@ async function sessionReady(library) {
   if (library.resultsOnly) {
     $('resumeStoredResults').hidden = false;
   }
-  sessionStatus(library.resultsOnly ? 'This browser can restore the stored GSEA results after refresh.' :
+  const savedMessage = library.resultsOnly ? 'This browser can restore the stored GSEA results after refresh.' :
     library.participantsOnly ? 'This browser can restore the participant study after refresh.' :
-    'This browser can restore the study and its completed GSEA runs after refresh.', 'saved', library);
+    'This browser can restore the study and its completed GSEA runs after refresh.';
+  sessionStatus(savedMessage + (library.fromLauncher
+    ? ' To resume after restarting Python, launch the same H5AD with --port ' + location.port + ' in this browser profile.'
+    : ''), 'saved', library);
   $('sessionNotice').hidden = true;
   checkpoint.schedule();
 }
@@ -219,6 +225,7 @@ function mountResultsStudy(library) {
     scene.setState(null);
     pathwayScene.suspend();
     document.body.classList.add('results-only-study');
+    $('resumeStoredResults').hidden = false;
     $('mapFields').hidden = true;
     $('studyStats').hidden = $('resultStats').hidden = true;
     $('visitBadge').textContent = '';
@@ -244,8 +251,8 @@ function sessionCleared(id) {
   library.cleared = true;
   savingLibraries.delete(library);
   checkpoint.clear();
-  $('resumeStoredResults').hidden = true;
-  const message = 'Saved study cleared from this device. Reopen its H5AD to save a new study.';
+  $('resumeStoredResults').hidden = !library.openResults;
+  const message = 'Saved study cleared from this device. Reopen its ' + (library.participantCSV ? 'CSV' : 'H5AD') + ' to save a new study.';
   $('sessionNotice').textContent = message;
   $('sessionNotice').hidden = false;
   sessionStatus(message, 'cleared', library);
@@ -414,7 +421,7 @@ function updatePopList() {
       bar.append(fill);
       const val = document.createElement('span');
       val.className = 'fraction';
-      val.textContent = Number.isFinite(group.fraction) ? (100 * group.fraction).toFixed(1) + '%' : 'n/a';
+      val.textContent = formatCellPercent(group.fraction);
       row.append(dot, name, bar, val);
       row.addEventListener('click', () => {
         $('populationDialog').close();
@@ -463,7 +470,7 @@ function updateDetail() {
   $('popName').textContent = pop.label;
   $('mapSelection').hidden = state.layer !== 'composition' || state.faceted;
   if (!$('mapSelection').hidden) {
-    const fraction = Number.isFinite(scope.fraction) ? (100 * scope.fraction).toFixed(1) + '%' : 'No fraction available';
+    const fraction = Number.isFinite(scope.fraction) ? formatCellPercent(scope.fraction) : 'No fraction available';
     $('mapSelectionValue').textContent = pop.label + ' · ' + (state.pop === ALL_CELL_TYPES
       ? format.format(scope.cells) + ' cells' : fraction);
     $('mapSelectionScope').textContent = scope.label + ' · ' + scope.subtitle;
@@ -774,6 +781,7 @@ function reversePublicVisits() {
 }
 function applyMapView({ active, populationIds, arm, armExplicit }) {
   if (!state) return;
+  if (active && expanded) setExpanded(false);
   const visiblePopulations = populationIds == null ? null : new Set(populationIds);
   const focused =
     visiblePopulations && !visiblePopulations.has(state.pop)
@@ -931,8 +939,7 @@ function events() {
   });
   $('resumeStoredResults').onclick = async () => {
     try {
-      if (savedLibrary?.sessionId) await resumeSaved(savedLibrary.sessionId);
-      else importer.open();
+      await savedLibrary?.openResults?.();
     } catch (error) { reportSessionError(error.message); }
   };
   $('openH5ad').addEventListener('click', () => {
@@ -1143,7 +1150,40 @@ function replaceStudy(library) {
   resetViewSummary();
 }
 
-function mountParticipantStudy(metadata, library) {
+async function openParticipantCSV(file, parsed, saved = null) {
+  const version = mountVersion;
+  if (!parsed) parsed = await participants.readCSV(file, saved.config.visits);
+  if (studyLibrary?.storageReady) await studyLibrary.storageReady;
+  if (version !== mountVersion) throw Error('Opening the participant study was canceled.');
+  // The iframe that opened the file is replaced when the atlas switches studies.
+  const study = structuredClone(parsed);
+  const source = new File([file], file.name, {type:file.type, lastModified:file.lastModified});
+  const labels = values => values.map(label => ({id:label, label}));
+  const groups = [...new Set(study.participants.map(person => person.arm))];
+  const metadata = {
+    study:{title:study.title, overview:{fileName:source.name}, participants:study.participants.length},
+    visits:labels(study.visits), arms:[{id:'', label:'All groups'}, ...labels(groups)],
+    populations:labels(study.populations), features:[]
+  };
+  const library = {participantCSV:study, participantsOnly:true, filename:source.name, sessionId:saved?.id, close() {}};
+  checkpoint.flush();
+  mountParticipantStudy(metadata, library, !saved);
+  try {
+    if (!saved) {
+      savingLibraries.add(library);
+      sessionStatus('Saving the participant CSV on this device…', 'saving', library);
+      library.storageReady = sessionStore.createStudy(source, {mode:'participantCsv', title:study.title, visits:study.visits, embeddedTables:0});
+      try { library.sessionId = await library.storageReady; }
+      finally { library.storageReady = null; }
+    }
+    await sessionReady(library);
+  } catch (error) {
+    savingLibraries.delete(library);
+    reportSessionError(error.message, library);
+  }
+}
+
+function mountParticipantStudy(metadata, library, show = true) {
   replaceStudy(library);
   mountVersion++;
   document.body.classList.add('participant-only-study');
@@ -1153,18 +1193,18 @@ function mountParticipantStudy(metadata, library) {
   state = {study:metadata, layer:'participants', demo:false};
   $('atlasTitle').textContent = metadata.study.title;
   document.title = 'sctrial · ' + metadata.study.title;
-  $('sourceLabel').textContent = 'H5AD study';
+  $('sourceLabel').textContent = library.participantCSV ? 'Participant-summary CSV' : 'H5AD study';
   $('studySubtitle').textContent = metadata.visits.map(v => v.label).join(' · ');
   $('openNotes').disabled = false;
-  $('mapFields').hidden = false;
+  $('mapFields').hidden = Boolean(library.participantCSV);
   $('atlasControls').inert = document.body.classList.contains('restoring-study');
   $('instrument').setAttribute('aria-busy', String($('atlasControls').inert));
   for (const button of document.querySelectorAll('button[data-layer]')) {
     button.disabled = true;
-    button.title = 'Open study settings to configure a two-visit cell map.';
+    button.title = library.participantCSV ? 'Open an H5AD to explore its cell map.' : 'Open study settings to configure a two-visit cell map.';
   }
   refreshStudyOverview();
-  if (!document.body.classList.contains('restoring-study')) void participants.show();
+  if (show && !document.body.classList.contains('restoring-study')) void participants.show();
 }
 function mountStudy(study, points, demo = false, library = null) {
   if (
@@ -1490,6 +1530,7 @@ async function start() {
     },
     onStudy: mountStudy,
     onParticipantStudy: mountParticipantStudy,
+    onParticipantCSV: openParticipantCSV,
     onLibraryChange(patch, session) {
       if (session !== studyLibrary) return false;
       if (session.participantsOnly) { Object.assign(session, patch); participants.refreshCatalog(); return true; }

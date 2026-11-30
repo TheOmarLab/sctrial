@@ -19,7 +19,12 @@
   position: static; min-height: 37px; justify-content: flex-start; padding: 2px 12px;
   background: var(--surface); color: var(--ink); border-color: var(--line);
 }
-[data-embedded-worksheet] :is(.app-brand,.file-title,.app-file-actions,.app-status) { display: none; }
+[data-embedded-worksheet] :is(.app-brand,.app-file-actions,.app-status) { display: none; }
+[data-embedded-worksheet] .file-title {
+  position: static; display: flex; transform: none; max-width: none; margin-left: auto;
+  min-width: 0; color: var(--ink);
+}
+[data-embedded-worksheet] .file-title:hover { background: #234039; }
 [data-embedded-worksheet] [data-worksheet-ready=false] :is(.workspace-tools,.app-menubar) { display: none; }
 [data-embedded-worksheet] :is(.workspace-tools,.am-popup,.sheet-menu,.sheet-tab) {
   background: var(--surface); color: var(--ink); border-color: var(--line);

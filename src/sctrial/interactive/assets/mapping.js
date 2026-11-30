@@ -100,6 +100,14 @@
     ) {
       return baseline.test(labels[0]) ? visits.slice() : [visits[1], visits[0]];
     }
+    const stages = labels.map(label => {
+      if (baseline.test(label)) return 0;
+      if (/^early[- ]?post(?:[- ]?treatment)?$/.test(label)) return 1;
+      if (/^late[- ]?post(?:[- ]?treatment)?$/.test(label)) return 2;
+      return null;
+    });
+    if (stages.every(stage => stage !== null) && new Set(stages).size === stages.length)
+      return visits.slice().sort((a, b) => stages[visits.indexOf(a)] - stages[visits.indexOf(b)]);
     if (labels.every((v) => /^\d{4}-\d{2}-\d{2}$/.test(v))) return visits.slice().sort();
     // Order only a single explicit scale. Mixed scales or unrecognized stages need confirmation.
     const units = {
@@ -220,7 +228,7 @@
   async function openCSV(study, onLoaded) {
     const visits = inferVisitOrder(study.visits) || (await reviewVisitOrder(study));
     if (!visits) return false;
-    onLoaded({ ...study, visits });
+    await onLoaded({ ...study, visits, orderedVisits: true });
     return true;
   }
 
@@ -584,5 +592,5 @@
     load();
     return promise;
   }
-  window.localStudyClient = Object.freeze({ available, openMapping, openCSV, reviewVisitOrder, fit });
+  window.localStudyClient = Object.freeze({ available, openMapping, openCSV, inferVisitOrder, reviewVisitOrder, fit });
 })();

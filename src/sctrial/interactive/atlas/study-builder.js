@@ -3,7 +3,7 @@ import { listPathways } from './curated-pathways.js';
 import { technicalColumn } from './study-detection.js';
 
 import { rankedCatalog } from './gene-ranking.js';
-import { pairedGeneRanking } from './paired-ranking.js';
+import { pairedGeneRanking, selectParticipants } from './paired-ranking.js';
 
 const binsPerFeature = 32;
 const visits = ['pre', 'post'];
@@ -651,6 +651,55 @@ function rankingOptions(reader, config, cells, facets) {
   };
 }
 
+// Reapply the recorded design to the source observations and score every cell in the fit.
+function describeProjection(reader, config, map) {
+  const source = reader.schema.coordinateSources?.find(s => s.key === config.embedding);
+  const measuredAxes = source && !source.recognized;
+  const label = measuredAxes ? source.key : embeddingName(config.embedding);
+  map.axisLabels = !config.embedding ? [...config.axisGenes] : measuredAxes
+    ? source.axes || [source.key + ' column 1', source.key + ' column 2'] : [label + ' 1', label + ' 2'];
+  if (!config.embedding) map.coordinateUnit = normalizationUnits[config.normalization];
+  else if (source?.unit || measuredAxes) map.coordinateUnit = source.unit || 'stored values';
+  return {label, measuredAxes};
+}
+
+export async function createContrastMap(reader, run, pathway, report) {
+  const config = {...run.mapping, genes: [], pathways: [], customPathways: [pathway]};
+  const fields = validateMapping(reader.schema, config);
+  const observations = await reader.readCells({columns: fields, embedding: config.embedding || null});
+  const source = selectCells(reader.schema, config, observations);
+  const resolve = rankingOptions(reader, config, source, observationFacets(reader, source, config));
+  const options = await resolve(run);
+  const cohort = selectParticipants(source, options);
+  const expected = run.contrast;
+  if (cohort.cells !== expected.cells || cohort.participants !== expected.participants ||
+      cohort.visitCells.pre !== expected.visitCells?.pre || cohort.visitCells.post !== expected.visitCells?.post)
+    throw Error('The source observations do not reproduce the cell and participant counts saved for this contrast.');
+
+  const indices = cohort.mappedRows;
+  const cells = {
+    rows: cohort.rows, populations: source.populations, popCodes: indices.map(i => source.popCodes[i]),
+    people: Array.from(indices, i => source.people[i]),
+    arms: [{id: 'all', label: 'Analyzed cells'}], armCodes: new Uint32Array(indices.length), scopeIndices: [[0]],
+    visitCodes: Uint8Array.from(indices, i => options.contrastCodes?.[i] ?? source.visitCodes[i]),
+    coordinates: new Float64Array(indices.length * 2)
+  };
+  for (let j = 0; j < indices.length; j++) {
+    cells.coordinates[j * 2] = source.coordinates[indices[j] * 2];
+    cells.coordinates[j * 2 + 1] = source.coordinates[indices[j] * 2 + 1];
+  }
+  const warnings = [];
+  const panel = await panelFor(variableReader(reader, config), config, warnings);
+  if (!panel.features.length) throw Error(warnings.join(' ') || 'No pathway members could be measured.');
+  const {captures, signals, maxima} = await readPanel(reader, config, cells, panel, report);
+  const {map, points} = encodePoints(config, cells, panel, captures, signals, maxima);
+  const {groups} = summarizeGroups(cells, panel, captures, true);
+  const {label: embeddingLabel} = describeProjection(reader, config, map);
+  const levels = [options.contrastSpec.reference, options.contrastSpec.comparison];
+  return {study: {map, groups, populations: cells.populations, arms: cells.arms, features: panel.features,
+    visits: levels.map((label, i) => ({id: visits[i], label}))}, points, scores: signals, embeddingLabel, axisLabels: map.axisLabels};
+}
+
 export async function createPairedRankingSession(reader, config) {
   const fields = validateMapping(reader.schema, config);
   const data = await reader.readCells({columns: fields, embedding: null});
@@ -677,14 +726,8 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
   onProgress('Preparing cell coordinates and visit comparisons…');
   const { map, points } = encodePoints(config, cells, panel, captures, signals, maxima);
   const { groups, paired } = summarizeGroups(cells, panel, captures);
-  const source = reader.schema.coordinateSources?.find(s => s.key === config.embedding);
-  const measuredAxes = source && !source.recognized;
-  const label = measuredAxes ? source.key : embeddingName(config.embedding);
-  map.axisLabels = !config.embedding ? [...config.axisGenes] : measuredAxes
-    ? source.axes || [source.key + ' column 1', source.key + ' column 2'] : [label + ' 1', label + ' 2'];
+  const {label, measuredAxes} = describeProjection(reader, config, map);
   const unit = normalizationUnits[config.normalization];
-  if (!config.embedding) map.coordinateUnit = unit;
-  else if (source?.unit || measuredAxes) map.coordinateUnit = source.unit || 'stored values';
   const study = {
     title: String(config.title || reader.schema.name || 'Uploaded H5AD').replace(/\.h5ad$/i, ''),
     uploaded: true,
@@ -701,7 +744,7 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
     samples: null,
     embeddingLabel: label,
     embedding: measuredAxes
-      ? 'The map displays ' + map.axisLabels.join(' and ') + ' from obsm/' + source.key + ' (' + map.coordinateUnit + ').'
+      ? 'The map displays ' + map.axisLabels.join(' and ') + ' from obsm/' + config.embedding + ' (' + map.coordinateUnit + ').'
       : config.embedding
       ? 'The map uses the first two coordinates of ' + config.embedding + ' stored in the H5AD.'
       : 'The map shows measured ' +

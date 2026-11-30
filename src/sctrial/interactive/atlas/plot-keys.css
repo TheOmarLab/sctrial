@@ -8,7 +8,7 @@
 .map-color-key { position: relative; flex: none; border-radius: 0; border-inline: 0; }
 .map-color-key strong, .mv-legend strong { font-size: inherit; font-weight: 620; overflow-wrap: anywhere; }
 .map-color-key:empty, #field[hidden] + .map-color-key, #field[data-projection='members'] + .map-color-key,
-.waiting-for-pathway .map-color-key, .show-result-plot .map-color-key { display:none; }
+.waiting-for-pathway #fieldLegend, .show-result-plot #fieldLegend { display:none; }
 .map-color-key .mv-range, .mv-legend .mv-range { gap: 6px; }
 .map-color-key .mv-range i, .mv-range i, .mv-plot-key .mv-colorbar, .ep-heat-legend .ep-ramp, .pw-matrix-key .pw-heat-ramp {
   width: clamp(82px, 10vw, 132px); height: 10px; border: 1px solid #779097; border-radius: 3px;

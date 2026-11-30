@@ -167,7 +167,7 @@
       </div>
       <aside id="populationInspector" class="inspector" aria-label="Selected population and evidence" tabindex="-1">
         <div class="inspector-top"><span class="section-caption"><span data-icon="target"></span><span id="inspectorTitle">Population inspector</span></span><button id="openPop" aria-haspopup="dialog" title="Browse populations"><span data-icon="list"></span><span class="sr">Browse populations</span></button></div>
-        <button class="population-identity" id="choosePop" aria-haspopup="dialog"><i id="popSwatch"></i><span id="popName">Loading…</span><span data-icon="chevron"></span></button>
+        <button class="population-identity" id="choosePop" aria-haspopup="dialog"><i id="popSwatch"></i><span id="popName">No study open</span><span data-icon="chevron"></span></button>
         <div class="selection-summary"><div class="selected-count" id="popMeta"></div><button id="fly" type="button" aria-label="Zoom to selected population" title="Zoom to selected population"><span data-icon="locate"></span></button></div>
         <nav class="study-edit-tools" id="studyEditTools" aria-label="Edit loaded study" hidden>
           <button type="button" id="findMeasuredGene">Find any gene</button>
@@ -187,7 +187,7 @@
           <label id="resultSearchWrap">Filter plotted terms<input type="search" id="resultSearch" autocomplete="off" placeholder="Find a gene set"></label>
           <div id="resultNumbers" class="result-numbers"></div>
           <p id="resultRecordScope"></p>
-          <div class="rp-actions"><button type="button" id="plotEnrichment">Enrichment plot</button><button type="button" id="plotCellScore">Cell map</button><button type="button" id="redoEnrichment">Redo GSEA</button></div>
+          <div class="rp-actions"><button type="button" id="plotEnrichment">Enrichment plot</button><button type="button" id="plotContrastCells" aria-haspopup="dialog" hidden>Map analyzed cells</button><button type="button" id="plotCellScore">Map current atlas selection</button><button type="button" id="redoEnrichment">Redo GSEA</button></div>
           <p id="resultFeedback" role="status"></p>
         </div>
         <div id="noPanel" hidden><p>No selected panel matches this study group.</p><button type="button" id="chooseMapGroup" class="browse-features">Choose map groups</button></div>

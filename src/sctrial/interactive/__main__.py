@@ -20,10 +20,12 @@ def main() -> None:
         "--no-browser", action="store_true", help="Print the URL without opening a browser"
     )
     parser.add_argument(
-        "--port", type=int, default=0, help="Loopback port (default: choose an available port)"
+        "--port",
+        type=int,
+        help="Loopback port (default: 8765 if available, otherwise an available port)",
     )
     args = parser.parse_args()
-    if not 0 <= args.port <= 65535:
+    if args.port is not None and not 0 <= args.port <= 65535:
         parser.error("Port must be between 0 and 65535.")
     try:
         study = LocalStudy(args.study) if args.study else None

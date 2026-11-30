@@ -1,3 +1,4 @@
+import { openContrastCellMap } from './result-cell-map.js';
 import { enrichmentRunSummary, reportedNominal, permutationDetails } from './gsea-statistics.js';
 import { groupSavedContrasts, nativeResultScope, savedContrast } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
@@ -53,7 +54,7 @@ export function createPathwayResults({
     contrastFilter = '',
     matches = new Map(),
     runNumber = 0;
-  let explorer = null, scopeRevision = 0;
+  let explorer = null, scopeRevision = 0, readingContrastMap = null;
   function publishScope(next) {
     if (explorer?.record === next?.record && explorer?.analysisScope === next?.analysisScope &&
         explorer?.populationLabel === next?.populationLabel && explorer?.pendingOrMissing === next?.pendingOrMissing) return;
@@ -346,12 +347,20 @@ export function createPathwayResults({
     $('redoEnrichment').hidden = !hasExpression;
     $('plotCellScore').hidden = !hasExpression;
     const useCurrentLibrary = canMap && active.origin === 'stored' && !active.atlasArchive && !term.members?.length;
+    $('plotContrastCells').hidden = !(hasExpression && active.mapping?.participant &&
+      (active.atlasArchive || active.origin === 'computed') && Number.isInteger(active.contrast?.visitCells?.pre) &&
+      Number.isInteger(active.contrast?.visitCells?.post));
+    const savedMembers = matches.has(term?.id) || Boolean(term?.members?.length);
+    $('plotContrastCells').disabled = !canMap || !savedMembers || readingContrastMap === generation;
+    $('plotContrastCells').title = savedMembers
+      ? 'Score the saved pathway in the cells included in the original analysis'
+      : 'The full pathway membership was not saved for this result.';
     $('plotCellScore').disabled = !canMap;
-    $('plotCellScore').textContent = useCurrentLibrary ? 'Map current collection definition' : 'Cell map';
+    $('plotCellScore').textContent = useCurrentLibrary ? 'Map atlas selection with current collection' : 'Map current atlas selection';
     $('plotCellScore').title = canMap
       ? useCurrentLibrary
         ? 'Use the full definition with this name in ' + (set.source || 'the selected collection')
-        : 'Measure the selected gene set in the H5AD expression matrix'
+        : 'Score this pathway for the cells in the current atlas selection'
       : 'A measured expression matrix and a matching full gene-set definition are required.';
     $('plotEnrichment').setAttribute('aria-pressed', String(inPlot));
     $('plotCellScore').setAttribute('aria-pressed', String(!inPlot));
@@ -395,6 +404,33 @@ export function createPathwayResults({
     currentScope();
     refresh();
   };
+  $('plotContrastCells').onclick = async () => {
+    const set = definition();
+    if (!set || !active) return;
+    const epoch = ++generation;
+    const {mapping, population, arm, armValue, fieldScope} = active;
+    const contrast = savedContrast(active);
+    const {cells, participants, visitCells} = active.contrast;
+    const counts = {cells, participants, visitCells};
+    readingContrastMap = epoch;
+    const run = {mapping, population, populationLabel: active.populationLabel || active.scope?.population,
+      arm: arm || 'all', armValue, fieldScope, analysisScope: analysisScope(active),
+      contrastSpec: {kind: contrast.kind, field: contrast.field, reference: contrast.reference,
+        comparison: contrast.comparison, atVisit: contrast.atVisit, design: contrast.design}, contrast: counts};
+    $('resultFeedback').textContent = 'Reading the cells included in this contrast…';
+    $('plotContrastCells').disabled = true;
+    try {
+      const data = await session.request('contrastMap', {run, pathway: set});
+      if (generation !== epoch || getStudy()?.layer !== 'pathway' || set !== definition()) return;
+      openContrastCellMap(data, contrast, active.scope?.population || active.populationLabel, counts);
+      $('resultFeedback').textContent = '';
+    } catch (error) {
+      if (generation === epoch) $('resultFeedback').textContent = error.message;
+    } finally {
+      if (readingContrastMap === epoch) readingContrastMap = null;
+      if (generation === epoch) $('plotContrastCells').disabled = !definition();
+    }
+  };
   $('plotCellScore').onclick = async () => {
     const set = definition(),
       epoch = ++generation;
@@ -414,7 +450,7 @@ export function createPathwayResults({
       publishScope(null);
       onMeasure(result, selection);
       $('resultFeedback').textContent =
-        'Cell score uses ' +
+        'Current atlas selection · Cell score uses ' +
         result.feature.memberCount +
         ' measured members of ' +
         set.label +

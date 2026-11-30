@@ -284,3 +284,16 @@ body.show-result-plot #resultProjection:has(.ep-curve) {
 .rp-actions button[hidden] { display: none; }
 .pathway-archive-entry #resultsControls { flex: 1; align-content: center; gap: 16px; }
 .pathway-archive-entry #savedContrastHeading { font-size: clamp(24px, 3vw, 38px); line-height: 1.15; }
+
+.rp-cell-map {
+  box-sizing: border-box;
+  width: min(860px, 95vw);
+  max-height: 92dvh;
+  overflow: auto;
+}
+.rp-cell-map h2 { overflow-wrap: anywhere; }
+.rp-cell-map .rp-actions { margin: 12px 0; }
+.rp-map-field { position: relative; background: #09141d; }
+.rp-map-field canvas:first-child { width: 100%; height: clamp(200px, 43vh, 440px); }
+.rp-map-scope, .rp-map-axes, .rp-map-hit { color: #beced1; font-size: 13px; }
+.rp-map-hit { display: block; min-height: 1.4em; }

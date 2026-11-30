@@ -168,8 +168,16 @@ def test_full_tnbc_map_highlight_and_clear_across_layers_and_facets(chromium_bro
         page.locator("#reference").click()
         expect(canvas).to_have_attribute("data-lens-inside", "post")
         before = rendered_cells(canvas)
+        page.locator("#choosePop").click()
+        page.locator("#popList button").filter(has=page.get_by_text("B cell", exact=True)).click()
+        highlight = canvas.get_attribute("data-highlighted-population")
+        assert highlight
+        lens_count = canvas.get_attribute("data-lens-cells")
         canvas.click(position=colored_cell(before))
-        expect(canvas).to_have_attribute("data-highlighted-population", re.compile(".+"))
+        expect(canvas).not_to_have_attribute("data-lens-cells", lens_count)
+        expect(canvas).to_have_attribute("data-highlighted-population", highlight)
+        canvas.click(position=blank_location(before))
+        expect(canvas).to_have_attribute("data-highlighted-population", highlight)
         check_fade(before, rendered_cells(canvas))
         # Escape clears focus while the lens stays at its new location.
         canvas.press("Escape")

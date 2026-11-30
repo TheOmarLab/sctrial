@@ -209,8 +209,35 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
                         assert float(cell.get_attribute("data-ep-nes")) == float(
                             tables[run][term]["NES"]
                         )
+                if mode == "Running ES":
+                    chart.get_by_role("button", name="NES bars", exact=True).click()
+                    turn_page = page.locator("#resultNext")
+                    if turn_page.is_disabled():
+                        turn_page = page.locator("#resultPrev")
+                    turn_page.click()
+                    chart.get_by_role("button", name="Running ES", exact=True).click()
+                    for run in (forward_id, reverse_id):
+                        panel = chart.locator(f'[data-ep-panel="{run}"]')
+                        expect(panel.get_by_role("slider", name="Inspect gene rank")).to_have_value(
+                            tables[run][term]["peak_rank"]
+                        )
                 chart.get_by_role("button", name="Single plot", exact=True).click()
                 expect(panels).to_have_count(0)
+
+            choose(grouped_id)
+            page.get_by_role("button", name="Map analyzed cells").click()
+            cell_map = page.get_by_role("dialog", name="HALLMARK_INTERFERON_GAMMA_RESPONSE")
+            expect(cell_map).to_be_visible(timeout=120_000)
+            expect(cell_map).to_contain_text("1,000 analyzed cells")
+            canvas = cell_map.locator("canvas").first
+            expect(canvas).to_have_attribute("data-visible-pre", "98")
+            expect(canvas).to_have_attribute("data-visible-post", "902")
+            cell_map.get_by_role("button", name="Post · 902 cells").click()
+            expect(cell_map.get_by_role("button", name="Post · 902 cells")).to_have_attribute(
+                "aria-pressed", "true"
+            )
+            cell_map.get_by_role("button", name="Close analyzed cell map").click()
+            expect(page.locator("#resultSet")).to_have_value(grouped_id)
 
         check_plots()
         archive = save_study(page, tmp_path / "contrast")

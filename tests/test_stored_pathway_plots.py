@@ -221,9 +221,8 @@ def test_open_recorded_results_without_cell_mapping(atlas_browser, tmp_path):
         expect(viewer.get_by_role("table")).to_be_visible()
         assert viewer.locator("thead .ep-heat-heading").all_text_contents() == labels
         viewer.get_by_role("button", name="Close stored results").click()
-        expect(opener).to_be_focused()
-        expect(page.locator("[data-im=build]")).to_be_disabled()
-        page.get_by_role("button", name="Close H5AD import").click()
+        expect(page.get_by_role("button", name="Open saved GSEA results")).to_be_focused()
+        expect(page.get_by_role("dialog")).to_have_count(0)
         expect(page.locator("#atlasControls")).to_be_hidden()
         page.get_by_role("button", name="Study overview").click()
         expect(page.get_by_role("button", name="Clear saved session")).to_be_enabled()

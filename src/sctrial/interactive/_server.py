@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import errno
+import hashlib
 import hmac
 import json
 import os
@@ -18,7 +20,7 @@ from ._study import LocalStudy
 class WorkspaceServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, study: LocalStudy | None, document: bytes, port: int):
+    def __init__(self, study: LocalStudy | None, document: bytes, port: int | None):
         self.study = study
         self.offline_document = document
         self.session = secrets.token_urlsafe(32)
@@ -32,19 +34,45 @@ class WorkspaceServer(ThreadingHTTPServer):
         self.downloads = PendingDownloads()
         self.file_stamp = None
         if study is not None:
-            info = study.path.stat()
-            self.file_stamp = info.st_ino, info.st_size, info.st_mtime_ns
+            digest = hashlib.sha256()
+            with study.path.open("rb") as source:
+                info = os.fstat(source.fileno())
+                self.file_stamp = info.st_ino, info.st_size, info.st_mtime_ns
+                for block in iter(lambda: source.read(4 * 1024 * 1024), b""):
+                    digest.update(block)
+                if self.source_changed(os.fstat(source.fileno())) or self.source_changed(
+                    study.path.stat()
+                ):
+                    raise ValueError("The H5AD changed while opening. Reopen the completed file.")
             config = {
                 "session": self.session,
-                "file": {"name": study.path.name, "size": info.st_size, "url": "/local/h5ad"},
+                "file": {
+                    "name": study.path.name,
+                    "size": info.st_size,
+                    "url": "/local/h5ad",
+                    "sha256": digest.hexdigest(),
+                },
             }
             value = json.dumps(config, ensure_ascii=True).replace("<", r"\u003c").encode("ascii")
             setup = marker + b"<script>window.SCTRIAL_LOCAL=" + value + b";</script>"
             self.document = atlas_page.replace(marker, setup, 1)
             self.workbook = document.replace(marker, setup, 1)
-        super().__init__(("127.0.0.1", port), WorkspaceHandler)
+        self.prefer_default_port = port is None
+        super().__init__(("127.0.0.1", 8765 if port is None else port), WorkspaceHandler)
         self.host_header = f"127.0.0.1:{self.server_port}"
         self.origin = f"http://{self.host_header}"
+
+    def server_bind(self) -> None:
+        try:
+            super().server_bind()
+        except OSError as error:
+            if not self.prefer_default_port or error.errno != errno.EADDRINUSE:
+                raise
+            self.server_address = ("127.0.0.1", 0)
+            super().server_bind()
+
+    def source_changed(self, info: os.stat_result) -> bool:
+        return (info.st_ino, info.st_size, info.st_mtime_ns) != self.file_stamp
 
     def server_close(self) -> None:
         self.downloads.close()
@@ -103,9 +131,6 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             return False
         return True
 
-    def _source_changed(self, info: os.stat_result) -> bool:
-        return (info.st_ino, info.st_size, info.st_mtime_ns) != self.server.file_stamp
-
     def _source(self, head_only: bool = False) -> None:
         # Browser workers read only the required byte ranges of the launcher file.
         study = self.server.study
@@ -115,7 +140,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         try:
             with study.path.open("rb") as source:
                 info = os.fstat(source.fileno())
-                if self._source_changed(info):
+                if self.server.source_changed(info):
                     self._json(409, {"error": "The source file changed. Reopen the study."})
                     return
                 size = info.st_size
@@ -160,7 +185,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             return
         try:
             info = study.path.stat()
-            if self._source_changed(info):
+            if self.server.source_changed(info):
                 self._json(409, {"error": "The source file changed. Reopen the study."})
                 return
             item = StudyDownload.read(
@@ -188,7 +213,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
         try:
             path = study.path
             with path.open("rb") as source:
-                if self._source_changed(os.fstat(source.fileno())):
+                if self.server.source_changed(os.fstat(source.fileno())):
                     self._json(409, {"error": "The source file changed. Reopen the study."})
                     return
                 name = path.stem.removesuffix("_with_gsea") + "_with_gsea.h5ad"
@@ -206,7 +231,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
                 sent = 0
                 for block in item.chunks(source):
                     sent += len(block)
-                    if sent == item.size and self._source_changed(os.fstat(source.fileno())):
+                    if sent == item.size and self.server.source_changed(os.fstat(source.fileno())):
                         raise OSError("The source file changed during export.")
                     self.wfile.write(block)
         except OSError:
@@ -311,5 +336,7 @@ class WorkspaceHandler(BaseHTTPRequestHandler):
             self._json(500, {"error": "The analysis could not complete with these settings."})
 
 
-def create_server(study: LocalStudy | None, document: bytes, port: int = 0) -> WorkspaceServer:
+def create_server(
+    study: LocalStudy | None, document: bytes, port: int | None = 0
+) -> WorkspaceServer:
     return WorkspaceServer(study, document, port)

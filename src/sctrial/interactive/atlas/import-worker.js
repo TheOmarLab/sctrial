@@ -1,5 +1,5 @@
 import { openH5ad } from './h5-reader.js';
-import { createAtlasSession } from './study-builder.js';
+import { createAtlasSession, createContrastMap } from './study-builder.js';
 import { analysisWorker } from './gsea-analysis.js';
 import { exportStudy } from './h5-export.js';
 import { participantSummary, participantScoreColumns } from './participant-summary.js';
@@ -101,6 +101,9 @@ self.onmessage = ({ data }) => {
       } else if (type === 'gseaCurve') {
         result = enrichment.detail(data.setId);
         transfer.push(result.running.buffer, result.hits.buffer);
+      } else if (type === 'contrastMap') {
+        result = await createContrastMap(reader, data.run, data.pathway, progress);
+        transfer.push(result.points, result.scores.buffer);
       } else if (type === 'mapSignal') {
         if (!session) throw Error('Open a study before selecting a measurement.');
         result = await session.readMapSignal(data.feature);

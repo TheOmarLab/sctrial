@@ -42,11 +42,12 @@ async function sourceValue(source) {
     kind: 'file', file: source, name: source.name, lastModified: source.lastModified, created: Date.now()
   };
   if (!source?.session || source.url !== '/local/h5ad') throw Error('The local study source is unavailable.');
-  return {kind: 'launcher', created: Date.now(), name: source.name, size: source.size, url: source.url, key: await launcherKey(source.session)};
+  return {kind: 'launcher', created: Date.now(), name: source.name, size: source.size, url: source.url,
+    sha256: source.sha256, key: await launcherKey(source.session)};
 }
 
 function studyLabel(config) {
-  return {title: config.title || '', mode: config.mode || 'atlas'};
+  return {title: config.title || '', mode: config.mode || 'atlas', embeddedTables: config.embeddedTables};
 }
 
 // Some WebKit storage contexts accept standard IndexedDB records but reject File
@@ -207,9 +208,10 @@ export function createSessionStore() {
     });
   }
   async function matchesLauncher(source, local) {
-    return source?.kind === 'launcher' && Boolean(local?.file && local.session) &&
-      source.url === local.file.url && source.name === local.file.name && source.size === local.file.size &&
-      source.key === await launcherKey(local.session);
+    if (source?.kind !== 'launcher' || !local?.session || !local.file ||
+      source.url !== local.file.url || source.size !== local.file.size) return false;
+    if (source.sha256) return source.sha256 === local.file.sha256;
+    return source.name === local.file.name && source.key === await launcherKey(local.session);
   }
   async function listStudies() {
     return transaction(await database(), ['meta', 'studies', 'sources', 'runs'], 'readonly', async tx => {
@@ -221,8 +223,8 @@ export function createSessionStore() {
           requestValue(tx.objectStore('meta').get(['summary', id])), requestValue(sources.get(id)), requestValue(runs.count(id))
         ]);
         if (!source) return null;
-        const {title, mode} = label || studyLabel(await requestValue(studies.get(id)));
-        return {id, title: title || source.name, source, count, mode};
+        const {title, mode, embeddedTables} = label || studyLabel(await requestValue(studies.get(id)));
+        return {id, title: title || source.name, source, count, mode, embeddedTables};
       }));
       return rows.filter(Boolean).sort((a, b) => (b.source.created || 0) - (a.source.created || 0));
     });
@@ -257,6 +259,16 @@ export function createSessionStore() {
   }
   return {
     getStudy, listStudies, matchesLauncher, sameFile,
+    async recordInspection(saved, original, embeddedTables) {
+      const upgradeLauncher = saved.source.kind === 'launcher' && !saved.source.sha256 && original.sha256 &&
+        await matchesLauncher(saved.source, {session: original.session, file: original});
+      await writeExisting(saved.id, ['meta', 'sources'], async tx => {
+        const meta = tx.objectStore('meta'), key = ['summary', saved.id];
+        const label = await requestValue(meta.get(key)) || studyLabel(saved.config);
+        if (label.embeddedTables !== embeddedTables) meta.put({...label, embeddedTables}, key);
+        if (upgradeLauncher) tx.objectStore('sources').put({...saved.source, sha256: original.sha256}, saved.id);
+      });
+    },
     onClear(callback) { cleared.addEventListener('clear', event => callback(event.detail)); },
     async activate(id, local, current) {
       const key = local?.session ? await launcherKey(local.session) : '';

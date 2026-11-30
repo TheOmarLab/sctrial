@@ -1242,12 +1242,14 @@ function sideBySidePlots(container, props, view, redraw, metric) {
   }
   const grid = tag('div', 'ep-side-panels');
   const sourceIndex = matchIndex(props.record.rows);
+  const curve = view.mode === 'curve';
+  const rowsToMatch = curve ? (activeTerm ? [activeTerm] : []) : props.rows;
   const panels = selected.map(desc => {
     const data = desc.id === props.record.id ? props.record : load(view, desc, props, redraw);
     const index = data ? matchIndex(data.rows) : null;
     const compareDefinitions = view.group === 'record';
     const aligned = data && (compareDefinitions || sameDefinitions(props.record, data))
-      ? props.rows.map(row => {
+      ? rowsToMatch.map(row => {
           const term = match(row, props.record, data, index, sourceIndex, compareDefinitions);
           if (!term) return {id: row.id, label: row.label, unmatched: true};
           const note = compareDefinitions ? membershipNote(props.record, row, data, term) : '';
@@ -1275,8 +1277,7 @@ function sideBySidePlots(container, props, view, redraw, metric) {
         : !data ? 'Reading this run…' : 'No comparable pathways.'));
       continue;
     }
-    const rowIndex = props.rows.findIndex(r => r.id === props.selectedId);
-    const term = aligned[rowIndex];
+    const term = aligned[rowsToMatch.findIndex(row => row.id === props.selectedId)];
     const panelProps = { ...props, panelLabel, fullWidth: panels.length % 2 === 1 && desc === selected.at(-1),
       record: data, rows: aligned, selectedId: term?.id,
       onRunPopulation: null, onSelect: id => props.onRecordSelect(desc.id, id) };

@@ -210,7 +210,7 @@ function nice(value) {
 }
 // Coordinate bins have one physical side length. The denominator is every captured cell
 // in that facet and visit, regardless of which cell types are drawn on the map.
-function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex, filter) {
+function makeDensity(data, layout, bounds, codes, facets, activeArm, densityPopulations, filter) {
   const facetIds = new Set(facets.map(facet => Number(facet?.id ?? 0)));
   // The coordinate bins and color limits are shared across browser values and
   // panels. Each individual facet, value and visit has its own denominator.
@@ -238,7 +238,7 @@ function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex,
     }
     const visit = data.visit[row];
     group.totals[visit]++;
-    if (focusIndex >= 0 && data.pop[row] !== focusIndex) continue;
+    if (!densityPopulations[data.pop[row]]) continue;
     const x = layout.xDomain[0] + (data.x[row] / 65535) * xspan,
       y = layout.yDomain[0] + (data.y[row] / 65535) * yspan;
     const bx = Math.max(0, Math.min(width - 1, Math.floor((x - x0) / side)));
@@ -439,6 +439,7 @@ export function createMapViews({
     return groups * (bothVisits(mode) && display !== 'change' ? state.study.visits.length : 1);
   }
   function panelLabel(n) { return count.format(n) + (n === 1 ? ' panel' : ' panels'); }
+  const draftFacets = new Map();
   let draftArmExplicit = false, draftArm = '';
   function ready() {
     const kind = dimension(ui.mode.value);
@@ -506,10 +507,13 @@ export function createMapViews({
     const armIndex = state.study.arms.findIndex(a => a.id === ui.arm.value);
     const repeat = config.mode === 'single' && previousSplit?.mode === mode && previousSplit.field === (kind === 'fieldValues' ? fieldName : '');
     const priorFacets = keep ? config.facets : repeat ? previousSplit.facets : null;
-    const ids = kind === 'arms' && armIndex > 0 ? [String(armIndex)] : priorFacets;
+    const draftKey = kind === 'fieldValues' ? 'field:' + fieldName : kind;
+    const ids = kind === 'arms' && armIndex > 0 ? [String(armIndex)]
+      : draftFacets.has(draftKey) ? draftFacets.get(draftKey) : priorFacets;
     boxes[kind].load(rowsFor(kind, draftData), ids, () => {
+      const ids = boxes[kind].ids();
+      draftFacets.set(draftKey, ids);
       if (kind === 'arms') {
-        const ids = boxes.arms.ids();
         draftArm = ids?.length === 1 ? state.study.arms[Number(ids[0])].id : state.study.arms[0].id;
         draftArmExplicit = true;
       }
@@ -521,6 +525,7 @@ export function createMapViews({
     if (!state) return;
     ui.mode.value = config.mode;
     ui.display.value = populationDisplay;
+    draftFacets.clear();
     draftArmExplicit = false;
     draftArm = state.arm;
     ui.arm.replaceChildren(...state.study.arms.map(a => new Option(a.label, a.id)));
@@ -605,7 +610,7 @@ export function createMapViews({
     section.style.setProperty('--mv-accent', focus?.color || '#8be1c7');
     const top = tag('div', null, 'mv-summary-line');
     if (state.pop === ALL_CELL_TYPES) {
-      const countAt = v => panelStat('cells', summary[v.id].cells, count.format(summary[v.id].cells));
+      const countAt = v => panelStat('cells', summary[v.id].visibleCells, count.format(summary[v.id].visibleCells));
       if (displayedMode() === 'change') {
         for (const v of state.study.visits) top.append(tag('span', v.label), countAt(v));
       } else top.append(countAt(state.study.visits[p.visit]), tag('span', 'captured cells'));
@@ -630,7 +635,7 @@ export function createMapViews({
         marker.style.left = other.fraction * 100 + '%';
         bar.append(marker);
       }
-      section.append(bar);
+      if (displayedMode() !== 'change') section.append(bar);
       const diff =
         Number.isFinite(summary.pre.fraction) && Number.isFinite(summary.post.fraction)
           ? 100 * (summary.post.fraction - summary.pre.fraction)
@@ -661,10 +666,11 @@ export function createMapViews({
         const arrow = tag('span', '→');
         endpoints.append(p.visit ? peer : measured, arrow, p.visit ? measured : peer);
         top.replaceChildren(endpoints, delta);
-        bottom.append(
-          tag('span', state.study.visits[p.visit].label + ' · ' + (focus?.label || 'Selected population')),
-          descriptor
-        );
+        for (const visit of state.study.visits) {
+          const end = summary[visit.id];
+          bottom.append(tag('span', visit.label + ' · ' + count.format(end.cells) +
+            ' / ' + count.format(end.totalCells) + ' cells'));
+        }
       } else bottom.append(tag('span', focus?.label || 'Selected population'), delta);
       section.append(bottom);
     }
@@ -806,6 +812,7 @@ export function createMapViews({
     // A group or cell-type change refits once. Both visits and every selected
     // group contribute to the bounds, including cells on other pages.
     const focusIndex = state.study.populations.findIndex((p) => p.id === state.pop);
+    const densityPopulations = visible.map((shown, i) => shown && (focusIndex < 0 || i === focusIndex));
     const fitScope = JSON.stringify([activeArm, display === 'cells' ? null : focusIndex]);
     const refit = !fitBounds || fitArm !== fitScope;
     const facetCodes = selected ? new Set(config.facets.map(Number)) : null;
@@ -822,7 +829,7 @@ export function createMapViews({
       if (p) p.rows.push(r);
       if (
         refit &&
-        (display === 'cells' || state.pop === ALL_CELL_TYPES || d.pop[r] === focusIndex) &&
+        (display === 'cells' || densityPopulations[d.pop[r]]) &&
         (!facetCodes || facetCodes.has(code))
       ) {
         xmin = Math.min(xmin, d.x[r]);
@@ -877,7 +884,7 @@ export function createMapViews({
         codes,
         all,
         activeArm,
-        state.study.populations.findIndex((p) => p.id === state.pop),
+        densityPopulations,
         browse
       );
     }
@@ -889,8 +896,9 @@ export function createMapViews({
     panelCount.hidden = false;
     const total = numberOfPanels(config.mode, all.length, display);
     panelCount.textContent = total > panels.length ? panelLabel(panels.length) + ' of ' + count.format(total) : panelLabel(total);
-    const focusLabel =
-      inspectorPopulation(state.study, state.pop)?.label || 'Selected population';
+    const focusLabel = state.pop === ALL_CELL_TYPES && selectedPops
+      ? (selectedPops.size === 1 ? state.study.populations.find(p => selectedPops.has(p.id))?.label : 'Selected cell types')
+      : inspectorPopulation(state.study, state.pop)?.label || 'Selected population';
     if (display !== 'cells') {
       const change = display === 'change',
         maximum = change ? densityModel.maxDifference : densityModel.maximum;
@@ -942,13 +950,16 @@ export function createMapViews({
           card.dataset.field = config.field;
           card.dataset.value = p.facet.label;
         }
-        const cap = tag('figcaption'),
-          num = tag('small', count.format(p.rows.length) + ' cells', 'mv-panel-count');
+        const pair = pairs.get(Number(p.facet?.id ?? 0));
+        const countKey = focusIndex < 0 ? 'visibleCells' : 'cells';
+        const captionCount = changeView
+          ? state.study.visits.map(v => v.label + ' · ' + count.format(pair[v.id][countKey]) + ' cells').join(' / ')
+          : count.format(display === 'cells' ? p.rows.length : pair[state.study.visits[p.visit].id][countKey]) + ' cells';
+        const cap = tag('figcaption'), num = tag('small', captionCount, 'mv-panel-count');
         const title = panelTitle(p.facet, p.visit, changeView);
         const accessibleTitle = [title, p.facet && browse?.scopeLabel,
           p.facet && kind !== 'arms' && activeArm > 0 && armLabel].filter(Boolean).join(' · ');
         card.setAttribute('aria-label', accessibleTitle);
-        const pair = pairs.get(Number(p.facet?.id ?? 0));
         p.summary = {
           ...pair,
           browseGroup: browse,
@@ -1002,7 +1013,7 @@ export function createMapViews({
         p.canvas = canvas;
         if (changeView && (!pair.pre.totalCells || !pair.post.totalCells))
           box.append(tag('span', 'Change unavailable · missing visit', 'mv-empty'));
-        else if (display === 'density' && !pair[state.study.visits[p.visit].id].cells)
+        else if (display === 'density' && !pair[state.study.visits[p.visit].id][countKey])
           box.append(
             tag('span', p.total ? 'No ' + focusLabel + ' cells' : 'No cells at this visit', 'mv-empty')
           );
@@ -1454,7 +1465,12 @@ export function createMapViews({
       if (event.detail === 0) focusMapFrom(button);
     };
   ui.display.onchange = ready;
-  ui.arm.onchange = () => { draftArm = ui.arm.value; draftArmExplicit = true; ready(); };
+  ui.arm.onchange = () => {
+    draftArm = ui.arm.value;
+    draftArmExplicit = true;
+    draftFacets.set('arms', null);
+    ready();
+  };
   ui.mode.onchange = ui.column.onchange = () => void optionsChanged();
   trigger.onclick = open;
   ui.cancel.onclick = ui.close.onclick = close;

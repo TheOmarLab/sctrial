@@ -287,7 +287,11 @@ def test_fraction_estimates_keep_population_direction_and_units(chromium_browser
         event.value.save_as(measurements)
         menu_action(frame, "File", "Open study")
         frame.locator("#csvFile").set_input_files(measurements)
+        expect(page.locator("#atlasTitle")).to_have_text(measurements.stem)
+        expect(page.locator("#sourceLabel")).to_have_text("Participant-summary CSV")
+        expect(frame.locator("#studyName")).to_be_visible()
         expect(frame.locator("#studyName")).to_contain_text(measurements.stem)
+        expect(page.locator("#participantOutcomes")).to_be_hidden()
         dialog = comparison_settings(frame)
         dialog.locator("[data-setting=arm]").select_option(first)
         dialog.get_by_role("button", name="Apply changes").click()
@@ -297,6 +301,10 @@ def test_fraction_estimates_keep_population_direction_and_units(chromium_browser
         expect(frame.locator(".result-detail")).to_contain_text("Percentage of captured cells")
         observed = frame.locator(".chosen-feature .result-number").first.inner_text()
         assert float(observed.replace("−", "-")) == pytest.approx(expected, abs=0.005)
+        expect(page.locator("#sessionSaveStatus")).to_have_attribute("data-session-state", "saved")
+        page.reload()
+        expect(frame.locator("#studyName")).to_contain_text(measurements.stem, timeout=60_000)
+        expect(frame.locator(".result-detail")).to_contain_text("Percentage of captured cells")
 
 
 @pytest.mark.parametrize("launcher", [False, True], ids=["upload", "launcher"])
@@ -352,7 +360,9 @@ def test_h5ad_without_recorded_visits_opens_and_restores_participant_analyses(
 
         def verify_measurements(selected_outcome):
             dialog = comparison_settings(frame)
-            expect(dialog.get_by_role("combobox", name="Study design")).to_have_value("observe")
+            design = dialog.get_by_role("combobox", name="Study design")
+            expect(design).to_have_value("observe")
+            expect(design.locator("option:checked")).to_have_text("Participant mean across pooled cells")
             expect(dialog.locator("[data-setting=visit] option:checked")).to_have_text(
                 "Visit not mapped"
             )

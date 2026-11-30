@@ -109,6 +109,7 @@ function describeColumn(node) {
     return {
       kind: 'categorical',
       levelCount: count,
+      ordered: Number(attribute(node, 'ordered')) === 1,
       ...(count !== null && count <= 256 ? { levels: columnValues(node.get('categories')) } : {})
     };
   }

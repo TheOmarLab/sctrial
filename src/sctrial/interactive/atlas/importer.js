@@ -225,7 +225,7 @@ function catalogOptions(select, selected) {
   select.value = selected;
 }
 
-export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, hasOpenStudy, resumeSaved, clearSaved, onLibraryChange, onStatus = () => {}, sessionStore,
+export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, onResultsStudy, hasOpenStudy, resumeSaved, clearSaved, onLibraryChange, onStatus = () => {}, sessionStore,
   onSessionError = () => {}, onSessionSaving = () => {}, onSessionReady = () => {} }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'im-dialog';
@@ -367,8 +367,13 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
       loadingVisits ||
       Boolean(ui.baseline.value && ui.followup.value && ui.baseline.value !== ui.followup.value);
     const missingGMT = ui.catalog.value === 'gmt' && !selectedGMT && !ui.gmt.value.trim();
+    const fields = roles.map(role => ui[role].value).filter(Boolean);
+    const duplicated = !collectionOnly && schema && new Set(fields).size !== fields.length;
+    const duplicateMessage = 'Assign a different observation column to each study field.';
+    if (duplicated) error(duplicateMessage);
+    else if (ui.error.textContent === duplicateMessage) error('');
     ui.participants.hidden = collectionOnly || !onParticipantStudy || !ui.participant.value;
-    ui.participants.disabled = busy || loadingVisits || loadingGenes || missingGMT;
+    ui.participants.disabled = busy || loadingVisits || loadingGenes || missingGMT || duplicated;
     if (collectionOnly) {
       ui.build.disabled = busy || missingGMT;
       return;
@@ -382,6 +387,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
       !ui.baseline.value ||
       !ui.followup.value ||
       ui.baseline.value === ui.followup.value ||
+      duplicated ||
       missingGMT;
   }
   function lock(value) {
@@ -438,13 +444,17 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
       const heading = document.createElement('h3');
       heading.textContent = source ? 'Saved studies for this file' : 'Saved studies on this device';
       content.append(heading);
-      for (const {id, title, source: stored, count, mode} of records) {
+      for (const {id, title, source: stored, count, mode, embeddedTables} of records) {
         const row = document.createElement('div');
         row.className = 'im-saved-study';
         const info = document.createElement('div'), label = document.createElement('strong'), detail = document.createElement('small');
         label.textContent = title;
-        const kind = mode === 'resultsOnly' ? 'Stored results' : mode === 'participantsOnly' ? 'Participants' : 'Atlas';
-        detail.textContent = [stored.name, kind, count + ' saved GSEA run' + (count === 1 ? '' : 's'), 'ID ' + id.slice(0, 8)].join(' · ');
+        const kind = mode === 'resultsOnly' ? 'Stored results' : mode === 'participantCsv' ? 'Participant CSV' : mode === 'participantsOnly' ? 'Participants' : 'Atlas';
+        const embedded = embeddedTables === undefined
+          ? (mode === 'resultsOnly' ? 'Embedded GSEA results' : '')
+          : embeddedTables + ' embedded GSEA table' + (embeddedTables === 1 ? '' : 's');
+        detail.textContent = [stored.name, kind, embedded, count + ' browser GSEA run' + (count === 1 ? '' : 's'),
+          'ID ' + id.slice(0, 8)].filter(Boolean).join(' · ');
         detail.title = id;
         info.append(label, detail);
         const resume = document.createElement('button'), remove = document.createElement('button');
@@ -452,7 +462,8 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
         resume.textContent = 'Resume';
         if (stored.kind === 'launcher' && !await sessionStore.matchesLauncher(stored, window.SCTRIAL_LOCAL)) {
           resume.disabled = true;
-          detail.append(' · Requires its original local launcher');
+          detail.append(stored.sha256 ? ' · Launch this H5AD at this address to resume'
+            : ' · This older session requires its original running launcher');
         }
         resume.setAttribute('aria-label', 'Resume ' + title + ', ' + id.slice(0, 8));
         resume.onclick = async () => {
@@ -904,7 +915,8 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
     if (!sessionStore || !mounted.session) return;
     const session = mounted.session;
     if (session.cleared) return;
-    const config = {...mounted.config, ranking: session.ranking, definitions: session.pathways};
+    const config = {...mounted.config, ranking: session.ranking, definitions: session.pathways,
+      embeddedTables: session.storedGsea.length};
     try {
       onSessionSaving(session);
       if (session.sessionId || savingSources.has(mounted.file)) {
@@ -965,9 +977,6 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
         customPathways: [...selectedPaths.values()]
       };
       if (ui.gene.value.trim()) throw Error('Add the gene you typed or clear the gene field.');
-      const roles = [config.population, config.visit, config.participant, config.arm].filter(Boolean);
-      if (new Set(roles).size !== roles.length)
-        throw Error('Assign a different observation column to each study field.');
       if (
         !participantsOnly && !config.embedding &&
         (!config.axisGenes.every((g) => geneIndex.has(g)) || config.axisGenes[0] === config.axisGenes[1])
@@ -1079,7 +1088,8 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
   }
   async function viewStored(saved, commit) {
     const client = worker, sourceFile = file;
-    if (!client || !schema?.storedGsea?.length) return;
+    const records = schema?.storedGsea;
+    if (!client || !records?.length) return;
     const recovery = reportSessions.get(sourceFile) || {
       sessionId: saved?.id, filename: sourceFile.name, resultsOnly: true, view: saved?.view
     };
@@ -1091,17 +1101,26 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
           .catch(e => onSessionError('Could not save the selected GSEA result. ' + e.message, recovery));
       }
     };
-    const opened = await openStored(schema.name, schema.storedGsea, id => readStoredResult(client, id),
-      {view: recovery.view, onViewChange: saveSelection});
-    if (!opened) throw Error('The saved GSEA result table could not be opened.');
+    const showResults = async () => {
+      const opened = await openStored(sourceFile.name, records, id => readStoredResult(client, id),
+        {view: recovery.view, onViewChange: saveSelection,
+          onClose: commit ? () => document.getElementById('resumeStoredResults')?.focus({preventScroll: true}) : null});
+      if (!opened) throw Error('The saved GSEA result table could not be opened.');
+    };
+    await showResults();
     if (!commit || client !== worker) return;
+    recovery.openResults = showResults;
+    recovery.close = () => client.close();
+    recovery.fromLauncher = !(sourceFile instanceof Blob);
     onResultsStudy(recovery);
+    worker = null;
     last = null;
+    if (dialog.open) dialog.close();
     if (!sessionStore || recovery.cleared) return;
     try {
       if (!recovery.sessionId) {
         onSessionSaving(recovery);
-        recovery.storageReady ||= sessionStore.createStudy(sourceFile, {mode: 'resultsOnly'});
+        recovery.storageReady ||= sessionStore.createStudy(sourceFile, {mode: 'resultsOnly', embeddedTables: records.length});
         try { recovery.sessionId = await recovery.storageReady; }
         finally { recovery.storageReady = null; }
         if (recovery.view) await sessionStore.saveView(recovery.sessionId, recovery.view);
@@ -1185,12 +1204,18 @@ export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, has
       const source = saved.source.kind === 'launcher'
         ? {...window.SCTRIAL_LOCAL.file, session: window.SCTRIAL_LOCAL.session} : saved.source;
       try {
+        if (saved.config.mode === 'participantCsv') {
+          await onParticipantCSV(source, null, saved);
+          if (dialog.open) dismiss();
+          return true;
+        }
         const reportOnly = saved.config.mode === 'resultsOnly';
         if (reportOnly) open();
         const inspection = inspect(source, reportOnly ? null : saved.config, '', saved);
         if (!dialog.open) dialog.showModal();
         await inspection;
         if (file !== source || !worker) throw Error('Restoring the study was canceled.');
+        await sessionStore.recordInspection(saved, source, schema.storedGsea?.length || 0);
         if (saved.config.mode === 'resultsOnly') {
           if (!schema.storedGsea?.length) throw Error('This study has no stored GSEA results.');
           ui.openStored.focus({preventScroll: true});

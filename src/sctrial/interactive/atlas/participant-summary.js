@@ -69,9 +69,11 @@ function observationIndex(reader, mapping) {
     distributionIds.push(byGroup.get(group));
   }
   if (!rows.length) throw Error('No cells have measured participant, visit and group labels.');
-  const visitList = [mapping.baseline, mapping.followup, ...visits].filter(v => visits.has(v));
+  const visitColumn = reader.schema.obsColumns.find(column => column.name === mapping.visit);
+  const ordered = visitColumn?.ordered && Array.isArray(visitColumn.levels);
+  const visitList = ordered ? visitColumn.levels.filter(v => visits.has(v)) : [...visits];
   return { rows: Uint32Array.from(rows), observations, pooledIds, populationIds, distributionIds, distributions,
-    participants, visits: [...new Set(visitList)], populations: [pooled, ...types], pooled, excludedCells };
+    participants, visits: visitList, orderedVisits: Boolean(ordered), populations: [pooled, ...types], pooled, excludedCells };
 }
 
 function recordFeature(index, feature, values, domains) {
@@ -192,6 +194,6 @@ export async function participantSummary(reader, meta, {features: selected = [],
     version: 'atlas', unit: 'Recorded score', mapping: {...config, scores: [...scores.keys()],
       genes: selected.filter(f => f.kind === 'gene').map(f => f.label)},
     features, populations: index.populations, participants: index.participants, observations: index.observations,
-    visits: index.visits, orderedVisits:false, excludedCells: index.excludedCells,
+    visits: index.visits, orderedVisits:index.orderedVisits, excludedCells: index.excludedCells,
     cellDistributions:{features: domains, groups: index.distributions}, results:{}};
 }

@@ -448,6 +448,7 @@
         population,
         feature,
         visitOrder: [...visitOrder],
+        visitOrderConfirmed: typeof settings.visitOrderConfirmed === 'boolean' ? settings.visitOrderConfirmed : undefined,
         browseVisit,
         atlasArm,
         mode,

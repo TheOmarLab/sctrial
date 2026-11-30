@@ -2,6 +2,15 @@
 export const ALL_CELL_TYPES = '__all_cell_types__';
 const pooledPopulation = { id: ALL_CELL_TYPES, label: 'All cell types', color: '#81d6c6' };
 
+const rarePercent = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 3 });
+
+export function formatCellPercent(fraction, digits = 1) {
+  if (!Number.isFinite(fraction)) return 'n/a';
+  const value = 100 * fraction;
+  const label = value > 0 && value < 10 ** -digits ? rarePercent.format(value) : value.toFixed(digits);
+  return label + '%';
+}
+
 export function inspectorPopulation(study, id) {
   return id === ALL_CELL_TYPES ? pooledPopulation : study.populations.find(pop => pop.id === id);
 }

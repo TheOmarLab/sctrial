@@ -2,7 +2,7 @@ import { buildParticipantStudy, fitParticipantStudy, participantCatalog } from '
 
 // The parent owns the file and its worker. Only participant summaries and the
 // fit function bound to those summaries enter the local worksheet document.
-export function createParticipantWorkspace({state, library, openStudy, changed}) {
+export function createParticipantWorkspace({state, library, openStudy, openCSV, remapStudy, changed}) {
   const element = id => document.getElementById(id);
   const panel = element('participantWorkspace');
   const tab = element('openParticipants');
@@ -140,7 +140,8 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
     try {
       const api = await bridge(generation);
       if (!current() || !api) return;
-      const options = {openStudy, allowLauncher: Boolean(window.SCTRIAL_LOCAL?.file && (!source || source.fromLauncher)), context: {
+      const openWorksheetCSV = (file, study) => current() && openCSV(file, study);
+      const options = {openStudy, openCSV:openWorksheetCSV, remapStudy, filename:source?.filename, allowLauncher: Boolean(window.SCTRIAL_LOCAL?.file && (!source || source.fromLauncher)), context: {
         arm:s.study.arms.find(x => x.id === s.arm)?.label,
         baseline:s.study.study.mapping?.baseline,
         visit:s.study.study.mapping?.followup,
@@ -148,6 +149,22 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
         population:s.study.populations.find(x => x.id === s.pop)?.label,
         feature:s.layer === 'pathway' ? s.pathway : s.gene
       }};
+      options.workspaceId = workspaceIdentity();
+      if (!loaded) options.checkpoint = worksheet;
+      let mounting = true;
+      options.onChange = value => {
+        if (!current()) return;
+        worksheet = value;
+        if (!mounting) changed();
+      };
+      if (source?.participantCSV) {
+        if (loaded !== 'csv') await api.mount(source.participantCSV, options);
+        if (!current()) return;
+        loaded = 'csv';
+        mounting = false;
+        changed();
+        return;
+      }
       if (!source || !s.study.study.mapping?.participant) {
         if (loaded !== 'empty') await api.mount(null, {...options,
           message:'Participant analyses require participant identifiers. Open an H5AD with a participant column or a participant-summary CSV.'});
@@ -173,14 +190,6 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
       const study = await buildParticipantStudy(s, source, {features, scoreColumns: selection.score, includeCaptureOutcome,
         onProgress: text => { if (current() && typeof text === 'string') status.textContent = text; }});
       if (!current()) return;
-      options.workspaceId = workspaceIdentity();
-      if (!loaded) options.checkpoint = worksheet;
-      let mounting = true;
-      options.onChange = value => {
-        if (!current()) return;
-        worksheet = value;
-        if (!mounting) changed();
-      };
       options.fit = (request, signal) => fitParticipantStudy(study, request, signal);
       await api.mount(study, options);
       if (!current()) return;
@@ -196,7 +205,7 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
         // A valid worksheet still accepts a real participant CSV when the
         // current H5AD cannot provide participant measurements.
         const api = await ready?.catch(() => null);
-        if (current() && api) await api.mount(null, {openStudy, allowLauncher:Boolean(source?.fromLauncher), message:error.message});
+        if (current() && api) await api.mount(null, {openStudy, openCSV, remapStudy, allowLauncher:Boolean(source?.fromLauncher), message:error.message});
         else if (current()) { ready = null; frame?.remove(); frame = null; }
       }
       if (current()) { status.textContent = error.message; retry.hidden = false; }
@@ -222,6 +231,12 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
   query.oninput = list;
   retry.onclick = () => { void show(); };
   return {
+    async readCSV(file, visits) {
+      const generation = epoch;
+      const api = await bridge(generation);
+      if (!api || generation !== epoch) throw Error('Opening the participant study was canceled.');
+      return api.readCSV(file, visits);
+    },
     show, hide, reset, refreshCatalog() { catalog = null; if (!panel.hidden) void show(); }, visible: () => !panel.hidden,
     snapshot: () => !panel.hidden || worksheet || Object.values(extra).some(items => items.length)
       ? {open:!panel.hidden, workspaceId, worksheet, includeCaptureOutcome, gene:[...extra.gene], pathway:[...extra.pathway], score:[...extra.score]} : null,

@@ -17,7 +17,7 @@ export function setLegendContent(host, children) {
   if (!content) {
     content = document.createElement('div');
     content.className = 'map-legend-content';
-    content.id = host.id === 'fieldLegend' ? 'fieldLegendContent' : (host.dataset.mv === 'plotKey' ? 'binLegendContent' : 'facetLegendContent');
+    content.id = host.id ? host.id + 'Content' : (host.dataset.mv === 'plotKey' ? 'binLegendContent' : 'facetLegendContent');
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'map-legend-toggle';

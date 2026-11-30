@@ -45,6 +45,18 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         settings.get_by_role("button", name="Explore study").click()
         expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
 
+        page.get_by_role("button", name="Map views").click()
+        maps = page.get_by_role("dialog", name="Map views")
+        mode = maps.get_by_label("Split maps by")
+        mode.select_option("participantVisit")
+        maps.get_by_role("button", name="Clear participants").click()
+        maps.get_by_role("checkbox", name="P005", exact=True).check()
+        mode.select_option("participant")
+        expect(maps.locator("[data-mv=participants] input:checked")).to_have_count(1)
+        expect(maps.get_by_role("checkbox", name="P005", exact=True)).to_be_checked()
+        expect(maps.locator("[data-mv=preview]")).to_have_text("1 panel")
+        maps.get_by_role("button", name="Cancel").click()
+
         def reload_study():
             page.reload()
             try:

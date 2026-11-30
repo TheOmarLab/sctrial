@@ -11,6 +11,8 @@
     Analysis: [
       { label: 'Configure comparison…', action: 'configure' },
       { label: 'New analysis', newSheet: true },
+      { label: 'Undo contrast change', action: 'undo' },
+      { label: 'Redo contrast change', action: 'redo' },
       { label: 'Pin contrast', action: 'pin', divider: true },
       { label: 'Pinned contrasts', view: 'bench' },
     ],
@@ -96,6 +98,13 @@
     if (spec.view) {
       const current = spec.view === state.view && (!spec.mode || spec.mode === state.mode);
       control.setAttribute('aria-checked', String(current));
+    }
+    if (spec.action === 'undo' || spec.action === 'redo')
+      control.setAttribute('aria-disabled', String(!(spec.action === 'undo' ? state.canUndo : state.canRedo)));
+    if (state.measurementViews && ['cells', 'genes', 'pathways', 'modules'].includes(spec.mode)) {
+      const available = state.measurementViews.includes(spec.mode);
+      control.setAttribute('aria-disabled', String(!available));
+      control.title = available ? '' : 'No measurements of this type in this worksheet';
     }
     if (spec.action === 'pin') {
       control.setAttribute('aria-disabled', String(!state.canPin));

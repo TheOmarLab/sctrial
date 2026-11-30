@@ -16,7 +16,7 @@ function rowsForPopulation(cells, pop) {
   return byPopulation[pop];
 }
 
-function selectParticipants(cells, options) {
+export function selectParticipants(cells, options) {
   const {analysisScope, population, arm, fieldCodes, fieldScope} = options;
   const overall = analysisScope === 'overall';
   const independent = options.contrastSpec?.design === 'independent';

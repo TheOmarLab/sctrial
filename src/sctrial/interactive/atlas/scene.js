@@ -1,4 +1,4 @@
-import { ALL_CELL_TYPES, inspectorPopulation } from './population-scope.js';
+import { ALL_CELL_TYPES, formatCellPercent, inspectorPopulation } from './population-scope.js';
 // The display uses every eligible observation at the two recorded coordinates.
 // Visits are independent point layers. Mixing changes opacity only.
 const ramp = ['#29394b', '#694d91', '#cb648e', '#fb9b64', '#fff0ad'];
@@ -606,10 +606,10 @@ export function createScene(
           population +
           (state.compare
             ? '. Visit lens active. Inside: ' + innerLabel + '. Outside: ' + timestep +
-              '. Drag the lens or use arrow keys to move it. Tap elsewhere to position it.'
-            : '. Drag or use arrow keys to pan.') +
+              '. Tap to position the lens, drag it, or use the arrow keys. Choose a cell type in the legend or population inspector.'
+            : '. Drag or use arrow keys to pan. Click a cell or label to highlight its type. Click empty space to clear the highlight.') +
           ' ' + cellCount + ' cells in the displayed populations at ' + timestep + '.' +
-          ' Click a cell or label to highlight its type. Click empty space to clear the highlight. Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
+          ' Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
       );
     }
     invalidate();
@@ -697,7 +697,7 @@ export function createScene(
       const signal = m?.signals?.[featureId()];
       const value =
         state.layer === 'composition'
-          ? (m.fraction * 100).toFixed(1) + '%'
+          ? formatCellPercent(m.fraction)
           : (selectedHere || state.visiblePopulations) && Number.isFinite(signal?.mean)
             ? 'mean ' + Intl.NumberFormat('en', { maximumSignificantDigits: 3 }).format(signal.mean)
             : '';
@@ -1165,11 +1165,15 @@ export function createScene(
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
     if (e.type === 'pointerup' && wasDown && !dragging && state?.points) {
-      const hit = hitAt(p);
-      onSelect(hit ? state.study.populations[hit.p].id : null);
-      if (state.compare) { clearHover(); moveLens(p.x, p.y); }
-      else if (hit) inspect(p, hit);
-      else clearHover();
+      if (state.compare) {
+        clearHover();
+        moveLens(p.x, p.y);
+      } else {
+        const hit = hitAt(p);
+        onSelect(hit ? state.study.populations[hit.p].id : null);
+        if (hit) inspect(p, hit);
+        else clearHover();
+      }
     }
     if (lensDrag?.id === e.pointerId) lensDrag = null;
     if (!pointers.size) {
