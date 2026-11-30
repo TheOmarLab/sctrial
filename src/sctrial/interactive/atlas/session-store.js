@@ -50,6 +50,20 @@ function studyLabel(config) {
   return {title: config.title || '', mode: config.mode || 'atlas', embeddedTables: config.embeddedTables};
 }
 
+const recoverySettings = ['title', 'mode', 'population', 'visit', 'participant', 'arm', 'baseline', 'followup',
+  'embedding', 'axisGenes', 'layer', 'symbolColumn', 'normalization', 'geneCatalog', 'rankMetric',
+  'includeArtifacts', 'genes', 'pathways', 'customPathways', 'catalog', 'gmtText', 'gmtNamespace',
+  'ranking', 'definitions', 'embeddedTables'];
+
+function recoveryJson(value) {
+  return JSON.stringify(value, (key, item) => {
+    if (ArrayBuffer.isView(item) && !(item instanceof DataView)) return Array.from(item);
+    if (item instanceof Blob || item instanceof ArrayBuffer || item instanceof DataView)
+      throw Error('The saved work contains an unsupported binary field.');
+    return item;
+  }, 2);
+}
+
 // Some WebKit storage contexts accept standard IndexedDB records but reject File
 // and Blob values. A dedicated worker can read the original bytes synchronously
 // in each request callback, keeping one atomic transaction open for the entire copy.
@@ -183,7 +197,7 @@ export function createSessionStore() {
     }
     return true;
   }
-  async function getStudy(id) {
+  async function getStudy(id, launcherOnly = false) {
     if (!id) return null;
     return transaction(await database(), ['studies', 'sources', 'views', 'runs', 'collections'], 'readonly', async tx => {
       const [storedSource, config, view, rows, collections] = await Promise.all([
@@ -194,6 +208,7 @@ export function createSessionStore() {
         requestValue(tx.objectStore('collections').index('study').getAll(id))
       ]);
       if (!storedSource || !config) return null;
+      if (launcherOnly && storedSource.kind !== 'launcher') throw Error('This saved study is not a launcher session.');
       const source = await restoredSource(tx.objectStore('sources'), id, storedSource);
       const definitions = new Map(collections.map(c => [c.id, c.definitions]));
       const runs = rows.map(entry => {
@@ -259,6 +274,27 @@ export function createSessionStore() {
   }
   return {
     getStudy, listStudies, matchesLauncher, sameFile,
+    async downloadLauncherWork(id) {
+      const saved = await getStudy(id, true);
+      if (!saved) throw Error('This saved study is no longer available.');
+      const {source, config, view, runs} = saved;
+      const basename = name => String(name || '').split(/[\\/]/).pop();
+      const name = basename(source.name) || 'study';
+      const identity = {name, size: source.size};
+      if (/^[a-f0-9]{64}$/i.test(source.sha256 || '')) identity.sha256 = source.sha256;
+      const settings = Object.fromEntries(recoverySettings.filter(key => Object.hasOwn(config, key)).map(key => [key, config[key]]));
+      if (config.gmtFile?.name) settings.gmtFilename = basename(config.gmtFile.name);
+      // Each completed run keeps its tested definitions, original collection and full ranking.
+      // Serialize one run at a time so the complete archive need not fit in one JS string.
+      const header = recoveryJson({format: 'sctrial-atlas-saved-work', version: 1, source: identity, settings, view: view ?? null});
+      const parts = [header.slice(0, -2), ',\n  "runs": ['];
+      runs.forEach((run, index) => {
+        if (index) parts.push(',');
+        parts.push('\n', new Blob([recoveryJson(run)]));
+      });
+      parts.push('\n  ]\n}\n');
+      return {name, blob: new Blob(parts, {type: 'application/json'})};
+    },
     async recordInspection(saved, original, embeddedTables) {
       const upgradeLauncher = saved.source.kind === 'launcher' && !saved.source.sha256 && original.sha256 &&
         await matchesLauncher(saved.source, {session: original.session, file: original});

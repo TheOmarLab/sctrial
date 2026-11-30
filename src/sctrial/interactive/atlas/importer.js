@@ -479,7 +479,30 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
             if (await clearSaved(id, stored.name) && current()) await showSavedStudies(source);
           } catch (e) { error(e.message); }
         };
-        row.append(info, resume, remove);
+        row.append(info, resume);
+        if (resume.disabled) {
+          const download = document.createElement('button');
+          download.type = 'button';
+          download.textContent = 'Download saved work';
+          download.onclick = async () => {
+            download.disabled = true;
+            try {
+              const {name, blob} = await sessionStore.downloadLauncherWork(id);
+              if (!current()) return;
+              const link = document.createElement('a');
+              link.href = URL.createObjectURL(blob);
+              link.download = name.replace(/\.h5ad$/i, '') + '-saved-work.json';
+              link.click();
+              setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+            } catch (e) {
+              if (current()) error('Could not download saved work. ' + e.message);
+            } finally {
+              download.disabled = false;
+            }
+          };
+          row.append(download);
+        }
+        row.append(remove);
         content.append(row);
       }
       if (source) {
