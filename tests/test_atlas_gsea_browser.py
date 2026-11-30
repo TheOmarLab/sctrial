@@ -41,10 +41,10 @@ def test_public_molecular_tabs_open_in_place_until_user_chooses_a_file(chromium_
         pathways.click()
         expect(dialog).to_be_hidden()
         expect(pathways).to_have_attribute("aria-pressed", "true")
-        expect(entry).to_be_visible()
-        entry.click()
+        expect(entry).to_be_hidden()
+        page.get_by_role("button", name="Open a study with expression").click()
         dismiss_file_picker()
-        expect(entry).to_be_visible()
+        expect(entry).to_be_hidden()
         page.get_by_role("button", name="Populations", exact=True).click()
         expect(entry).to_be_hidden()
         assert not any(

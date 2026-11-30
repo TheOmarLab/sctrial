@@ -523,7 +523,7 @@ function updateDetail() {
   $('archiveExpression').hidden = !hasExpression;
   $('archiveNewAnalysis').hidden = !hasExpression;
   $('archiveOpenStudy').hidden = hasExpression;
-  $('openGsea').hidden = !isPathway || (!state.demo && !hasExpression);
+  $('openGsea').hidden = !isPathway || !hasExpression;
   $('h5adExport').hidden = !isPathway || !studyLibrary?.exportH5ad || !resultBrowser.choices().length;
   const waitingForSet = isPathway && !state.pathway;
   const waitingForGene = state.layer === 'expression' && !state.gene;
@@ -1239,8 +1239,8 @@ function mountStudy(study, points, demo = false, library = null) {
   $('armPicker').hidden = study.arms.length === 1;
   $('mapFields').hidden = demo;
   $('studyEditTools').hidden = demo;
-  $('findMeasuredGene').disabled = !library?.allGenes?.length;
-  $('editCollection').disabled = !meta.mapping?.layer;
+  $('findMeasuredGene').hidden = !meta.mapping?.layer || !library?.allGenes?.length;
+  $('editCollection').hidden = !meta.mapping?.layer;
   $('openNotes').disabled = false;
   $('atlasControls').inert = document.body.classList.contains('restoring-study');
   for (const button of document.querySelectorAll('button[data-layer]')) {

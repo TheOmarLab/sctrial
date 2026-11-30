@@ -281,7 +281,6 @@ body.show-result-plot #resultProjection:has(.ep-curve) {
 #resultList { margin: 12px 0; }
 .pathway-archive-entry :is(#field, #fieldLegend, #facetMaps, .contrast-nav, #mapViews, #armPicker,
   #fly, #footerScene, #panelEvidence, #evidence, #noPanel) { display: none !important; }
-.rp-actions button[hidden],
-.pathway-archive-entry :is(#findMeasuredGene, #editCollection):disabled { display: none; }
+.rp-actions button[hidden] { display: none; }
 .pathway-archive-entry #resultsControls { flex: 1; align-content: center; gap: 16px; }
 .pathway-archive-entry #savedContrastHeading { font-size: clamp(24px, 3vw, 38px); line-height: 1.15; }
