@@ -2,6 +2,7 @@
 // the view never rewrites the H5AD, and separate tabs cannot replace one another's runs.
 const namespace = 'sctrial-atlas-session' + (location.protocol === 'file:' ? ':' + location.pathname : '');
 const tabKey = namespace + ':active';
+const clearKey = namespace + ':cleared';
 
 function requestValue(request) {
   return new Promise((resolve, reject) => {
@@ -38,10 +39,14 @@ async function launcherKey(token) {
 
 async function sourceValue(source) {
   if (source instanceof Blob) return {
-    kind: 'file', file: source, name: source.name, lastModified: source.lastModified
+    kind: 'file', file: source, name: source.name, lastModified: source.lastModified, created: Date.now()
   };
   if (!source?.session || source.url !== '/local/h5ad') throw Error('The local study source is unavailable.');
-  return {kind: 'launcher', name: source.name, size: source.size, url: source.url, key: await launcherKey(source.session)};
+  return {kind: 'launcher', created: Date.now(), name: source.name, size: source.size, url: source.url, key: await launcherKey(source.session)};
+}
+
+function studyLabel(config) {
+  return {title: config.title || '', mode: config.mode || 'atlas'};
 }
 
 // Some WebKit storage contexts accept standard IndexedDB records but reject File
@@ -61,10 +66,10 @@ if (typeof DedicatedWorkerGlobalScope !== 'undefined' && self instanceof Dedicat
           const bytes = reader.readAsArrayBuffer(file.slice(offset, offset + blockSize));
           await requestValue(sources.add(bytes, [id, offset]));
         }
-        sources.add({kind: 'fileBlocks', name: file.name, lastModified: file.lastModified,
+        sources.add({kind: 'fileBlocks', created: Date.now(), name: file.name, lastModified: file.lastModified,
           size: file.size, type: file.type, blockSize}, id);
         tx.objectStore('studies').add(config, id);
-        tx.objectStore('meta').put(id, 'active');
+        tx.objectStore('meta').put(studyLabel(config), ['summary', id]);
       });
       self.postMessage({saved: true});
     } catch (e) {
@@ -107,6 +112,17 @@ async function restoredSource(sources, id, source) {
 export function createSessionStore() {
   let opening = null, fileCapability = null;
   const collectionIds = new WeakMap();
+  const cleared = new EventTarget();
+  let channel;
+  try { channel = new BroadcastChannel(namespace); } catch { /* Use storage events below. */ }
+  function notifyCleared(id) {
+    if (tabStudy() === id) rememberTab(null);
+    cleared.dispatchEvent(new CustomEvent('clear', {detail: id}));
+  }
+  if (channel) channel.onmessage = ({data}) => { if (typeof data === 'string') notifyCleared(data); };
+  window.addEventListener('storage', event => {
+    if (event.key === clearKey && event.newValue) notifyCleared(event.newValue);
+  });
   function newId() {
     return Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16).padStart(8, '0')).join('');
   }
@@ -154,14 +170,104 @@ export function createSessionStore() {
     return fileCapability;
   }
   async function writeExisting(id, stores, work) {
-    if (!id) return false;
-    return transaction(await database(), ['studies', ...stores], 'readwrite', async tx => {
+    if (!id) throw Error('No saved study was selected.');
+    const written = await transaction(await database(), ['studies', ...stores], 'readwrite', async tx => {
       if (await requestValue(tx.objectStore('studies').getKey(id)) === undefined) return false;
       await work(tx);
       return true;
     });
+    if (!written) {
+      notifyCleared(id);
+      throw Error('This saved study has been cleared. Reopen its H5AD to save a new study.');
+    }
+    return true;
+  }
+  async function getStudy(id) {
+    if (!id) return null;
+    return transaction(await database(), ['studies', 'sources', 'views', 'runs', 'collections'], 'readonly', async tx => {
+      const [storedSource, config, view, rows, collections] = await Promise.all([
+        requestValue(tx.objectStore('sources').get(id)),
+        requestValue(tx.objectStore('studies').get(id)),
+        requestValue(tx.objectStore('views').get(id)),
+        requestValue(tx.objectStore('runs').index('study').getAll(id)),
+        requestValue(tx.objectStore('collections').index('study').getAll(id))
+      ]);
+      if (!storedSource || !config) return null;
+      const source = await restoredSource(tx.objectStore('sources'), id, storedSource);
+      const definitions = new Map(collections.map(c => [c.id, c.definitions]));
+      const runs = rows.map(entry => {
+        if (!entry.collection) return entry.record;
+        const library = definitions.get(entry.collection);
+        if (!library) throw Error('The saved GSEA collection is missing.');
+        collectionIds.set(library, entry.collection);
+        const ids = new Set(entry.tested);
+        return {...entry.record, rerunCollection: library, sets: library.filter(s => ids.has(s.id))};
+      });
+      return {id, source, config, view, runs};
+    });
+  }
+  async function matchesLauncher(source, local) {
+    return source?.kind === 'launcher' && Boolean(local?.file && local.session) &&
+      source.url === local.file.url && source.name === local.file.name && source.size === local.file.size &&
+      source.key === await launcherKey(local.session);
+  }
+  async function listStudies() {
+    return transaction(await database(), ['meta', 'studies', 'sources', 'runs'], 'readonly', async tx => {
+      const studies = tx.objectStore('studies'), sources = tx.objectStore('sources');
+      const runs = tx.objectStore('runs').index('study');
+      const ids = await requestValue(studies.getAllKeys());
+      const rows = await Promise.all(ids.map(async id => {
+        const [label, source, count] = await Promise.all([
+          requestValue(tx.objectStore('meta').get(['summary', id])), requestValue(sources.get(id)), requestValue(runs.count(id))
+        ]);
+        if (!source) return null;
+        const {title, mode} = label || studyLabel(await requestValue(studies.get(id)));
+        return {id, title: title || source.name, source, count, mode};
+      }));
+      return rows.filter(Boolean).sort((a, b) => (b.source.created || 0) - (a.source.created || 0));
+    });
+  }
+  // Compare the entire original file, including legacy copies saved as byte blocks.
+  async function sameFile(file, {source, id}, current, local) {
+    if ((source.file?.size ?? source.size) !== file.size) return false;
+    if (source.kind === 'launcher' && !await matchesLauncher(source, local)) return false;
+    const step = source.blockSize || blockSize;
+    const db = await database();
+    async function savedBlock(offset, end) {
+      if (source.kind === 'fileBlocks') {
+        return transaction(db, ['sources'], 'readonly', tx => requestValue(tx.objectStore('sources').get([id, offset])));
+      }
+      if (source.kind === 'file') return source.file.slice(offset, end).arrayBuffer();
+      const response = await fetch('/local/h5ad', {headers: {
+        Range: 'bytes=' + offset + '-' + (end - 1), 'X-sctrial-session': local.session
+      }});
+      if (response.status !== 206 || response.headers.get('Content-Range') !== 'bytes ' + offset + '-' + (end - 1) + '/' + file.size)
+        throw Error('The local launcher could not verify its original H5AD.');
+      return response.arrayBuffer();
+    }
+    for (let offset = 0; offset < file.size; offset += step) {
+      if (!current()) return false;
+      const end = Math.min(offset + step, file.size);
+      const [left, right] = await Promise.all([file.slice(offset, end).arrayBuffer(), savedBlock(offset, end)]);
+      if (!right || left.byteLength !== right.byteLength) return false;
+      const a = new Uint8Array(left), b = new Uint8Array(right);
+      for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    }
+    return true;
   }
   return {
+    getStudy, listStudies, matchesLauncher, sameFile,
+    onClear(callback) { cleared.addEventListener('clear', event => callback(event.detail)); },
+    async activate(id, local, current) {
+      const key = local?.session ? await launcherKey(local.session) : '';
+      if (!current()) return;
+      await writeExisting(id, ['meta'], tx => {
+        if (current()) tx.objectStore('meta').put(id, 'active');
+      });
+      if (!current()) return;
+      rememberTab(id);
+      try { sessionStorage.setItem(tabKey + ':launcher', key); } catch { /* The active record is also in IndexedDB. */ }
+    },
     async createStudy(source, config) {
       const id = newId();
       const savedSource = await sourceValue(source);
@@ -172,48 +278,35 @@ export function createSessionStore() {
         await transaction(db, ['meta', 'studies', 'sources'], 'readwrite', async tx => {
           await requestValue(tx.objectStore('sources').add(savedSource, id));
           tx.objectStore('studies').add(config, id);
-          tx.objectStore('meta').put(id, 'active');
+          tx.objectStore('meta').put(studyLabel(config), ['summary', id]);
         });
       }
-      rememberTab(id);
       return id;
     },
-    async matchesLauncher(saved, local) {
-      if (!local?.file) return saved?.source?.kind !== 'launcher';
-      const s = saved?.source;
-      return s?.kind === 'launcher' && s.url === local.file.url && s.name === local.file.name &&
-        s.size === local.file.size && Boolean(local.session) && s.key === await launcherKey(local.session);
-    },
-    async getActive() {
+    async getActive(local) {
       const db = await database();
       const tab = tabStudy();
-      return transaction(db, ['meta', 'studies', 'sources', 'views', 'runs', 'collections'], 'readonly', async tx => {
-        const id = tab ?? await requestValue(tx.objectStore('meta').get('active'));
-        if (!id) return null;
-        const [storedSource, config, view, rows, collections] = await Promise.all([
-          requestValue(tx.objectStore('sources').get(id)),
-          requestValue(tx.objectStore('studies').get(id)),
-          requestValue(tx.objectStore('views').get(id)),
-          requestValue(tx.objectStore('runs').index('study').getAll(id)),
-          requestValue(tx.objectStore('collections').index('study').getAll(id))
-        ]);
-        if (!storedSource || !config) return null;
-        const source = await restoredSource(tx.objectStore('sources'), id, storedSource);
-        rememberTab(id);
-        const definitions = new Map(collections.map(c => [c.id, c.definitions]));
-        const runs = rows.map(entry => {
-          if (!entry.collection) return entry.record;
-          const library = definitions.get(entry.collection);
-          if (!library) throw Error('The saved GSEA collection is missing.');
-          collectionIds.set(library, entry.collection);
-          const ids = new Set(entry.tested);
-          return {...entry.record, rerunCollection: library, sets: library.filter(s => ids.has(s.id))};
-        });
-        return {id, source, config, view, runs};
-      });
+      const id = tab ?? await transaction(db, ['meta'], 'readonly', tx => requestValue(tx.objectStore('meta').get('active')));
+      if (local?.file && local.session) {
+        const key = await launcherKey(local.session);
+        let sameLaunch = false;
+        try {
+          const previous = sessionStorage.getItem(tabKey + ':launcher');
+          sameLaunch = previous === key ||
+            (previous === null && performance.getEntriesByType('navigation')[0]?.type === 'reload');
+        } catch { /* Validate the saved launcher source when tab storage is unavailable. */ }
+        if (id && !(tab && sameLaunch)) {
+          const source = await transaction(db, ['sources'], 'readonly', tx => requestValue(tx.objectStore('sources').get(id)));
+          if (!await matchesLauncher(source, local)) return null;
+        }
+      }
+      return getStudy(id);
     },
     updateConfig(id, config) {
-      return writeExisting(id, [], tx => tx.objectStore('studies').put(config, id));
+      return writeExisting(id, ['meta'], tx => {
+        tx.objectStore('studies').put(config, id);
+        tx.objectStore('meta').put(studyLabel(config), ['summary', id]);
+      });
     },
     saveView(id, view) {
       return writeExisting(id, ['views'], tx => tx.objectStore('views').put(view, id));
@@ -244,9 +337,12 @@ export function createSessionStore() {
           for (const key of keys) rows.delete(key);
         }
         const meta = tx.objectStore('meta');
+        meta.delete(['summary', id]);
         if (await requestValue(meta.get('active')) === id) meta.delete('active');
       });
-      if (tabStudy() === id) rememberTab(null);
+      notifyCleared(id);
+      channel?.postMessage(id);
+      try { localStorage.setItem(clearKey, id); } catch { /* A later write also detects deletion. */ }
     }
   };
 }

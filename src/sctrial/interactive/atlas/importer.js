@@ -124,11 +124,13 @@ const dialogHTML = `
   <h2 id="im-title">Open an H5AD</h2>
   <section data-im="pick">
     <p>The atlas reads your file in this browser. It stays on your device.</p>
+    <section data-im="savedStudies" class="im-saved-studies" hidden aria-label="Saved studies"></section>
     <label class="im-drop"><strong>Choose an H5AD file</strong><span>or drop it here</span><input data-im="file" type="file" accept=".h5ad,.h5,.hdf5" aria-label="Choose an H5AD file"></label>
   </section>
   <form data-im="form" hidden>
     <div class="im-file"><strong data-im="name"></strong><span data-im="size"></span><button type="button" data-im="replace">Change file</button></div>
     <button class="im-stored-open" type="button" data-im="openStored" hidden>Open stored GSEA results</button>
+    <button class="im-stored-open" type="button" data-im="useStored" hidden>Open results as current study</button>
     <div class="im-summary" data-im="summary" aria-label="Detected study metadata"></div>
     <fieldset class="im-primary"><legend>Compare visits</legend>
       <div class="im-grid">
@@ -223,7 +225,7 @@ function catalogOptions(select, selected) {
   select.value = selected;
 }
 
-export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, onStatus = () => {}, sessionStore,
+export function setupImporter({ onStudy, onParticipantStudy, onResultsStudy, hasOpenStudy, resumeSaved, clearSaved, onLibraryChange, onStatus = () => {}, sessionStore,
   onSessionError = () => {}, onSessionSaving = () => {}, onSessionReady = () => {} }) {
   const dialog = document.createElement('dialog');
   dialog.className = 'im-dialog';
@@ -390,7 +392,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
       dialog.setAttribute('aria-labelledby', 'im-title');
     }
     for (const field of ui.form.querySelectorAll('fieldset')) field.disabled = value;
-    ui.openStored.disabled = ui.replace.disabled = value;
+    ui.openStored.disabled = ui.useStored.disabled = ui.replace.disabled = value;
     setReady();
   }
   function release() {
@@ -409,10 +411,90 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
     file = schema = null;
     ui.form.hidden = true;
     ui.pick.hidden = false;
+    ui.savedStudies.hidden = true;
+    ui.savedStudies.replaceChildren();
     ui.file.value = '';
     dialog.querySelector('h2').textContent = 'Open an H5AD';
     notify('');
     error('');
+    void showSavedStudies();
+  }
+  async function showSavedStudies(source = null) {
+    if (!sessionStore) { if (source) void inspect(source); return; }
+    const inspection = epoch;
+    const current = () => epoch === inspection && !ui.pick.hidden;
+    try {
+      const studies = await sessionStore.listStudies();
+      if (!current()) return;
+      const records = [];
+      for (const record of studies) {
+        if (source && !await sessionStore.sameFile(source, record, current, window.SCTRIAL_LOCAL)) continue;
+        if (!current()) return;
+        records.push(record);
+      }
+      if (!current()) return;
+      if (source && !records.length) { void inspect(source); return; }
+      const content = document.createDocumentFragment();
+      const heading = document.createElement('h3');
+      heading.textContent = source ? 'Saved studies for this file' : 'Saved studies on this device';
+      content.append(heading);
+      for (const {id, title, source: stored, count, mode} of records) {
+        const row = document.createElement('div');
+        row.className = 'im-saved-study';
+        const info = document.createElement('div'), label = document.createElement('strong'), detail = document.createElement('small');
+        label.textContent = title;
+        const kind = mode === 'resultsOnly' ? 'Stored results' : mode === 'participantsOnly' ? 'Participants' : 'Atlas';
+        detail.textContent = [stored.name, kind, count + ' saved GSEA run' + (count === 1 ? '' : 's'), 'ID ' + id.slice(0, 8)].join(' · ');
+        detail.title = id;
+        info.append(label, detail);
+        const resume = document.createElement('button'), remove = document.createElement('button');
+        resume.type = remove.type = 'button';
+        resume.textContent = 'Resume';
+        if (stored.kind === 'launcher' && !await sessionStore.matchesLauncher(stored, window.SCTRIAL_LOCAL)) {
+          resume.disabled = true;
+          detail.append(' · Requires its original local launcher');
+        }
+        resume.setAttribute('aria-label', 'Resume ' + title + ', ' + id.slice(0, 8));
+        resume.onclick = async () => {
+          resume.disabled = true;
+          try { await resumeSaved(id, current); }
+          catch (e) { error(e.message); }
+          finally { resume.disabled = false; }
+        };
+        remove.textContent = 'Clear';
+        remove.setAttribute('aria-label', 'Clear ' + title + ', ' + id.slice(0, 8));
+        remove.onclick = async () => {
+          try {
+            if (await clearSaved(id, stored.name) && current()) await showSavedStudies(source);
+          } catch (e) { error(e.message); }
+        };
+        row.append(info, resume, remove);
+        content.append(row);
+      }
+      if (source) {
+        const create = document.createElement('button');
+        create.type = 'button';
+        create.textContent = 'Start a new study with this file';
+        create.onclick = () => void inspect(source);
+        content.append(create);
+      }
+      if (current()) {
+        ui.savedStudies.replaceChildren(content);
+        ui.savedStudies.hidden = !records.length;
+        notify('');
+      }
+    } catch (e) {
+      if (!current()) return;
+      if (source) await inspect(source);
+      error('Could not check saved studies. ' + e.message);
+    }
+  }
+  function chooseFile(source) {
+    release();
+    ui.savedStudies.hidden = true;
+    error('');
+    notify('Checking for saved studies of this file…');
+    void showSavedStudies(source);
   }
   function dismiss() {
     release();
@@ -678,9 +760,10 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
       schema = result.schema;
       const stored = schema.storedGsea;
       ui.openStored.hidden = !stored?.length;
+      ui.useStored.hidden = !stored?.length || !hasOpenStudy() || Boolean(saved);
       if (stored?.length) {
         const count = stored.reduce((n, record) => n + record.terms.length, 0);
-        ui.openStored.textContent = 'Open stored GSEA results (' + count.toLocaleString() + ' pathway results)';
+        ui.openStored.textContent = (ui.useStored.hidden ? 'Open' : 'Preview') + ' stored GSEA results (' + count.toLocaleString() + ' pathway results)';
       }
       ui.name.textContent = schema.name;
       ui.title.value = previous?.title ?? schema.name;
@@ -698,10 +781,12 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
       ui.includeArtifacts.checked = previous?.includeArtifacts !== false;
       const defaultCatalog = species === 'Hs' ? 'Hs:h.all' : species === 'Mm' ? 'Mm:mh.all' : 'none';
       catalogOptions(ui.catalog, previous?.catalog || defaultCatalog);
-      const embs = schema.embeddings;
-      const projection =
-        previous?.embedding ?? embs.find((n) => n.toLowerCase().includes('umap')) ?? embs[0] ?? '';
-      setOptions(ui.embedding, [...embs.map((n) => [n, n]), ['', 'Two measured genes']], projection);
+      const sources = schema.coordinateSources;
+      const preferred = sources.find(s => s.recognized && /umap/i.test(s.key)) || sources.find(s => s.recognized);
+      const projection = previous ? previous.embedding || '' : preferred?.key || '';
+      const choices = sources.map(s => [s.key, s.recognized ? s.key :
+        s.key + ' · ' + (s.axes ? s.axes.join(' × ') : 'columns 1 and 2') + ' (' + (s.unit || 'stored values') + ')']);
+      setOptions(ui.embedding, [...choices, ['', 'Two measured genes']], projection);
       ui.axes.hidden = !!ui.embedding.value;
       ui.axisX.value = previous?.axisGenes?.[0] || '';
       ui.axisY.value = previous?.axisGenes?.[1] || '';
@@ -737,7 +822,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
     if (!remap || !last) return;
     if (section === 'collection' && last.session && onLibraryChange) {
       collectionOnly = true;
-      ui.openStored.hidden = true;
+      ui.openStored.hidden = ui.useStored.hidden = true;
       dialog.classList.add('im-collection-edit');
       dialog.querySelector('h2').textContent = 'Change gene set collection';
       ui.form.noValidate = true;
@@ -818,12 +903,13 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
   async function saveSession(mounted) {
     if (!sessionStore || !mounted.session) return;
     const session = mounted.session;
+    if (session.cleared) return;
     const config = {...mounted.config, ranking: session.ranking, definitions: session.pathways};
     try {
       onSessionSaving(session);
       if (session.sessionId || savingSources.has(mounted.file)) {
         session.sessionId ||= await savingSources.get(mounted.file);
-        if (!await sessionStore.updateConfig(session.sessionId, config)) return;
+        await sessionStore.updateConfig(session.sessionId, config);
       } else {
         const pending = sessionStore.createStudy(mounted.file, config);
         savingSources.set(mounted.file, pending);
@@ -939,6 +1025,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
         fromLauncher: !(sourceFile instanceof Blob) && sourceFile.url === '/local/h5ad',
         participantsOnly,
         sessionId: saved?.id ?? (last?.file === sourceFile ? last.session?.sessionId : null),
+        cleared: !saved && last?.file === sourceFile && last.session?.cleared,
         restoredRuns: saved?.runs || [],
         exportH5ad: (runs, progress, signal) => exportH5ad(sourceFile, runs, progress, signal),
         close: () => current.close(),
@@ -990,7 +1077,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
       if (saved) throw e;
     }
   }
-  async function viewStored(saved) {
+  async function viewStored(saved, commit) {
     const client = worker, sourceFile = file;
     if (!client || !schema?.storedGsea?.length) return;
     const recovery = reportSessions.get(sourceFile) || {
@@ -999,7 +1086,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
     reportSessions.set(sourceFile, recovery);
     const saveSelection = (view) => {
       recovery.view = view;
-      if (recovery.sessionId) {
+      if (commit && recovery.sessionId && !recovery.cleared) {
         sessionStore.saveView(recovery.sessionId, view)
           .catch(e => onSessionError('Could not save the selected GSEA result. ' + e.message, recovery));
       }
@@ -1007,7 +1094,10 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
     const opened = await openStored(schema.name, schema.storedGsea, id => readStoredResult(client, id),
       {view: recovery.view, onViewChange: saveSelection});
     if (!opened) throw Error('The saved GSEA result table could not be opened.');
-    if (!sessionStore || client !== worker) return;
+    if (!commit || client !== worker) return;
+    onResultsStudy(recovery);
+    last = null;
+    if (!sessionStore || recovery.cleared) return;
     try {
       if (!recovery.sessionId) {
         onSessionSaving(recovery);
@@ -1021,7 +1111,8 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
       onSessionError('The browser could not save this results file for refresh. ' + e.message, recovery);
     }
   }
-  ui.openStored.onclick = () => void viewStored(null).catch(e => error(e.message));
+  ui.openStored.onclick = () => void viewStored(null, ui.useStored.hidden).catch(e => error(e.message));
+  ui.useStored.onclick = () => void viewStored(null, true).catch(e => error(e.message));
   ui.participants.onclick = event => void build(event, null, true);
   ui.form.addEventListener('submit', build);
   ui.close.onclick = ui.cancel.onclick = dismiss;
@@ -1031,12 +1122,12 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
   });
   ui.replace.onclick = showPick;
   ui.file.onchange = () => {
-    if (ui.file.files.length) void inspect(ui.file.files[0]);
+    if (ui.file.files.length) chooseFile(ui.file.files[0]);
   };
   ui.pick.addEventListener('dragover', (e) => e.preventDefault());
   ui.pick.addEventListener('drop', (e) => {
     e.preventDefault();
-    if (e.dataTransfer.files.length) void inspect(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files.length) chooseFile(e.dataTransfer.files[0]);
   });
   ui.visit.onchange = () => void loadLevels();
   ui.baseline.onchange = ui.followup.onchange = setReady;
@@ -1089,8 +1180,8 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
   };
   return {
     open,
-    async restore(saved) {
-      if (!saved || !await sessionStore.matchesLauncher(saved, window.SCTRIAL_LOCAL)) return false;
+    async restore(saved, fromPicker = false) {
+      if (!saved || (saved.source.kind === 'launcher' && !await sessionStore.matchesLauncher(saved.source, window.SCTRIAL_LOCAL))) return false;
       const source = saved.source.kind === 'launcher'
         ? {...window.SCTRIAL_LOCAL.file, session: window.SCTRIAL_LOCAL.session} : saved.source;
       try {
@@ -1103,7 +1194,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
         if (saved.config.mode === 'resultsOnly') {
           if (!schema.storedGsea?.length) throw Error('This study has no stored GSEA results.');
           ui.openStored.focus({preventScroll: true});
-          await viewStored(saved);
+          await viewStored(saved, true);
           return true;
         }
         const participantsOnly = saved.config.mode === 'participantsOnly';
@@ -1111,7 +1202,8 @@ export function setupImporter({ onStudy, onParticipantStudy, onLibraryChange, on
           throw Error(ui.error.textContent || 'The saved study mapping could not be restored.');
         return Boolean(await build(null, saved, participantsOnly));
       } catch (error) {
-        dismiss();
+        if (fromPicker && dialog.open) showPick();
+        else dismiss();
         throw error;
       }
     },

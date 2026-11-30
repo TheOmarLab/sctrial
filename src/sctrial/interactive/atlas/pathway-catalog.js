@@ -64,12 +64,16 @@ export function parseGMT(text, { source = 'Local GMT', idPrefix = 'local' } = {}
   return sets;
 }
 
+export async function collectionDigest(bytes) {
+  if (!globalThis.crypto?.subtle) return null;
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  return Array.from(digest, n => n.toString(16).padStart(2, '0')).join('');
+}
+
 async function verify(bytes, entry) {
   if (bytes.byteLength !== entry.bytes) return false;
-  if (!globalThis.crypto?.subtle) return true;
-  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
-  const hex = Array.from(digest, (n) => n.toString(16).padStart(2, '0')).join('');
-  return hex === entry.sha256;
+  const digest = await collectionDigest(bytes);
+  return digest == null || digest === entry.sha256;
 }
 
 async function loadBytes(entry, signal) {

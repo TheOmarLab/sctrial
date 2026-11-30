@@ -1,9 +1,10 @@
 import { contrastFieldsMarkup, createContrastForm } from './gsea-contrast-form.js';
+import { nominalMethod, reportedNominal, permutationDetails } from './gsea-statistics.js';
 import { groupSavedContrasts } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 import { createGseaProgress } from './import-progress.js';
 import { getRecordCurve } from './preranked-gsea.js';
-import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
+import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, collectionDigest, loadCollection, parseGMT } from './pathway-catalog.js';
 
 const format = new Intl.NumberFormat('en-US');
 const pageSize = 25;
@@ -30,10 +31,6 @@ function button(text, className) {
   b.type = 'button';
   return b;
 }
-function nominal(row) {
-  if (row.pValue === 0 && row.nominalDenominator > 0) return '0 / ' + count(row.nominalDenominator);
-  return probability(row.pValue);
-}
 function tsvValue(value) {
   if (value == null) return '';
   if (typeof value === 'number') return finite(value) ? String(value) : '';
@@ -59,7 +56,10 @@ function download(result, context, collection) {
     'reference_participants',
     'comparison_participants',
     'collection',
+    'collection_release',
+    'collection_sha256',
     'null_model',
+    'nominal_method',
     'requested_permutations',
     'executed_permutations',
     'exact',
@@ -82,9 +82,14 @@ function download(result, context, collection) {
     'ES',
     'NES',
     'nominal_p',
+    'sampled_tail_fraction',
     'nominal_hits',
     'nominal_denominator',
     'FDR',
+    'fdr_null_hits',
+    'fdr_null_denominator',
+    'fdr_observed_hits',
+    'fdr_observed_denominator',
     'peak_rank',
     'leading_edge'
   ];
@@ -103,7 +108,10 @@ function download(result, context, collection) {
     contrast.participantCounts?.reference ?? contrast.participants,
     contrast.participantCounts?.comparison ?? contrast.participants,
     collection,
+    context.collectionRelease,
+    context.collectionSha256,
     params.nullModel,
+    nominalMethod(params),
     params.requestedPermutations ?? params.permutations,
     params.permutations,
     Boolean(params.exact),
@@ -120,7 +128,8 @@ function download(result, context, collection) {
     contrast.method
   ];
   const lines = [header.join('\t')];
-  for (const row of result.rows)
+  for (const row of result.rows) {
+    const nominal = reportedNominal(row, params);
     lines.push(
       [
         ...prefix,
@@ -131,16 +140,22 @@ function download(result, context, collection) {
         row.sourceSize,
         row.es,
         row.nes,
-        row.pValue,
+        nominal.legacy ? null : nominal.value,
+        nominal.legacy ? nominal.value : null,
         row.nominalHits,
         row.nominalDenominator,
         row.fdr,
+        row.fdrNullHits,
+        row.fdrNullDenominator,
+        row.fdrObservedHits,
+        row.fdrObservedDenominator,
         row.peakRank,
         row.leadingEdge?.join(';')
       ]
         .map(tsvValue)
         .join('\t')
     );
+  }
   const url = URL.createObjectURL(
     new Blob([lines.join('\n') + '\n'], { type: 'text/tab-separated-values;charset=utf-8' })
   );
@@ -579,7 +594,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       id: 'gsea-' + (crypto.randomUUID?.() || Array.from(crypto.getRandomValues(new Uint32Array(4)), n =>
         n.toString(16).padStart(8, '0')).join('')),
       completedAt: new Date().toISOString(),
-      engineVersion: 'sctrial-atlas-gsea/1',
+      engineVersion: 'sctrial-atlas-gsea/2',
       origin: 'computed',
       label,
       studyTitle,
@@ -597,7 +612,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       collectionLabel: choiceLabel,
       collectionRelease: id === 'previous' ? previousCollection.release : official ? MSIGDB_RELEASE : null,
       collectionUrl: official?.url,
-      collectionSha256: official?.sha256,
+      collectionSha256: args.collectionSha256 ?? official?.sha256,
       parameters: { ...completed.parameters, nullModel: args.nullModel, requestedSeed: args.seed },
       contrast: completed.contrast,
       audit: completed.audit,
@@ -740,10 +755,12 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     const title = elem('h4', friendly(row.label));
     title.title = row.label;
     const facts = elem('dl', null, 'gs-facts');
+    const nominal = reportedNominal(row, record.parameters);
     for (const [key, value] of [
       ['NES', signed(row.nes)],
-      ['FDR', probability(row.fdr)],
-      ['Nominal P', nominal(row)],
+      ['Estimated FDR', probability(row.fdr)],
+      [nominal.label, probability(nominal.value)],
+      ...permutationDetails(row, record.parameters),
       ['Matched genes', count(row.matchedSize) + ' / ' + count(row.sourceSize)]
     ]) {
       const item = elem('div');
@@ -776,16 +793,14 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     if (token === detailGeneration) ui.detail.append(edge);
   }
   function pathways() {
-    const ref = record.contrastSpec?.reference ?? record.visits[0],
-      comp = record.contrastSpec?.comparison ?? record.visits[1];
     const sorted = result.rows.filter((row) => finite(row.nes)).sort(byScore);
     const max = Math.abs(sorted[0]?.nes) || 1;
     const sections = [
-      [-1, ref],
-      [1, comp]
-    ].map(([sign, visit]) => {
+      [-1, 'Lower end of the ranking'],
+      [1, 'Upper end of the ranking']
+    ].map(([sign, heading]) => {
       const section = elem('section', null, 'gs-side ' + (sign > 0 ? 'gs-positive' : 'gs-negative'));
-      section.append(elem('h4', 'Toward ' + visit));
+      section.append(elem('h4', heading));
       const top = sorted.filter((row) => Math.sign(row.nes) === sign).slice(0, 5);
       if (!top.length)
         section.append(elem('p', 'No pathways with a ' + (sign > 0 ? 'positive' : 'negative') + ' NES.'));
@@ -868,12 +883,9 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       p.nullModel === 'paired' ? 'Within-participant level swaps' :
       p.nullModel === 'independent' ? 'Participant group-label permutations' : 'Size-matched gene-set permutations';
     ui.method.textContent =
-      (c.method || 'Genes are ranked by mean within-participant change in population-specific expression.') +
-      ' Positive NES indicates enrichment toward higher expression at ' +
-      post +
-      '. Negative NES indicates enrichment toward higher expression at ' +
-      pre +
-      '. ' +
+      (c.method || 'Rank metric unreported.') +
+      ' Positive NES indicates enrichment toward the upper end of the ' + post + ' − ' + pre +
+      ' ranking. Negative NES indicates enrichment toward the lower end. ' +
       method +
       ' supplied ' +
       count(p.permutations) +
@@ -881,6 +893,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       ' The enrichment weight exponent was ' +
       p.weight +
       '. FDR is estimated separately by NES sign over the tested gene sets in this scope and contrast.' +
+      (p.nominalMethod === 'same-sign-plus-one' ? ' Nominal P adds one to the exceedance count and to the number of same-sign sampled gene sets.' : '') +
       (p.seed != null ? ' Random seed ' + p.seed + '.' : '');
     if (record.analysisScope === 'overall')
       ui.method.textContent += ' Overall pools cells within each participant and contrast level.';
@@ -958,12 +971,14 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       workProgress.update('Reading gene set definitions…');
       dialog.scrollTop = 0;
       ui.run.focus({ preventScroll: true });
-      let library;
+      let library, localDigest;
       if (id === 'previous') library = previousCollection.sets;
       else if (active) library = context.library;
       else if (id === 'local') {
         const file = ui.localFile.files[0];
-        library = parseGMT(await file.text(), { source: 'Local GMT · ' + file.name, idPrefix: 'local' });
+        const bytes = await file.arrayBuffer();
+        localDigest = await collectionDigest(bytes);
+        library = parseGMT(new TextDecoder().decode(bytes), { source: 'Local GMT · ' + file.name, idPrefix: 'local' });
         if (!library.length) throw Error('The local GMT contains no gene sets.');
       } else library = await loadCollection(id, { signal: controller.signal });
       if (controller.signal.aborted) return;
@@ -980,6 +995,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         fieldScope: context.fieldScope,
         sets: library,
         collectionLabel: choiceLabel,
+        collectionSha256: localDigest,
         collectionId: id === 'previous' ? previousCollection.id : id,
         nullModel: ui.model.value,
         permutations: ui.permutations.valueAsNumber,

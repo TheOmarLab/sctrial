@@ -23,11 +23,11 @@
   background: #28434a; outline: 1px solid #709c99;
 }
 :is(.mv-legend,.map-color-key) .mv-swatch { width: 12px; height: 12px; border: 1px solid #b7cace66; border-radius: 3px; flex: none; }
-.map-color-key summary { color: #b3efda; cursor: pointer; }
-.map-color-key details > div {
-  position: absolute; bottom: 100%; inset-inline-start: 8px; z-index: 4; background: #162830;
+:is(.map-color-key,.mv-legend,.mv-plot-key) summary { color: #b3efda; cursor: pointer; }
+:is(.map-color-key,.mv-legend,.mv-plot-key) details > div {
+  background: #162830; margin-top: 6px;
   border: 1px solid #4e7176; padding: 10px; border-radius: 6px;
-  display: flex; flex-wrap: wrap; gap: 8px; max-width: min(620px, 95%); max-height: 32vh; overflow: auto;
+  display: flex; flex-wrap: wrap; gap: 8px; max-width: 100%; max-height: 32vh; overflow: auto;
 }
 .map-axis-readout { position: absolute; left: 12px; bottom: 10px; color: #bbced4; font: 550 11px/1.4 var(--sans); pointer-events: none; }
 .field[data-projection='members'] .map-axis-readout { display:none; }
@@ -56,3 +56,14 @@
 @media (max-width: 600px) {
   .map-color-key, .mv-legend:not(:empty) { padding: 6px 9px; gap: 4px 9px; font-size: 13px; }
 }
+
+.map-legend-content { display: flex; flex: 1 1 220px; align-items: center; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+.map-legend-content[hidden] { display: none; }
+.map-legend-content details[open] { flex-basis: 100%; }
+.map-legend-content details > summary { cursor: pointer; }
+:is(.map-color-key,.mv-legend,.mv-plot-key) .map-legend-toggle { margin-inline-start: auto; color: #d5eeea; background: transparent; border: 1px solid #597378; border-radius: 4px; padding: 3px 9px; font: inherit; cursor: pointer; }
+:is(.map-color-key,.mv-legend,.mv-plot-key):has(.map-legend-content[hidden]) { padding-block: 2px; }
+.mv-bin-key { width: min(280px, calc(100% - 2em)); margin-inline: 1em; }
+.mv-plot-key .mv-bin-key canvas.mv-colorbar { display: block; width: 100%; height: 12px; box-sizing: content-box; border-inline: 0; }
+.mv-bin-ticks { position: relative; height: 1.55em; color: #e3efef; font-size: 12px; }
+.mv-bin-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }

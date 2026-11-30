@@ -43,7 +43,7 @@
       }
       // A specimen may contain other populations but no observations in the selected one.
       if (!visits.has(obs.visit)) visits.set(obs.visit, null);
-      if (obs.population === population && obs.cells > 0) visits.set(obs.visit, obs);
+      if (obs.population === population) visits.set(obs.visit, obs);
     }
     return index;
   }
@@ -51,6 +51,7 @@
   function status(entry, featureId) {
     if (entry === undefined) return ['no', 'No specimen recorded'];
     if (entry === null) return ['partial', 'Population unobserved'];
+    if (!entry.cells && !Number.isFinite(entry.scores[featureId])) return ['partial', 'Population unobserved'];
     if (!Number.isFinite(entry.scores[featureId])) return ['unmeasured', 'Score unmeasured'];
     return ['yes', 'Score measured'];
   }

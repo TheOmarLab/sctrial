@@ -526,15 +526,7 @@
   color: #bdcfd4;
   font: 11px/1.35 var(--sans);
 }
-.mv-colorbar {
-  width: 62px;
-  height: 6px;
-  border-radius: 2px;
-  background: linear-gradient(90deg, #15222d, #47b796, #5cf4c0);
-}
-.mv-colorbar[data-scale='change'] {
-  background: linear-gradient(90deg, #b08cfc, #15222d, #5cf4c0);
-}
+
 .mv-plot-key b {
   font-weight: 500;
 }

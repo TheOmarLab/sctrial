@@ -64,12 +64,12 @@ def test_weighted_prerank_signed_normalization_and_pooled_fdr(weight):
       if (JSON.stringify(result.rows) !== JSON.stringify(repeat.rows)) throw Error('Set-order dependence');
       const rows = result.rows;
       const fixed = new Map(Object.entries(nulls).map(([k, values]) => [Number(k), values]));
-      api.finishGsea(rows, fixed);
+      api.finishGsea(rows, fixed, {includeObserved:true});
       const example = rows.find(r => r.es < 0) || rows[0];
       // A null with no same-sign draws cannot normalize the observed ES.
       fixed.set('oneSign', fixed.get(example.nullKey).filter(v => (v<0)!==(example.es<0)));
       const invalid = {...example, nullKey:'oneSign'};
-      const extra = api.finishGsea([...rows.map(r=>({...r})), invalid], fixed);
+      const extra = api.finishGsea([...rows.map(r=>({...r})), invalid], fixed, {includeObserved:true});
       const details = sets.map(s => {
         const x=api.gseaCurve(ranking,s, {weight});
         return {label:s.label,runningAtPeak:x.running[x.peakRank-1], end:x.running.at(-1)};
@@ -106,7 +106,10 @@ def test_weighted_prerank_signed_normalization_and_pooled_fdr(weight):
         nes = running[peak] / np.abs(same_sign).mean()
         ref_nes.append(nes)
         np.testing.assert_allclose(got["nes"], nes, atol=1e-11)
-        np.testing.assert_allclose(got["pValue"], (np.abs(same_sign) >= abs(running[peak])).mean())
+        hits = (np.abs(same_sign) >= abs(running[peak])).sum()
+        assert got["nominalHits"] == hits
+        assert got["nominalDenominator"] == len(same_sign)
+        np.testing.assert_allclose(got["pValue"], (hits + 1) / (len(same_sign) + 1))
     ref_nes, pooled = np.array(ref_nes), np.array(pooled)
     assert (ref_nes < 0).any() and (ref_nes > 0).any()
     for s, nes in zip(sets, ref_nes):

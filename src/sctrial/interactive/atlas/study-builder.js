@@ -436,7 +436,7 @@ function encodePoints(config, cells, panel, captures, signals, maxima) {
     for (let f = 0; f < nFeatures; f++) {
       const value = signals[i * nFeatures + f],
         fraction = maxima[f] ? value / maxima[f] : 0;
-      view.setUint8(pos + valueOffset + f, Math.round(255 * fraction));
+      view.setUint8(pos + valueOffset + f, fraction > 0 ? Math.max(1, Math.round(255 * fraction)) : 0);
       recordBin(f, fraction, pooled, stratum);
     }
   }
@@ -677,10 +677,14 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
   onProgress('Preparing cell coordinates and visit comparisons…');
   const { map, points } = encodePoints(config, cells, panel, captures, signals, maxima);
   const { groups, paired } = summarizeGroups(cells, panel, captures);
-  const label = embeddingName(config.embedding);
-  map.axisLabels = config.embedding ? [label + ' 1', label + ' 2'] : [...config.axisGenes];
+  const source = reader.schema.coordinateSources?.find(s => s.key === config.embedding);
+  const measuredAxes = source && !source.recognized;
+  const label = measuredAxes ? source.key : embeddingName(config.embedding);
+  map.axisLabels = !config.embedding ? [...config.axisGenes] : measuredAxes
+    ? source.axes || [source.key + ' column 1', source.key + ' column 2'] : [label + ' 1', label + ' 2'];
   const unit = normalizationUnits[config.normalization];
   if (!config.embedding) map.coordinateUnit = unit;
+  else if (source?.unit || measuredAxes) map.coordinateUnit = source.unit || 'stored values';
   const study = {
     title: String(config.title || reader.schema.name || 'Uploaded H5AD').replace(/\.h5ad$/i, ''),
     uploaded: true,
@@ -696,7 +700,9 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
     participants: cells.people ? cells.participantIds.size : null,
     samples: null,
     embeddingLabel: label,
-    embedding: config.embedding
+    embedding: measuredAxes
+      ? 'The map displays ' + map.axisLabels.join(' and ') + ' from obsm/' + source.key + ' (' + map.coordinateUnit + ').'
+      : config.embedding
       ? 'The map uses the first two coordinates of ' + config.embedding + ' stored in the H5AD.'
       : 'The map shows measured ' +
         config.axisGenes[0] +
@@ -833,7 +839,7 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
     for (let i = 0; i < n; i++) {
       const arm = cells.armCodes[i], visit = cells.visitCodes[i], pop = cells.popCodes[i];
       const fraction = peak[0] ? data[i] / peak[0] : 0;
-      values[i] = Math.round(255 * fraction);
+      values[i] = fraction > 0 ? Math.max(1, Math.round(255 * fraction)) : 0;
       recordBin(0, fraction, strata[0][visit].populations.get(pop), arm ? strata[arm][visit].populations.get(pop) : null);
     }
     const { groups: result } = summarizeGroups(cells, measured, strata, true);
@@ -844,7 +850,11 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
   const resolveRanking = rankingOptions(reader, config, cells, facets);
   return {
     rankGenes, measure, scopedMembers,
-    readMapSignal: async (feature) => (await measure(feature)).exactValues,
+    async readMapSignal(feature) {
+      const index = panel.features.findIndex(f => f.id === feature.id);
+      if (index < 0) return (await measure(feature)).exactValues;
+      return Float64Array.from({length: n}, (_, row) => signals[row * panel.features.length + index]);
+    },
     ...facets,
     pairedRanking: async (options, report = () => {}) =>
       pairedGeneRanking(reader, config, cells, variables, unit, await resolveRanking(options), report, moments?.totals),

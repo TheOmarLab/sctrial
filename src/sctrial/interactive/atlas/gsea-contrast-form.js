@@ -4,7 +4,7 @@ export const contrastFieldsMarkup = `
   <div class="gs-contrast">
     <label>Contrast field<select data-gs="contrastField"></select></label>
     <label><span data-gs="referenceLabel">Reference level</span><select data-gs="referenceLevel"></select></label>
-    <button type="button" data-gs="reverse" aria-label="Swap reference and comparison">Swap</button>
+    <button type="button" data-gs="reverse">Swap</button>
     <label><span data-gs="comparisonLabel">Comparison level</span><select data-gs="comparisonLevel"></select></label>
     <label data-gs="visitField">At visit<select data-gs="atVisit"></select></label>
     <label data-gs="armField"><span data-gs="armLabel">Arm filter</span><select data-gs="arm"></select></label>
@@ -71,9 +71,10 @@ export function createContrastForm(ui, onChange) {
     ui.model.value = conditional ? 'preranked' : spec.design;
     const repeat = spec.design === 'paired';
     ui.designHint.textContent = error || (!ready ? 'Reading observed levels…' :
-      'Positive NES favors ' + spec.comparison + '. Negative NES favors ' + spec.reference + '. ' +
-      (repeat ? 'Each included participant contributes measurements at both levels.'
-        : 'Each participant contributes to one group at the selected visit.'));
+      'Positive NES indicates enrichment toward the upper end of the ' + spec.comparison + ' − ' + spec.reference +
+      ' ranking. Negative NES indicates enrichment toward the lower end. ' +
+      (repeat ? 'Genes are ranked by the mean within-participant change in expression.'
+        : 'Genes are ranked by the difference in group means of participant-specific mean expression at the selected visit.'));
   }
   function notify(restoring = false) {
     render();

@@ -231,13 +231,17 @@ def test_h5ad_without_recorded_visits_opens_and_restores_participant_analyses(
         page.locator("#participantSearch").fill("pct_counts_mt")
         page.locator("#participantFeatureForm button").click()
 
-        def verify_measurements():
+        def verify_measurements(selected_outcome):
             dialog = comparison_settings(frame)
             expect(dialog.get_by_role("combobox", name="Study design")).to_have_value("observe")
             expect(dialog.locator("[data-setting=visit] option:checked")).to_have_text(
                 "Visit not mapped"
             )
-            expect(dialog.locator("[data-setting=feature] option")).to_contain_text("pct_counts_mt")
+            outcome = dialog.get_by_role("combobox", name="Outcome")
+            expect(outcome.locator("option")).to_have_count(2)
+            assert set(outcome.locator("option").all_text_contents()) == {"Captured cells", "pct_counts_mt"}
+            expect(outcome.locator("option:checked")).to_have_text(selected_outcome)
+            outcome.select_option(label="pct_counts_mt")
             dialog.get_by_role("button", name="Apply changes").click()
             menu_action(frame, "File", "Export results…")
             with page.expect_download() as event:
@@ -251,13 +255,13 @@ def test_h5ad_without_recorded_visits_opens_and_restores_participant_analyses(
                 assert int(row["cells"]) == expected["size"]
                 assert float(row["pct_counts_mt"]) == pytest.approx(expected["mean"], rel=2e-6)
 
-        verify_measurements()
+        verify_measurements("Captured cells")
         expect(page.locator("#sessionSaveStatus")).to_have_attribute(
             "data-session-state", "saved", timeout=60_000
         )
         page.reload()
         expect(frame.locator("#studyName")).to_contain_text(path.stem, timeout=90_000)
-        verify_measurements()
+        verify_measurements("pct_counts_mt")
         if launcher:
             assert any(
                 method == "GET" and url.startswith("/local/h5ad") and code == 206

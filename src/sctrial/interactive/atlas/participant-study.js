@@ -25,7 +25,7 @@ export async function buildParticipantStudy(state, library, options = {}) {
   progress('Reading participant, visit and population measurements…');
   const result = await library.request('participantStudy', {
     features: features.map(({id, label, kind, members}) => ({id, label, kind, members})),
-    scoreColumns
+    scoreColumns, includeCaptureOutcome: options.includeCaptureOutcome === true
   }, progress);
   if (library.sessionId) result.studyId = library.sessionId;
   return result;

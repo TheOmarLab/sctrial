@@ -623,6 +623,11 @@ export async function openH5ad(source) {
       nVars: vectorLength(frameIndex(varFrame)),
       obsColumns,
       embeddings: [...maps.keys()],
+      coordinateSources: [...maps].map(([key, info]) => {
+        const units = attribute(info.node || info.layout.node, 'units') ?? attribute(info.node || info.layout.node, 'unit');
+        return { key, axes: info.cols || null, unit: typeof units === 'string' ? units : null,
+          recognized: /^(?:X_)?(?:umap|tsne|pca|diffmap|phate|spatial)(?:$|[_-])/i.test(key) };
+      }),
       layers: [...matrices.values()].map((s) => s.meta)
     };
     const legacy = optional(obs, '__categories');

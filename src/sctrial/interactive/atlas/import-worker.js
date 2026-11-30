@@ -30,7 +30,10 @@ self.onmessage = ({ data }) => {
       } else if (type === 'storedGseaCurve') {
         if (!reader) throw Error('Open an H5AD before loading its enrichment curve.');
         result = reader.readStoredGseaCurve(data.resultId, data.rowId);
-        if (result) transfer.push(result.running.buffer, result.hits.buffer);
+        if (result) {
+          transfer.push(result.running.buffer);
+          if (result.hits) transfer.push(result.hits.buffer);
+        }
       } else if (type === 'levels') {
         const values = await reader.readColumn(data.name);
         result = [...new Set(values.filter((v) => v !== null && v !== ''))];

@@ -146,10 +146,10 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
                         row["reference_visit"] + " → " + row["comparison_visit"]
                     )
                     expect(chart.locator(".ep-contrast")).to_contain_text(
-                        "Positive NES favors " + row["comparison_visit"]
+                        f"Positive NES · upper end of the {row['comparison_visit']} − {row['reference_visit']} ranking"
                     )
                     expect(chart.locator(".ep-contrast")).to_contain_text(
-                        "Negative NES favors " + row["reference_visit"]
+                        "Negative NES · lower end"
                     )
                     assert json.loads(selector.input_value())[1:] == [run, term]
                     if mode == "Running ES":
@@ -175,8 +175,11 @@ def test_reverse_visit_contrast_and_study_group_in_all_plots(chromium_browser, t
                     panel = chart.locator(f'[data-ep-panel="{run}"]')
                     row = tables[run][term]
                     key = panel.locator(".ep-panel-direction")
-                    expect(key).to_contain_text("favors " + row["comparison_visit"])
-                    expect(key).to_contain_text("Negative favors " + row["reference_visit"])
+                    expect(key).to_contain_text(
+                        f"{row['comparison_visit']} − {row['reference_visit']} ranking"
+                    )
+                    expect(key).to_contain_text("toward the upper end")
+                    expect(key).to_contain_text("Negative toward the lower end")
                     expect(panel.locator(".ep-panel-name")).to_have_text(
                         row["comparison_visit"] + " − " + row["reference_visit"]
                     )

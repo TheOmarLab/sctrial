@@ -143,7 +143,7 @@ With this branch installed, open a file directly or launch without a filename to
 python -m sctrial.interactive study.h5ad
 ```
 
-The [downloadable atlas](design/interactive-mode/sctrial-interactive-preview.html?raw=true) also reads H5AD files locally. For participant-summary CSVs and fitted contrasts from the Python launcher, open **Study overview** and select **Participant worksheet**. It opens in a separate tab. [Atlas guide](design/interactive-mode/sctrial-interactive-plan.md)
+The [downloadable atlas](design/interactive-mode/sctrial-interactive-preview.html?raw=true) also reads H5AD files locally. Open **Participants** in the atlas to fit paired changes and between-arm contrasts, including difference-in-differences, or to open participant-summary CSVs. [Atlas guide](design/interactive-mode/sctrial-interactive-plan.md)
 
 ## Supported Study Designs & Datasets
 

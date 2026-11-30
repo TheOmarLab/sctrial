@@ -5396,6 +5396,8 @@ body[data-mode='atlas'] .source-led {
   [data-embedded-worksheet] .workspace-tools .tool-icon[data-action="export"] { display: inline-flex; }
 }
 
+[data-embedded-worksheet] .pe-person { color: #acecdd; }
+
     </style>
   </head>
   <body data-mode="atlas">
@@ -5440,7 +5442,7 @@ body[data-mode='atlas'] .source-led {
       </header>
       <div class="workspace-tools">
         <div class="document-tabs">
-          <div id="sheetList" aria-label="Analysis documents"></div>
+          <div id="sheetList"></div>
           <button type="button" id="newSheet" aria-label="New analysis" title="New analysis">
             <svg
               viewBox="0 0 20 20"
@@ -5525,6 +5527,7 @@ body[data-mode='atlas'] .source-led {
   'use strict';
 
   const required = ['participant', 'arm', 'visit', 'population', 'cells'];
+  const captureFields = ['specimen:total_cells', 'specimen:observation_status'];
   const maxRows = 50000;
   const maxFeatures = 32;
   const maxBytes = 8 * 1024 * 1024;
@@ -5549,15 +5552,16 @@ body[data-mode='atlas'] .source-led {
   };
 
   function featureColumn(header, index) {
+    const fraction = header.toLowerCase() === 'fraction:cell fraction';
     const match = /^(gene|pathway|module):(.*)$/i.exec(header);
     const kind = match ? match[1].toLowerCase() : 'score';
-    const label = match ? match[2].trim() : header;
+    const label = fraction ? 'Cell fraction' : match ? match[2].trim() : header;
     if (!label) throw new Error('Add a name after the molecular prefix in “' + header + '”.');
     return {
       id: 'score_' + (index + 1),
       kind,
       label,
-      unit: units[kind],
+      unit: fraction ? 'Percentage of captured cells' : units[kind],
       inputName: header,
       inputSource: 'csv',
       index,
@@ -5574,7 +5578,7 @@ body[data-mode='atlas'] .source-led {
 
     function endField() {
       fields.push(field);
-      if (fields.length > required.length + maxFeatures) {
+      if (fields.length > required.length + captureFields.length + maxFeatures) {
         throw new Error(
           'Row ' + start + ' has too many fields. Include up to ' + maxFeatures + ' score columns.',
         );
@@ -5637,7 +5641,8 @@ body[data-mode='atlas'] .source-led {
       populations = new Set();
     const keys = new Set(),
       observations = [];
-    let positions, features, columnCount;
+    const specimenTotals = new Map();
+    let positions, features, columnCount, hasCapture;
 
     function readHeader(fields, line) {
       const headers = fields.map((value) => fieldLabel(value, 'column name', line));
@@ -5646,9 +5651,11 @@ body[data-mode='atlas'] .source-led {
         throw new Error('The header has duplicate column names. Give each column a unique name.');
       const missing = required.filter((name) => !names.includes(name));
       if (missing.length) throw new Error('Add the required CSV columns ' + missing.join(', ') + '.');
-      positions = Object.fromEntries(required.map((name) => [name, names.indexOf(name)]));
+      hasCapture = captureFields.every(name => names.includes(name));
+      const metadata = hasCapture ? [...required, ...captureFields] : required;
+      positions = Object.fromEntries(metadata.map(name => [name, names.indexOf(name)]));
       features = headers.flatMap((label, index) =>
-        required.includes(names[index]) ? [] : [featureColumn(label, index)],
+        metadata.includes(names[index]) ? [] : [featureColumn(label, index)],
       );
       const duplicateNames = new Set(
         features
@@ -5658,6 +5665,8 @@ body[data-mode='atlas'] .source-led {
       for (const feature of features) {
         if (duplicateNames.has(feature.label)) feature.label = feature.inputName;
       }
+      if (features.length > maxFeatures)
+        throw new Error('Include up to ' + maxFeatures + ' score columns.');
       if (!features.length)
         throw new Error('Include at least one numeric score column after the study fields.');
       columnCount = fields.length;
@@ -5697,10 +5706,25 @@ body[data-mode='atlas'] .source-led {
       }
       const countText = fields[positions.cells].trim();
       const cells = Number(countText);
-      if (!decimal.test(countText) || !Number.isSafeInteger(cells) || cells < 1) {
+      if (!decimal.test(countText) || !Number.isSafeInteger(cells) || cells < 0) {
         throw new Error(
-          'Row ' + line + ' requires a positive whole cell count. Omit rows with no observed cells.',
+          'Row ' + line + ' requires a nonnegative whole population cell count. Omit visits with no specimen.',
         );
+      }
+      let totalCells = null;
+      const observationStatus = cells ? 'observed' : 'zero_population_cells';
+      if (hasCapture) {
+        const status = fields[positions[captureFields[1]]].trim();
+        if (status !== observationStatus)
+          throw new Error('Row ' + line + ' has an observation status inconsistent with the population cell count.');
+        const total = fields[positions[captureFields[0]]].trim();
+        totalCells = Number(total);
+        if (!decimal.test(total) || !Number.isSafeInteger(totalCells) || totalCells <= 0 || cells > totalCells)
+          throw new Error('Row ' + line + ' requires a positive specimen total at least as large as its population count.');
+        const specimen = JSON.stringify([id, visit]);
+        if (specimenTotals.has(specimen) && specimenTotals.get(specimen) !== totalCells)
+          throw new Error('Row ' + line + ' has a different total cell count for the same specimen.');
+        specimenTotals.set(specimen, totalCells);
       }
       const scores = {};
       for (const feature of features) {
@@ -5715,13 +5739,35 @@ body[data-mode='atlas'] .source-led {
             'Row ' + line + ' requires a finite number or an empty field in “' + feature.label + '”.',
           );
         }
+        const fraction = feature.inputName.toLowerCase() === 'fraction:cell fraction' ||
+          (!hasCapture && feature.inputName === 'Cell fraction');
+        if (!cells && (!fraction || score !== 0))
+          throw new Error('Row ' + line + ' has no population cells. Only a measured zero cell fraction may have a value.');
+        if (feature.inputName.toLowerCase() === 'fraction:cell fraction') {
+          if (score < 0 || score > 100)
+            throw new Error('Row ' + line + ' requires a cell fraction between 0 and 100 percent.');
+          if (totalCells != null) {
+            const [mantissa, exponent] = value.toLowerCase().split('e');
+            const digits = mantissa.split('.')[1]?.length || 0;
+            const rounding = 0.5 * 10 ** (Number(exponent || 0) - digits);
+            const expected = 100 * cells / totalCells;
+            if (Math.abs(score - expected) > rounding + 4 * Number.EPSILON * Math.max(expected, score))
+              throw new Error('Row ' + line + ' has a cell fraction inconsistent with its population and specimen counts.');
+          }
+        }
         scores[feature.id] = score;
       }
+      // Older worksheet exports recorded a zero fraction, but omitted the specimen total.
+      const legacyZero = !cells && !hasCapture &&
+        features.some(f => f.inputName === 'Cell fraction' && scores[f.id] === 0);
+      if (!cells && !hasCapture && !legacyZero)
+        throw new Error('Row ' + line + ' has no measured population cells or recorded cell fraction.');
       keys.add(key);
       people.set(id, arm);
       visits.add(visit);
       populations.add(population);
-      observations.push({ id, arm, visit, population, cells, scores });
+      observations.push({ id, arm, visit, population, cells, scores,
+        ...(hasCapture ? {observationStatus, totalCells} : {}) });
     }
 
     parseRows(text.replace(/^\uFEFF/, ''), (fields, line) => {
@@ -5830,7 +5876,7 @@ body[data-mode='atlas'] .source-led {
       }
       // A specimen may contain other populations but no observations in the selected one.
       if (!visits.has(obs.visit)) visits.set(obs.visit, null);
-      if (obs.population === population && obs.cells > 0) visits.set(obs.visit, obs);
+      if (obs.population === population) visits.set(obs.visit, obs);
     }
     return index;
   }
@@ -5838,6 +5884,7 @@ body[data-mode='atlas'] .source-led {
   function status(entry, featureId) {
     if (entry === undefined) return ['no', 'No specimen recorded'];
     if (entry === null) return ['partial', 'Population unobserved'];
+    if (!entry.cells && !Number.isFinite(entry.scores[featureId])) return ['partial', 'Population unobserved'];
     if (!Number.isFinite(entry.scores[featureId])) return ['unmeasured', 'Score unmeasured'];
     return ['yes', 'Score measured'];
   }
@@ -9001,8 +9048,11 @@ body[data-mode='atlas'] .source-led {
   window.createAnalysisSheets = function ({ getSpec, getStudy, onOpen, onRename = () => {}, onChange }) {
     const list = document.getElementById('sheetList');
     const addButton = document.getElementById('newSheet');
-    list.setAttribute('role', 'tablist');
-    list.setAttribute('aria-label', 'Analysis documents');
+    // Each row also contains a menu trigger. Only its tab belongs to the tab list.
+    const tabs = node('div', 'sheet-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Analysis documents');
+    list.before(tabs);
     let papers = [];
     let active = null;
     let defaults;
@@ -9232,6 +9282,10 @@ body[data-mode='atlas'] .source-led {
     }
 
     function markActive() {
+      const tabIds = [...list.querySelectorAll('[role="tab"]')].map(tab => tab.id);
+      tabs.hidden = !tabIds.length;
+      if (tabIds.length) tabs.setAttribute('aria-owns', tabIds.join(' '));
+      else tabs.removeAttribute('aria-owns');
       for (const tab of list.querySelectorAll('[data-sheet-id]')) {
         const selected = tab.dataset.sheetId === String(active?.id);
         tab.tabIndex = selected ? 0 : -1;
@@ -9452,7 +9506,7 @@ body[data-mode='atlas'] .source-led {
         throw Error('The groups, visits, or cell populations differ from the saved study.');
       if (
         !Array.isArray(saved.features) ||
-        (!referenceExample && saved.features.length !== schema.features.length) ||
+        (!referenceExample && schema.source !== 'h5ad' && saved.features.length !== schema.features.length) ||
         !saved.features.every((prior) =>
           schema.features.some(
             (current) =>
@@ -11456,7 +11510,7 @@ body[data-mode='atlas'] .source-led {
     const visits = [...study.visits];
     const arms = [...new Set(study.participants.map((person) => person.arm))];
     const rows = study.observations.filter(
-      (row) => row.cells > 0 && (allowed.has(row.population) || row.population === pooledName),
+      (row) => allowed.has(row.population) || row.population === pooledName,
     );
     const cellDistributions = study.cellDistributions;
     function cellDomain({ featureId }) {
@@ -11509,7 +11563,10 @@ body[data-mode='atlas'] .source-led {
           byVisit.set(row.visit, visit);
         }
         if (allowed.has(row.population)) {
-          visit.totalCells += row.cells;
+          // A scoped fraction export can contain one population and the full specimen total.
+          if (row.totalCells != null) {
+            if (!visit.people.has(row.id)) visit.totalCells += row.totalCells;
+          } else visit.totalCells += row.cells;
           visit.people.add(row.id);
         }
         let group = visit.groups.get(row.population);
@@ -11519,7 +11576,7 @@ body[data-mode='atlas'] .source-led {
         }
         group.count += row.cells;
         // The adapters supply a single row per participant, visit and population.
-        group.participants++;
+        if (row.cells || Number.isFinite(row.scores[featureId])) group.participants++;
         const score = featureId == null ? null : row.scores[featureId];
         if (!Number.isFinite(score)) continue;
         group.values.push(score);
@@ -14319,7 +14376,6 @@ body[data-mode='atlas'] .source-led {
   };
   const color = arm => armColors[armColorIndex(arm)];
   const rowAt = (id, v) => obsByPerson.get(id)?.get(v)?.get(state.population);
-  const rowObserved = (r) => r && r.cells > 0;
   const method = () =>
     synthetic()
       ? study.study.methods[state.design]
@@ -14349,9 +14405,10 @@ body[data-mode='atlas'] .source-led {
     atlas = null;
   }
 
-  function init(next, context = {}) {
-    const sameStudy = embedded && next.studyId && study?.studyId === next.studyId;
+  function init(next, context = {}, sameStudy = false) {
     const previous = sameStudy ? {...state} : null;
+    if (sameStudy && study.visits.length === next.visits.length &&
+        study.visits.every(v => next.visits.includes(v))) next.visits = [...study.visits];
     finish();
     stopPlayback();
     atlas?.destroy();
@@ -14377,7 +14434,8 @@ body[data-mode='atlas'] .source-led {
       if (!at.has(row.visit)) at.set(row.visit, new Map());
       at.get(row.visit).set(row.population, row);
     }
-    const baseline =
+    const mappedBaseline = previous?.baseline ?? context.baseline;
+    const baseline = study.visits.includes(mappedBaseline) ? mappedBaseline :
       study.visits.find((v) =>
         /^(baseline|pre|pretreatment|pre-treatment|day 0|week 0)$/i.test(v.trim()),
       ) || study.visits[0];
@@ -14404,13 +14462,15 @@ body[data-mode='atlas'] .source-led {
       if (study.populations.includes(values.population)) state.population = values.population;
       const outcome = study.features.find(item => item.id === values.feature || item.atlasId === values.feature);
       if (outcome) state.feature = outcome.id;
-      if (study.visits.includes(values.visit)) state.browseVisit = values.browseVisit ?? values.visit;
+      const browseVisit = values.browseVisit ?? values.visit;
+      if (study.visits.includes(browseVisit)) state.browseVisit = browseVisit;
       if (previous) {
         state.view = previous.view;
         state.plotMode = previous.plotMode;
         state.mode = previous.mode;
+        if (arms.includes(previous.atlasArm)) state.atlasArm = previous.atlasArm;
+        if (personById.has(previous.selectedId)) state.selectedId = previous.selectedId;
         if (designs().includes(previous.design)) state.design = previous.design;
-        if (study.visits.includes(previous.baseline)) state.baseline = previous.baseline;
       }
       if (study.visits.includes(values.visit) && (!isLong() || values.visit !== state.baseline))
         state.visit = values.visit;
@@ -14698,7 +14758,7 @@ body[data-mode='atlas'] .source-led {
         const values = visitNames.map((v) => {
           const r = rowAt(p.id, v);
           const score = r?.scores[state.feature];
-          return rowObserved(r) && Number.isFinite(score) ? score : null;
+          return Number.isFinite(score) ? score : null;
         });
         const missing = visitNames.filter((v, i) => values[i] === null);
         return {
@@ -14793,7 +14853,7 @@ body[data-mode='atlas'] .source-led {
     const measured = new Set();
     const id = state.feature;
     for (const row of byPopulation.get(state.population) || []) {
-      if (!active.includes(row.arm) || !rowObserved(row) || !Number.isFinite(row.scores[id]))
+      if (!active.includes(row.arm) || !Number.isFinite(row.scores[id]))
         continue;
       if (!byId.has(row.id)) byId.set(row.id, { id: row.id, arm: row.arm, points: [] });
       measured.add(row.visit);
@@ -14832,11 +14892,9 @@ body[data-mode='atlas'] .source-led {
       const score = r?.scores[state.feature];
       const status = !obsByPerson.get(person.id)?.has(v)
         ? 'No specimen'
-        : !rowObserved(r)
-          ? 'Population absent'
-          : !Number.isFinite(score)
-            ? 'Missing score'
-            : 'Measured';
+        : Number.isFinite(score)
+          ? 'Measured'
+          : !r?.cells ? 'Population absent' : 'Missing score';
       return (
         '<tr><th scope="row">' +
         esc(v) +
@@ -14932,8 +14990,6 @@ body[data-mode='atlas'] .source-led {
       className +
       '" data-configure="' +
       field +
-      '" aria-label="' +
-      esc(label) +
       '" title="' +
       esc(label) +
       '">' +
@@ -14982,7 +15038,7 @@ body[data-mode='atlas'] .source-led {
     const outcome = feature().label;
     return (
       '<header class="ed-heading"><div class="ed-method-line">' +
-      editLink('design', labels[state.design], 'Configure', 'ed-method', 'sliders') +
+      editLink('design', labels[state.design], 'Configure study design', 'ed-method', 'sliders') +
       '<span aria-hidden="true" class="ed-separator">/</span>' +
       editLink('arm', groupName, 'Configure group order', 'ed-contrast') +
       '</div><h1 class="ed-title" aria-label="' +
@@ -15726,27 +15782,31 @@ body[data-mode='atlas'] .source-led {
       ]);
       download('sctrial-results.csv', csv([headers, ...rows]), 'text/csv');
     } else {
+      const populationRows = (byPopulation.get(state.population) || [])
+        .filter((r) => armsIn().includes(r.arm) && datesIn().includes(r.visit));
+      const capture = populationRows.some(r => r.totalCells != null);
       const header = [
         'participant',
         'arm',
         'visit',
         'population',
         'cells',
+        ...(capture ? ['specimen:total_cells', 'specimen:observation_status'] : []),
         ...study.features.map((f) => {
           if (f.inputSource === 'csv' && f.inputName) return f.inputName;
+          if (f.id === 'cell-fraction') return 'fraction:Cell fraction';
           return ['gene', 'pathway', 'module'].includes(f.kind) ? f.kind + ':' + f.label : f.label;
         }),
       ];
-      const rows = (byPopulation.get(state.population) || [])
-        .filter((r) => armsIn().includes(r.arm) && datesIn().includes(r.visit))
-        .map((r) => [
-          r.id,
-          r.arm,
-          r.visit,
-          r.population,
-          r.cells,
-          ...study.features.map((f) => r.scores[f.id]),
-        ]);
+      const rows = populationRows.map((r) => [
+        r.id,
+        r.arm,
+        r.visit,
+        r.population,
+        r.cells,
+        ...(capture ? [r.totalCells, r.observationStatus] : []),
+        ...study.features.map((f) => r.scores[f.id]),
+      ]);
       download('sctrial-participant-summaries.csv', csv([header, ...rows]), 'text/csv');
     }
     toast('Export downloaded');
@@ -16003,6 +16063,8 @@ body[data-mode='atlas'] .source-led {
   }
   function mountWorksheet(next, options) {
     const priorPayload = atlasPayload;
+    const sameStudy = study && study === priorPayload &&
+      options.workspaceId && options.workspaceId === atlasHost.workspaceId;
     atlasPayload = next;
     atlasHost = options;
     restoringWorksheet = true;
@@ -16012,7 +16074,7 @@ body[data-mode='atlas'] .source-led {
         options.workspaceId, next.mapping, next.features, next.participants, [...next.visits].sort(),
         next.populations, next.observations.length,
       ]) : '';
-      init(next, options.context);
+      init(next, options.context, sameStudy);
       if (next !== priorPayload && options.checkpoint) {
         try { restoreCheckpoint(options.checkpoint); }
         catch (error) { toast('The saved worksheet settings could not be restored. ' + error.message); }

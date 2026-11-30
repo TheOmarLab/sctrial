@@ -86,7 +86,7 @@ function matchIndex(rows) {
   }
   return { byName, byAccession };
 }
-function match(row, source, other, indexed, sourceIndex) {
+function match(row, source, other, indexed, sourceIndex, compareDefinitions = false) {
   if (source.id === other.id) return row;
   if (!indexed) return null;
   // A gene-set accession identifies a pathway across named collections.
@@ -95,6 +95,9 @@ function match(row, source, other, indexed, sourceIndex) {
     return indexed.byAccession.get(accession);
   const x = indexed.byName.get(canonical(row.label));
   if (!x || !sourceIndex.byName.get(canonical(row.label))) return null;
+  // An explicit saved-run comparison may align named pathways across releases.
+  // The plot reports differences in the full and ranking-matched member lists.
+  if (compareDefinitions && source.sets && other.sets) return x;
   const a = collection(source),
     b = collection(other);
   if (a && b && a !== b) return null;
@@ -110,6 +113,42 @@ function match(row, source, other, indexed, sourceIndex) {
     );
   return sameTable || (a && b) || (one && two) || catalogName ? x : null;
 }
+const definitionIndexes = new WeakMap();
+function recordedMembers(record, row) {
+  let index = definitionIndexes.get(record);
+  if (!index) {
+    index = {
+      definitions: new Map((record.sets || record.rerunCollection || []).map(set => [set.id, set])),
+      ranked: record.ranking?.genes ? new Set(record.ranking.genes) : null
+    };
+    definitionIndexes.set(record, index);
+  }
+  const symbols = index.definitions.get(row.id)?.members ?? row.members;
+  if (!symbols) return {};
+  const full = new Set(symbols);
+  const matched = index.ranked ? new Set(symbols.filter(gene => index.ranked.has(gene))) : null;
+  return {full, matched};
+}
+
+function membershipNote(source, row, other, term) {
+  if (source.id === other.id) return '';
+  const a = recordedMembers(source, row), b = recordedMembers(other, term);
+  const equal = (one, two) => one.size === two.size && [...one].every(gene => two.has(gene));
+  const notes = [];
+  if (a.full && b.full) {
+    if (!equal(a.full, b.full)) notes.push('Gene-set definitions differ');
+  } else notes.push('Gene-set definitions unreported');
+  if (a.matched && b.matched) {
+    if (!equal(a.matched, b.matched))
+      notes.push('Matched members differ (' + b.matched.size + ' vs ' + a.matched.size + ')');
+    else if (notes.length) notes.push('Same ' + b.matched.size + ' matched members');
+  } else if (Number.isSafeInteger(row.matchedSize) && Number.isSafeInteger(term.matchedSize) &&
+      row.matchedSize !== term.matchedSize) {
+    notes.push('Matched counts differ (' + term.matchedSize + ' vs ' + row.matchedSize + ')');
+  } else notes.push('Matched member lists unavailable');
+  return notes.join(' · ');
+}
+
 function toolbar(view, redraw, metric) {
   const controls = tag('div', 'ep-toolbar');
   controls.setAttribute('role', 'group');
@@ -265,8 +304,9 @@ function plotContrast(root, view, props) {
   box.append(group);
   if (signed) {
     const direction = tag('div', 'ep-direction-key');
-    direction.append(tag('span', 'ep-key-pos', 'Positive NES favors ' + comparison),
-      tag('span', 'ep-key-neg', 'Negative NES favors ' + reference));
+    direction.append(tag('span', 'ep-key-pos', 'Positive NES · upper end of the ' + comparison + ' − ' + reference + ' ranking'),
+      tag('span', 'ep-key-neg', 'Negative NES · lower end'));
+    direction.append(tag('small', 'ep-rank-metric', 'Rank metric · ' + (record.contrast?.method || 'Unreported')));
     box.append(direction);
   } else if (reference && comparison) {
     box.append(tag('p', '', 'Reference: ' + reference + ' · Comparison: ' + comparison));
@@ -479,7 +519,9 @@ function series(container, props, view, redraw, metric, sharedMax, sharedProbabi
     b.dataset.epTerm = row.id;
     b.dataset[metric === 'nes' ? 'epNes' : 'epEs'] = finite(row[metric]) ? String(row[metric]) : '';
     b.setAttribute('aria-pressed', String(selectedId === row.id));
-    b.append(tag('span', 'ep-term', row.label));
+    const term = tag('span', 'ep-term', row.label);
+    if (row.membershipNote) term.append(tag('small', 'ep-membership', row.membershipNote));
+    b.append(term);
     const track = tag('span', 'ep-score-track');
     if (finite(row[metric])) {
       const pos = 50 + (50 * row[metric]) / max;
@@ -505,7 +547,8 @@ function series(container, props, view, redraw, metric, sharedMax, sharedProbabi
       row.label +
         ', ' + metric.toUpperCase() + ' ' +
         score(row[metric]) +
-        (dots && probability ? ', ' + probability[1] + ' ' + score(value) : '')
+        (dots && probability ? ', ' + probability[1] + ' ' + score(value) : '') +
+        (row.membershipNote ? ', ' + row.membershipNote : '')
     );
     chart.append(b);
   }
@@ -571,7 +614,9 @@ function comparisonLabels(records, group, selected) {
     const fieldNames = [...fields].map(([column, value]) => column + ' = ' + value);
     const scope = [population, arm, ...fieldNames].filter(Boolean).join(' · ');
     const collection = item.collectionLabel || item.scope?.collection || (!computed && item.label);
-    const source = [run, contrast, scope, collection || (!computed && recordName(item)), item.path, item.id]
+    const library = [collection || 'Collection unreported', item.collectionRelease,
+      item.collectionSha256 && 'SHA-256 ' + item.collectionSha256.slice(0, 12)].filter(Boolean).join(' · ');
+    const source = [run, contrast, scope, library, item.collectionSha256, item.path, item.id]
       .filter(Boolean).join(' · ');
     let heading = run;
     if (group === 'population') heading = population || 'Cell type unreported';
@@ -586,6 +631,7 @@ function comparisonLabels(records, group, selected) {
     for (const [column, value] of fields) {
       if (group !== 'obs:' + column) details.push(column + ' = ' + value);
     }
+    if (group === 'record') details.push(library);
     const context = details.join(' · ');
     return [item.id, { run, heading, context, contrast, scope, collection, source }];
   }));
@@ -723,9 +769,14 @@ function comparisonRecords(container, props, view, redraw) {
   const selected = records.filter(r => view.ids.has(r.id));
   const labels = comparisonLabels(records, view.group, selected);
   container.append(choices(records, record, view, redraw, labels));
+  if (view.group === 'record' && selected.some(item => item.id !== record.id)) {
+    const label = labels.get(record.id);
+    container.append(tag('p', 'ep-caption', 'Gene-set membership compared with ' + label.run + '.'));
+  }
   const selectedDirections = new Set([record, ...selected].map(item => {
-    const {field, kind, reference, comparison, atVisit} = savedContrast(item);
-    return JSON.stringify([field, kind, reference, comparison, atVisit, Boolean(item.origin === 'computed' || item.atlasArchive)]);
+    const {field, kind, reference, comparison, atVisit, design} = savedContrast(item);
+    return JSON.stringify([field, kind, reference, comparison, atVisit, design, item.contrast?.method,
+      Boolean(item.origin === 'computed' || item.atlasArchive)]);
   }));
   const mixedDirections = selectedDirections.size > 1;
   if (mixedDirections) container.querySelector('.ep-direction-key')?.remove();
@@ -737,7 +788,8 @@ function panelDirection(item, metric) {
   const key = tag('small', 'ep-panel-direction');
   if (reference == null || comparison == null) key.textContent = 'Score direction unreported';
   else if (item.atlasArchive || item.origin === 'computed')
-    key.textContent = 'Positive ' + metric.toUpperCase() + ' favors ' + comparison + ' · Negative favors ' + reference;
+    key.textContent = comparison + ' − ' + reference + ' ranking · Positive ' + metric.toUpperCase() +
+      ' toward the upper end · Negative toward the lower end. Rank metric · ' + (item.contrast?.method || 'Unreported');
   else key.textContent = 'Reference ' + reference + ' · Comparison ' + comparison;
   return key;
 }
@@ -779,14 +831,14 @@ function heatmap(container, props, view, redraw, metric) {
     const incompatible = other && d.id !== record.id && view.group !== 'record' && !sameDefinitions(record, other);
     const info = labels.get(d.id);
     return {
-      descriptor: d, info, incompatible,
+      descriptor: d, data: other, info, incompatible,
       lookup: other && !incompatible ? matchIndex(other.rows) : null
     };
   });
   if (view.group !== 'record') columns.sort((a, b) => a.info.heading.localeCompare(b.info.heading));
   const sourceIndex = matchIndex(record.rows || rows);
   const matrix = rows.map((row) =>
-    columns.map((c) => match(row, record, c.descriptor, c.lookup, sourceIndex))
+    columns.map(c => c.data && match(row, record, c.data, c.lookup, sourceIndex, view.group === 'record'))
   );
   let limit = 0;
   for (const row of matrix)
@@ -856,11 +908,13 @@ function heatmap(container, props, view, redraw, metric) {
           'cell:' + c.descriptor.id + ':' + actual.id
         );
         if (c.descriptor.id !== record.id && !onRecordSelect) b.disabled = true;
-        b.title = [row.label, c.info.contrast, c.info.scope, c.info.run, metric.toUpperCase() + ' ' + score(actual[metric])].filter(Boolean).join(' · ');
+        const note = view.group === 'record' ? membershipNote(record, row, c.data, actual) : '';
+        b.title = [row.label, c.info.contrast, c.info.scope, c.info.run, metric.toUpperCase() + ' ' + score(actual[metric]), note].filter(Boolean).join(' · ');
         b.setAttribute('aria-label', b.title);
         b.dataset.epTerm = actual.id;
         b.dataset.epRecord = c.descriptor.id;
         paintScore(b, actual, max, metric);
+        if (note) b.append(tag('small', 'ep-membership', note));
         cell.append(b);
       });
     });
@@ -878,7 +932,7 @@ function heatmap(container, props, view, redraw, metric) {
     container.append(tag('p', 'ep-caption', 'Reading selected records…'));
   const scaleNote = metric.toUpperCase() + ' values share a color scale centered at zero.';
   const direction = selected.every(item => item.atlasArchive || item.origin === 'computed')
-    ? ' Positive scores indicate enrichment toward genes ranked higher in the comparison group.' : '';
+    ? ' Positive scores indicate enrichment toward the upper end of each ranking. Negative scores indicate enrichment toward the lower end.' : '';
   const visitLabel = ['arm', 'population'].includes(view.group) || view.group.startsWith('obs:')
     ? labels.get(record.id).contrast + '. ' : '';
   container.append(tag('p', 'ep-caption', visitLabel + scaleNote + direction));
@@ -997,6 +1051,10 @@ function runningCurve(container, props, view, redraw) {
   if (!slot.data?.running?.length) return missing();
   const { running, hits, peakRank, es } = slot.data;
   const n = running.length;
+  const matched = hits?.length ?? row.matchedSize;
+  const coverage = Number.isSafeInteger(matched)
+    ? matched.toLocaleString() + ' of ' + n.toLocaleString() + ' genes'
+    : 'Matched-gene count unavailable';
   // One path vertex for every ranked gene. The rug includes every reported hit.
   const plotWidth = view.container.clientWidth || 682;
   const width = Math.max(255, Math.min(880, view.sideBySide && !props.fullWidth && plotWidth > 640 ? plotWidth / 2 : plotWidth));
@@ -1028,8 +1086,7 @@ function runningCurve(container, props, view, redraw) {
       curveLabel + ' across ' +
       n.toLocaleString() +
       ' ranked genes, ' +
-      hits.length +
-      ' matched genes. Peak ES ' +
+      coverage + '. Peak ES ' +
       score(es) +
       ' at rank ' +
       peakRank +
@@ -1053,13 +1110,12 @@ function runningCurve(container, props, view, redraw) {
       'data-ep-points': n
     })
   );
-  const rug = [];
-  const memberRanks = new Set(hits);
+  const memberRanks = hits == null ? null : new Set(hits);
   const leadingGenes = new Set(slot.data.leadingEdge || []);
-  for (const hit of hits) rug.push('M' + x(hit + 1).toFixed(4) + ',131v9');
-  svg.append(
-    svgElement('path', { d: rug.join(' '), stroke: color, 'stroke-width': 1, 'data-ep-hits': hits.length })
-  );
+  if (memberRanks) {
+    const rug = Array.from(hits, hit => 'M' + x(hit + 1).toFixed(4) + ',131v9');
+    svg.append(svgElement('path', { d: rug.join(' '), stroke: color, 'stroke-width': 1, 'data-ep-hits': hits.length }));
+  }
   if (hasScores) rankedMetric(svg, ranks.scores, x, left, right, zeroY);
   svg.append(
     svgElement('text', { x: left, y: bottom - 4 }, '1'),
@@ -1084,11 +1140,8 @@ function runningCurve(container, props, view, redraw) {
     cursor.value = String(slot.rank);
     const i = slot.rank - 1,
       gene = hasScores ? ranks.genes[i] : null;
-    const member = memberRanks.has(i);
-    const status = member
-      ? gene && leadingGenes.has(gene)
-        ? 'Leading-edge member'
-        : 'Gene-set member'
+    const status = memberRanks == null ? 'Rank membership unavailable'
+      : memberRanks.has(i) ? (gene && leadingGenes.has(gene) ? 'Leading-edge member' : 'Gene-set member')
       : 'Outside gene set';
     readout.textContent = [
       gene,
@@ -1120,7 +1173,7 @@ function runningCurve(container, props, view, redraw) {
   const summary = tag('div', 'ep-curve-summary');
   summary.append(
     tag('span', '', 'Peak ES ' + score(es) + ' · rank ' + peakRank.toLocaleString()),
-    tag('span', '', hits.length.toLocaleString() + ' of ' + n.toLocaleString() + ' genes')
+    tag('span', '', coverage)
   );
   wrap.append(summary, figure, cursor, readout);
   if (hasScores) {
@@ -1191,9 +1244,14 @@ function sideBySidePlots(container, props, view, redraw, metric) {
   const panels = selected.map(desc => {
     const data = desc.id === props.record.id ? props.record : load(view, desc, props, redraw);
     const index = data ? matchIndex(data.rows) : null;
-    const aligned = data && (view.group === 'record' || sameDefinitions(props.record, data))
-      ? props.rows.map(row => match(row, props.record, data, index, sourceIndex) ||
-        {id: row.id, label: row.label, unmatched: true}) : [];
+    const compareDefinitions = view.group === 'record';
+    const aligned = data && (compareDefinitions || sameDefinitions(props.record, data))
+      ? props.rows.map(row => {
+          const term = match(row, props.record, data, index, sourceIndex, compareDefinitions);
+          if (!term) return {id: row.id, label: row.label, unmatched: true};
+          const note = compareDefinitions ? membershipNote(props.record, row, data, term) : '';
+          return note ? {...term, membershipNote: note} : term;
+        }) : [];
     return { desc, data, aligned };
   });
   const displayedRows = panels.flatMap(panel => panel.aligned);
@@ -1222,8 +1280,10 @@ function sideBySidePlots(container, props, view, redraw, metric) {
       record: data, rows: aligned, selectedId: term?.id,
       onRunPopulation: null, onSelect: id => props.onRecordSelect(desc.id, id) };
     if (view.mode !== 'curve') series(panel, panelProps, view, redraw, metric, max, probability);
-    else if (term && !term.unmatched) runningCurve(panel, panelProps, view, redraw);
-    else panel.append(tag('p', 'ep-caption', 'This pathway was not tested in this run.'));
+    else if (term && !term.unmatched) {
+      if (term.membershipNote) panel.append(tag('p', 'ep-membership', term.membershipNote));
+      runningCurve(panel, panelProps, view, redraw);
+    } else panel.append(tag('p', 'ep-caption', 'This pathway was not tested in this run.'));
   }
   container.append(grid);
 }

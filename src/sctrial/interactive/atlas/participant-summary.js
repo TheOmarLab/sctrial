@@ -115,7 +115,7 @@ function recordFeature(index, feature, values, domains) {
   }
 }
 
-export async function participantSummary(reader, meta, {features: selected = [], scoreColumns = []}, report = () => {}) {
+export async function participantSummary(reader, meta, {features: selected = [], scoreColumns = [], includeCaptureOutcome = false}, report = () => {}) {
   const config = meta.mapping;
   const index = observationIndex(reader, config);
   const features = [], domains = {}, allowedScores = new Set(participantScoreColumns(reader, config));
@@ -158,13 +158,14 @@ export async function participantSummary(reader, meta, {features: selected = [],
     recordFeature(index, feature, values, domains);
     features.push(feature);
   }
-  if (!features.length && !config.population) {
+  const includeCapture = includeCaptureOutcome || !features.length;
+  if (includeCapture && !config.population) {
     const feature = {id: 'captured-cells', label: 'Captured cells', kind: 'score', unit: 'Cells',
       inputSource: 'counts of captured cells', description: 'Number of captured cells in the participant and collection.'};
     for (const row of index.observations) row.scores[feature.id] = row.cells;
     features.push(feature);
   }
-  if (!features.length) {
+  if (includeCapture && config.population) {
     const feature = {id: 'cell-fraction', label: 'Cell fraction', kind: 'score', unit: 'Percentage of captured cells',
       inputSource: 'counts of captured cells', description: 'Captured cells in this population divided by all captured cells in the participant and visit.'};
     const byPersonVisit = new Map();
@@ -176,9 +177,12 @@ export async function participantSummary(reader, meta, {features: selected = [],
     for (const byType of byPersonVisit.values()) {
       const pooled = byType.get(index.pooled);
       for (const population of index.populations) {
-        const row = byType.get(population) || { ...pooled, population, cells: 0, scores: {} };
+        const row = byType.get(population) || { ...pooled, population, cells: 0,
+          scores: Object.fromEntries(features.map(f => [f.id, null])) };
         if (!byType.has(population)) index.observations.push(row);
-        row.scores[feature.id] = 100 * row.cells / pooled.cells;
+        row.totalCells = pooled.cells;
+        row.observationStatus = row.cells ? 'observed' : 'zero_population_cells';
+        row.scores[feature.id] = 100 * row.cells / row.totalCells;
       }
     }
     features.push(feature);

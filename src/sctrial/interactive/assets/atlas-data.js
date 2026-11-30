@@ -42,7 +42,7 @@
     const visits = [...study.visits];
     const arms = [...new Set(study.participants.map((person) => person.arm))];
     const rows = study.observations.filter(
-      (row) => row.cells > 0 && (allowed.has(row.population) || row.population === pooledName),
+      (row) => allowed.has(row.population) || row.population === pooledName,
     );
     const cellDistributions = study.cellDistributions;
     function cellDomain({ featureId }) {
@@ -95,7 +95,10 @@
           byVisit.set(row.visit, visit);
         }
         if (allowed.has(row.population)) {
-          visit.totalCells += row.cells;
+          // A scoped fraction export can contain one population and the full specimen total.
+          if (row.totalCells != null) {
+            if (!visit.people.has(row.id)) visit.totalCells += row.totalCells;
+          } else visit.totalCells += row.cells;
           visit.people.add(row.id);
         }
         let group = visit.groups.get(row.population);
@@ -105,7 +108,7 @@
         }
         group.count += row.cells;
         // The adapters supply a single row per participant, visit and population.
-        group.participants++;
+        if (row.cells || Number.isFinite(row.scores[featureId])) group.participants++;
         const score = featureId == null ? null : row.scores[featureId];
         if (!Number.isFinite(score)) continue;
         group.values.push(score);

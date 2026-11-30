@@ -377,13 +377,15 @@ export function storedGseaCatalog(uns, adapters) {
     const row = read(id).rows[position];
     const running = Float64Array.from(stored.trace.value);
     if (!running.every(Number.isFinite)) throw Error('The recorded running enrichment curve contains missing scores.');
-    const rawHits = stored.hits?.value || [];
-    for (let i = 0; i < rawHits.length; i++) {
+    if (stored.hits && (stored.hits.shape?.length !== 1 || ![0, 1].includes(stored.hits.metadata.type)))
+      throw Error('The recorded matched-gene ranks are invalid.');
+    const rawHits = stored.hits?.value;
+    for (let i = 0; i < (rawHits?.length ?? 0); i++) {
       const rank = Number(rawHits[i]);
       if (!Number.isInteger(rank) || rank < 0 || rank >= running.length || (i && rank <= Number(rawHits[i - 1])))
         throw Error('The recorded matched-gene ranks are invalid.');
     }
-    const hits = Int32Array.from(rawHits, Number);
+    const hits = rawHits == null ? null : Int32Array.from(rawHits, Number);
     let high = 0, low = 0;
     for (let i = 1; i < running.length; i++) {
       if (running[i] > running[high]) high = i;

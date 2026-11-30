@@ -1030,10 +1030,7 @@ export function createScene(
       data.visit = state.study.visits[visits[row]].id;
       const signal = currentSignal();
       if (state.layer !== 'composition' && (signal || f >= 0) && feature?.domain) {
-        const q = signal ? signal[row] : view.getUint8(row * layout.stride + signalOffset + f);
         data.feature = feature.id;
-        data.value = feature.domain[0] + (q / 255) * (feature.domain[1] - feature.domain[0]);
-        data.quantized = true;
       }
     }
     hover = row;

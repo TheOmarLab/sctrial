@@ -191,7 +191,6 @@
   };
   const color = arm => armColors[armColorIndex(arm)];
   const rowAt = (id, v) => obsByPerson.get(id)?.get(v)?.get(state.population);
-  const rowObserved = (r) => r && r.cells > 0;
   const method = () =>
     synthetic()
       ? study.study.methods[state.design]
@@ -221,9 +220,10 @@
     atlas = null;
   }
 
-  function init(next, context = {}) {
-    const sameStudy = embedded && next.studyId && study?.studyId === next.studyId;
+  function init(next, context = {}, sameStudy = false) {
     const previous = sameStudy ? {...state} : null;
+    if (sameStudy && study.visits.length === next.visits.length &&
+        study.visits.every(v => next.visits.includes(v))) next.visits = [...study.visits];
     finish();
     stopPlayback();
     atlas?.destroy();
@@ -249,7 +249,8 @@
       if (!at.has(row.visit)) at.set(row.visit, new Map());
       at.get(row.visit).set(row.population, row);
     }
-    const baseline =
+    const mappedBaseline = previous?.baseline ?? context.baseline;
+    const baseline = study.visits.includes(mappedBaseline) ? mappedBaseline :
       study.visits.find((v) =>
         /^(baseline|pre|pretreatment|pre-treatment|day 0|week 0)$/i.test(v.trim()),
       ) || study.visits[0];
@@ -276,13 +277,15 @@
       if (study.populations.includes(values.population)) state.population = values.population;
       const outcome = study.features.find(item => item.id === values.feature || item.atlasId === values.feature);
       if (outcome) state.feature = outcome.id;
-      if (study.visits.includes(values.visit)) state.browseVisit = values.browseVisit ?? values.visit;
+      const browseVisit = values.browseVisit ?? values.visit;
+      if (study.visits.includes(browseVisit)) state.browseVisit = browseVisit;
       if (previous) {
         state.view = previous.view;
         state.plotMode = previous.plotMode;
         state.mode = previous.mode;
+        if (arms.includes(previous.atlasArm)) state.atlasArm = previous.atlasArm;
+        if (personById.has(previous.selectedId)) state.selectedId = previous.selectedId;
         if (designs().includes(previous.design)) state.design = previous.design;
-        if (study.visits.includes(previous.baseline)) state.baseline = previous.baseline;
       }
       if (study.visits.includes(values.visit) && (!isLong() || values.visit !== state.baseline))
         state.visit = values.visit;
@@ -570,7 +573,7 @@
         const values = visitNames.map((v) => {
           const r = rowAt(p.id, v);
           const score = r?.scores[state.feature];
-          return rowObserved(r) && Number.isFinite(score) ? score : null;
+          return Number.isFinite(score) ? score : null;
         });
         const missing = visitNames.filter((v, i) => values[i] === null);
         return {
@@ -665,7 +668,7 @@
     const measured = new Set();
     const id = state.feature;
     for (const row of byPopulation.get(state.population) || []) {
-      if (!active.includes(row.arm) || !rowObserved(row) || !Number.isFinite(row.scores[id]))
+      if (!active.includes(row.arm) || !Number.isFinite(row.scores[id]))
         continue;
       if (!byId.has(row.id)) byId.set(row.id, { id: row.id, arm: row.arm, points: [] });
       measured.add(row.visit);
@@ -704,11 +707,9 @@
       const score = r?.scores[state.feature];
       const status = !obsByPerson.get(person.id)?.has(v)
         ? 'No specimen'
-        : !rowObserved(r)
-          ? 'Population absent'
-          : !Number.isFinite(score)
-            ? 'Missing score'
-            : 'Measured';
+        : Number.isFinite(score)
+          ? 'Measured'
+          : !r?.cells ? 'Population absent' : 'Missing score';
       return (
         '<tr><th scope="row">' +
         esc(v) +
@@ -804,8 +805,6 @@
       className +
       '" data-configure="' +
       field +
-      '" aria-label="' +
-      esc(label) +
       '" title="' +
       esc(label) +
       '">' +
@@ -854,7 +853,7 @@
     const outcome = feature().label;
     return (
       '<header class="ed-heading"><div class="ed-method-line">' +
-      editLink('design', labels[state.design], 'Configure', 'ed-method', 'sliders') +
+      editLink('design', labels[state.design], 'Configure study design', 'ed-method', 'sliders') +
       '<span aria-hidden="true" class="ed-separator">/</span>' +
       editLink('arm', groupName, 'Configure group order', 'ed-contrast') +
       '</div><h1 class="ed-title" aria-label="' +
@@ -1598,27 +1597,31 @@
       ]);
       download('sctrial-results.csv', csv([headers, ...rows]), 'text/csv');
     } else {
+      const populationRows = (byPopulation.get(state.population) || [])
+        .filter((r) => armsIn().includes(r.arm) && datesIn().includes(r.visit));
+      const capture = populationRows.some(r => r.totalCells != null);
       const header = [
         'participant',
         'arm',
         'visit',
         'population',
         'cells',
+        ...(capture ? ['specimen:total_cells', 'specimen:observation_status'] : []),
         ...study.features.map((f) => {
           if (f.inputSource === 'csv' && f.inputName) return f.inputName;
+          if (f.id === 'cell-fraction') return 'fraction:Cell fraction';
           return ['gene', 'pathway', 'module'].includes(f.kind) ? f.kind + ':' + f.label : f.label;
         }),
       ];
-      const rows = (byPopulation.get(state.population) || [])
-        .filter((r) => armsIn().includes(r.arm) && datesIn().includes(r.visit))
-        .map((r) => [
-          r.id,
-          r.arm,
-          r.visit,
-          r.population,
-          r.cells,
-          ...study.features.map((f) => r.scores[f.id]),
-        ]);
+      const rows = populationRows.map((r) => [
+        r.id,
+        r.arm,
+        r.visit,
+        r.population,
+        r.cells,
+        ...(capture ? [r.totalCells, r.observationStatus] : []),
+        ...study.features.map((f) => r.scores[f.id]),
+      ]);
       download('sctrial-participant-summaries.csv', csv([header, ...rows]), 'text/csv');
     }
     toast('Export downloaded');
@@ -1875,6 +1878,8 @@
   }
   function mountWorksheet(next, options) {
     const priorPayload = atlasPayload;
+    const sameStudy = study && study === priorPayload &&
+      options.workspaceId && options.workspaceId === atlasHost.workspaceId;
     atlasPayload = next;
     atlasHost = options;
     restoringWorksheet = true;
@@ -1884,7 +1889,7 @@
         options.workspaceId, next.mapping, next.features, next.participants, [...next.visits].sort(),
         next.populations, next.observations.length,
       ]) : '';
-      init(next, options.context);
+      init(next, options.context, sameStudy);
       if (next !== priorPayload && options.checkpoint) {
         try { restoreCheckpoint(options.checkpoint); }
         catch (error) { toast('The saved worksheet settings could not be restored. ' + error.message); }

@@ -1,3 +1,4 @@
+import { reportedNominal, permutationDetails } from './gsea-statistics.js';
 import { groupSavedContrasts, nativeResultScope, savedContrast } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 import { analysisScope, renderEnrichmentPlot, resetEnrichmentPlot, selectPlotPopulation } from './enrichment-plots.js';
@@ -319,9 +320,12 @@ export function createPathwayResults({
     if (Number.isFinite(term?.fdr)) metrics.push(['FDR', term.fdr]);
     else if (Number.isFinite(term?.adjustedP))
       metrics.push([active.adjustedPLabel || 'Adjusted P', term.adjustedP]);
-    if (Number.isFinite(term?.pValue)) metrics.push(['Nominal P', term.pValue]);
+    const nominal = reportedNominal(term, active?.parameters);
+    if (Number.isFinite(nominal.value)) metrics.push([nominal.label, nominal.value]);
+    const statistics = metrics.map(([k, v]) => k + ' ' + fmt(v));
+    for (const [k, v] of permutationDetails(term, active?.parameters)) statistics.push(k + ' ' + v);
     $('resultNumbers').textContent = term && !pendingScope
-      ? metrics.map(([k, v]) => k + ' ' + fmt(v)).join('  ·  ') || 'Statistics unavailable for this term.'
+      ? statistics.join('  ·  ') || 'Statistics unavailable for this term.'
       : '';
     const set = definition();
     const canMap = Boolean(!pendingScope && set && session?.allGenes?.length);

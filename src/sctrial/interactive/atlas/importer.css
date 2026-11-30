@@ -692,3 +692,29 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+.im-saved-studies {
+  margin: 1rem 0;
+}
+.im-saved-study {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+  padding: .65rem 0;
+  border-top: 1px solid #31424b;
+}
+.im-saved-study > div {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.im-saved-study small {
+  display: block;
+  margin-top: .2rem;
+}
+.im-saved-studies button {
+  padding: .35rem .6rem;
+  border: 1px solid #526d76;
+  border-radius: .3rem;
+}

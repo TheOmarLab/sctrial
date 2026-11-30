@@ -1,3 +1,4 @@
+import { reportedNominal, permutationDetails } from './gsea-statistics.js';
 // Inspect recorded enrichment before mapping observations or opening a matrix.
 import { groupSavedContrasts, savedContrast } from './result-contrast.js';
 import { getEnrichmentPlotState, renderEnrichmentPlot, resetEnrichmentPlot, restoreEnrichmentPlotState } from './enrichment-plots.js';
@@ -52,11 +53,14 @@ export function createImportedResults() {
     el('.im-record-scope').textContent = [active.label, active.path,
       scope.population, savedContrast(active).label
     ].filter(Boolean).join(' · ');
+    const nominal = reportedNominal(row, active.parameters);
     const values = [
       ['ES', row?.es], ['NES', row?.nes], ['FDR', row?.fdr],
-      [active.adjustedPLabel || 'Adjusted P', row?.adjustedP], ['Nominal P', row?.pValue]
+      [active.adjustedPLabel || 'Adjusted P', row?.adjustedP], [nominal.label, nominal.value]
     ].filter(([, value]) => Number.isFinite(value));
-    status.textContent = values.map(([name, value]) => name + ' ' + Number(value.toPrecision(4))).join('  ·  ') || 'No recorded statistic for this pathway.';
+    const statistics = values.map(([name, value]) => name + ' ' + Number(value.toPrecision(4)));
+    for (const [name, value] of permutationDetails(row, active.parameters)) statistics.push(name + ' ' + value);
+    status.textContent = statistics.join('  ·  ') || 'No recorded statistic for this pathway.';
     const end = Math.min(offset + pageSize, active.rows.length);
     pages.hidden = !active.rows.length;
     previous.disabled = !offset;

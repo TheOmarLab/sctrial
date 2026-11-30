@@ -1,3 +1,5 @@
+import { displayCellMeasurement } from './cell-measurement.js';
+import { populationLegend, setLegendContent } from './map-legend.js';
 import { ALL_CELL_TYPES, inspectorPopulation } from './population-scope.js';
 import { collectPanelEvidence } from './panel-evidence.js';
 // Each panel draws all recorded coordinates in its displayed stratum.
@@ -142,7 +144,7 @@ function choicesBox(root, title) {
     refresh();
     changed();
   });
-  const none = action('None', () => {
+  const none = action('Clear ' + title.toLowerCase(), () => {
     chosen.clear();
     refresh();
     changed();
@@ -270,6 +272,37 @@ function makeDensity(data, layout, bounds, codes, facets, activeArm, focusIndex,
 function signed(n) {
   return (n > 0 ? '+' : '') + tick(n);
 }
+function binColor(value, maximum) {
+  const strength = maximum ? Math.sqrt(Math.min(1, Math.abs(value) / maximum)) : 0;
+  const neutral = [21, 34, 45], end = value < 0 ? [176, 140, 252] : [92, 244, 192];
+  return 'rgb(' + neutral.map((c, i) => Math.round(c + (end[i] - c) * strength)).join(',') + ')';
+}
+
+function binLegend(maximum, change) {
+  const key = tag('div', null, 'mv-bin-key');
+  const scale = tag('canvas', null, 'mv-colorbar');
+  scale.dataset.scale = change ? 'change' : 'density';
+  scale.setAttribute('aria-hidden', 'true');
+  scale.width = 257;
+  scale.height = 1;
+  const context = scale.getContext('2d');
+  const minimum = change ? -maximum : 0;
+  for (let x = 0; x < scale.width; x++) {
+    const value = minimum + (maximum - minimum) * x / (scale.width - 1);
+    context.fillStyle = binColor(value, maximum);
+    context.fillRect(x, 0, 1, 1);
+  }
+  const ticks = tag('div', null, 'mv-bin-ticks');
+  for (const fraction of maximum ? [0, 0.25, 0.5, 0.75, 1] : [0.5]) {
+    const value = minimum + (maximum - minimum) * fraction;
+    const label = tag('span', change ? signed(value) : tick(value));
+    label.style.left = (100 * fraction) + '%';
+    ticks.append(label);
+  }
+  key.append(scale, ticks);
+  return key;
+}
+
 function densityPaint(context, g, model, facet, visit, display) {
   const group = model.groups.get(Number(facet?.id ?? 0));
   if (!group) return;
@@ -287,11 +320,7 @@ function densityPaint(context, g, model, facet, visit, display) {
           ? (100 * bin[visit]) / group.totals[visit]
           : 0;
     if (value === 0) continue;
-    const strength = Math.sqrt(Math.min(1, Math.abs(value) / maximum));
-    const lo = [21, 34, 45],
-      hi = display === 'change' && value < 0 ? [176, 140, 252] : [92, 244, 192];
-    const rgb = lo.map((c, j) => Math.round(c + (hi[j] - c) * strength));
-    context.fillStyle = 'rgb(' + rgb.join(',') + ')';
+    context.fillStyle = binColor(value, maximum);
     const x = g.ox + (model.x0 + (i % model.width) * model.side) * g.scale;
     const y = g.oy - (model.y0 + (Math.floor(i / model.width) + 1) * model.side) * g.scale;
     context.fillRect(x, y, side + 0.04, side + 0.04);
@@ -337,6 +366,7 @@ export function createMapViews({
     fieldError = '',
     page = 0,
     panels = [],
+    inspectedCell = null,
     currentSignal = null;
   let viewKey = '',
     frame = 0,
@@ -478,20 +508,11 @@ export function createMapViews({
       const f = currentSignal.feature,
         range = tag('span', null, 'mv-range');
       range.append(tag('span', tick(f.domain[0])), tag('i'), tag('span', tick(f.domain[1]) + ' ' + f.unit));
-      ui.legend.replaceChildren(tag('strong', f.label), range, tag('small', state.mapHighlight ? inspectorPopulation(state.study, state.pop).label : 'Across visible cell types'));
+      delete ui.legend.dataset.key;
+      setLegendContent(ui.legend, [tag('strong', f.label), range,
+        tag('small', state.mapHighlight ? inspectorPopulation(state.study, state.pop).label : 'Across visible cell types')]);
     } else {
-      const nodes = pops.slice(0, 9).map((p) => {
-        const n = tag('button', null, 'mv-legend-item'),
-          dot = tag('i', null, 'mv-swatch');
-        n.type = 'button';
-        n.setAttribute('aria-pressed', String(state.mapHighlight === p.id));
-        n.onclick = () => onSelectPopulation(state.mapHighlight === p.id ? null : p.id);
-        dot.style.background = p.color;
-        n.append(dot, p.label);
-        return n;
-      });
-      if (pops.length > 9) nodes.push(action('+' + count.format(pops.length - 9) + ' cell types', open));
-      ui.legend.replaceChildren(...nodes);
+      populationLegend(ui.legend, pops, 9, state.mapHighlight, onSelectPopulation);
     }
   }
   function displayedMode() {
@@ -804,21 +825,13 @@ export function createMapViews({
     ui.displays.hidden = state.layer !== 'composition';
     const focusLabel =
       inspectorPopulation(state.study, state.pop)?.label || 'Selected population';
-    ui.plotKey.replaceChildren();
     if (display !== 'cells') {
       const change = display === 'change',
         maximum = change ? densityModel.maxDifference : densityModel.maximum;
-      const scale = tag('span', null, 'mv-colorbar');
-      scale.dataset.scale = display;
       const label = change
         ? 'Δ cells per 100 · ' + state.study.visits[1].label + ' minus ' + state.study.visits[0].label
         : 'Cells per 100 captured in each coordinate bin';
-      ui.plotKey.append(
-        tag('span', label),
-        tag('b', change ? signed(-maximum) : '0'),
-        scale,
-        tag('b', change ? signed(maximum) : tick(maximum))
-      );
+      setLegendContent(ui.plotKey, [tag('span', label), binLegend(maximum, change)]);
       ui.plotKey.dataset.scaleMaximum = String(maximum);
       ui.plotKey.title =
         'Shared square-root color scale across all selected groups; square bin side ' +
@@ -940,7 +953,13 @@ export function createMapViews({
       ui.grid.append(tag('p', 'The selected study group has no matching map panels.'));
       ui.ruler.replaceChildren();
     }
-    ui.hit.textContent = '';
+    if (inspectedCell && (display !== 'cells' || inspectedCell.mode !== config.mode ||
+        inspectedCell.feature !== currentSignal?.feature.id || inspectedCell.population !== state.mapHighlight ||
+        !panels.some(panel => panel.visit === inspectedCell.visit && panel.facet?.id === inspectedCell.facet &&
+          panel.rows.includes(inspectedCell.row)))) {
+      inspectedCell = null;
+      ui.hit.textContent = '';
+    }
     ui.paging.hidden = !kind || all.length <= size;
     ui.prev.disabled = page === 0;
     ui.next.disabled = (page + 1) * size >= all.length;
@@ -1181,16 +1200,17 @@ export function createMapViews({
         }
       }
       selectPanel(p, true);
-      if (best < 0) { ui.hit.textContent = ''; onSelectPopulation(null); return; }
+      if (best < 0) { inspectedCell = null; ui.hit.textContent = ''; onSelectPopulation(null); return; }
       const pop = state.study.populations[data.pop[best]];
-      let details = pop.label + ' · ' + panelTitle(p.facet, p.visit);
-      if (currentSignal) {
-        const f = currentSignal.feature,
-          value = f.domain[0] + (signalByte(best) / 255) * (f.domain[1] - f.domain[0]);
-        details += ' · ' + f.label + ' ≈ ' + tick(value) + ' ' + f.unit;
-      }
-      ui.hit.textContent = details;
       onSelectPopulation(pop.id);
+      inspectedCell = { row: best, mode: config.mode, feature: currentSignal?.feature.id,
+        population: pop.id, visit: p.visit, facet: p.facet?.id };
+      ui.hit.textContent = pop.label + ' · ' + panelTitle(p.facet, p.visit);
+      if (currentSignal) {
+        const measurement = tag('span');
+        ui.hit.append(' · ', measurement);
+        displayCellMeasurement(measurement, state, currentSignal.feature, best);
+      }
     };
   }
   function modeLabel(mode) {
@@ -1269,6 +1289,7 @@ export function createMapViews({
     currentSignal = draftData = null;
     field.hidden = false;
     host.hidden = true;
+    inspectedCell = null;
     ui.grid.replaceChildren();
     ui.legend.replaceChildren();
     ui.hit.textContent = '';

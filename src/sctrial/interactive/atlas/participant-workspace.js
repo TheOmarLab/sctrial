@@ -17,8 +17,8 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
   const submit = form.querySelector('button');
   let frame, ready, catalog, documentText;
   let epoch = 0, loaded = '', working = false, matched = [];
-  const extra = {gene: [], pathway: [], score: []};
-  let workspaceId, worksheet;
+  let extra = {gene: [], pathway: [], score: []}, pending = null;
+  let workspaceId, worksheet, includeCaptureOutcome;
   function workspaceIdentity() {
     return workspaceId ||= Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
   }
@@ -80,9 +80,10 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
     frame?.remove();
     frame = ready = catalog = null;
     loaded = '';
-    workspaceId = worksheet = null;
+    workspaceId = worksheet = includeCaptureOutcome = null;
     working = false;
-    for (const values of Object.values(extra)) values.length = 0;
+    extra = {gene: [], pathway: [], score: []};
+    pending = null;
     outcomes.hidden = true;
     outcomes.open = false;
     retry.hidden = true;
@@ -111,15 +112,15 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
     submit.disabled = working || !matched.length;
   }
 
-  function measurements(s) {
+  function measurements(s, selection) {
     const features = new Map();
     function add(f) {
       const key = JSON.stringify([f.kind, f.kind === 'gene' ? f.label : f.id]);
       if (!features.has(key)) features.set(key, f);
     }
     for (const f of s.study.features) add(f);
-    for (const symbol of extra.gene) add({kind:'gene', id:'gene:' + symbol, label:symbol});
-    for (const id of extra.pathway) {
+    for (const symbol of selection.gene) add({kind:'gene', id:'gene:' + symbol, label:symbol});
+    for (const id of selection.pathway) {
       const definition = catalog?.pathways?.find(f => f.id === id) || library()?.pathways?.find(f => f.id === id);
       if (definition) add({...definition, kind:'pathway'});
     }
@@ -141,7 +142,9 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
       if (!current() || !api) return;
       const options = {openStudy, allowLauncher: Boolean(window.SCTRIAL_LOCAL?.file && (!source || source.fromLauncher)), context: {
         arm:s.study.arms.find(x => x.id === s.arm)?.label,
-        visit:s.study.visits.find(x => x.id === s.visit)?.label,
+        baseline:s.study.study.mapping?.baseline,
+        visit:s.study.study.mapping?.followup,
+        browseVisit:s.study.visits.find(x => x.id === s.visit)?.label,
         population:s.study.populations.find(x => x.id === s.pop)?.label,
         feature:s.layer === 'pathway' ? s.pathway : s.gene
       }};
@@ -157,25 +160,35 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
         catalog = nextCatalog;
       }
       outcomes.hidden = false;
-      const features = measurements(s);
-      const signature = JSON.stringify([features.map(f => [f.id, f.label, f.members]), extra.score]);
-      if (loaded === signature) return;
+      const selection = pending || extra;
+      const features = measurements(s, selection);
+      includeCaptureOutcome ??= !features.length && !selection.score.length;
+      const signature = JSON.stringify([features.map(f => [f.id, f.label, f.members]), selection.score]);
+      if (loaded === signature) {
+        pending = null;
+        return;
+      }
       status.textContent = 'Reading participant measurements…';
       form.setAttribute('aria-busy','true');
-      const study = await buildParticipantStudy(s, source, {features, scoreColumns: [...extra.score],
+      const study = await buildParticipantStudy(s, source, {features, scoreColumns: selection.score, includeCaptureOutcome,
         onProgress: text => { if (current() && typeof text === 'string') status.textContent = text; }});
       if (!current()) return;
       options.workspaceId = workspaceIdentity();
       if (!loaded) options.checkpoint = worksheet;
+      let mounting = true;
       options.onChange = value => {
         if (!current()) return;
         worksheet = value;
-        changed();
+        if (!mounting) changed();
       };
       options.fit = (request, signal) => fitParticipantStudy(study, request, signal);
       await api.mount(study, options);
       if (!current()) return;
+      mounting = false;
+      extra = selection;
+      pending = null;
       loaded = signature;
+      changed();
       status.textContent = '';
     } catch (error) {
       if (!current()) return;
@@ -197,10 +210,11 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
     const item = matched[Number(choices.value)];
     if (!item || working) return;
     const key = kind.value === 'pathway' ? item.id : label(item);
+    pending = {...extra};
     if (kind.value === 'score') {
-      extra.score = extra.score.filter(v => (typeof v === 'string' ? v : v.name) !== key);
-      extra.score.push(scoreType.value ? {name:key, kind:scoreType.value} : key);
-    } else if (!extra[kind.value].includes(key)) extra[kind.value].push(key);
+      pending.score = extra.score.filter(v => (typeof v === 'string' ? v : v.name) !== key);
+      pending.score.push(scoreType.value ? {name:key, kind:scoreType.value} : key);
+    } else if (!extra[kind.value].includes(key)) pending[kind.value] = [...extra[kind.value], key];
     outcomes.open = false;
     void show();
   };
@@ -210,10 +224,11 @@ export function createParticipantWorkspace({state, library, openStudy, changed})
   return {
     show, hide, reset, refreshCatalog() { catalog = null; if (!panel.hidden) void show(); }, visible: () => !panel.hidden,
     snapshot: () => !panel.hidden || worksheet || Object.values(extra).some(items => items.length)
-      ? {open:!panel.hidden, workspaceId, worksheet, gene:[...extra.gene], pathway:[...extra.pathway], score:[...extra.score]} : null,
+      ? {open:!panel.hidden, workspaceId, worksheet, includeCaptureOutcome, gene:[...extra.gene], pathway:[...extra.pathway], score:[...extra.score]} : null,
     restore(saved) {
       workspaceId = typeof saved.workspaceId === 'string' ? saved.workspaceId : null;
       worksheet = workspaceId ? saved.worksheet : null;
+      includeCaptureOutcome = typeof saved.includeCaptureOutcome === 'boolean' ? saved.includeCaptureOutcome : null;
       for (const k of Object.keys(extra)) {
         const values = Array.isArray(saved[k]) ? saved[k] : [];
         extra[k] = values.filter(v => typeof v === 'string' || (k === 'score' && typeof v?.name === 'string' && ['score','module','pathway','gene'].includes(v.kind)));

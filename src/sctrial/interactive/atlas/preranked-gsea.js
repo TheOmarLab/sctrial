@@ -145,7 +145,7 @@ function upperBound(values, x) {
 // Normalize ES by the absolute same-sign null mean. Pool signed null NES
 // over exactly the hypotheses with a defined observed NES. Each set supplies
 // its own permutation count even when multiple sets reuse a size-matched null.
-export function finishGsea(rows, nullGroups) {
+export function finishGsea(rows, nullGroups, { includeObserved = false } = {}) {
   const summary = new Map();
   for (const [key, scores] of nullGroups) {
     const counts = [0, 0],
@@ -165,14 +165,19 @@ export function finishGsea(rows, nullGroups) {
     row.nes = row.pValue = row.fdr = null;
     row.nominalHits = 0;
     row.nominalDenominator = group?.counts[sign] || 0;
-    if (!Number.isFinite(row.es) || !group || !(group.means[sign] > 0)) continue;
-    row.nes = row.es / group.means[sign];
+    row.fdrNullHits = row.fdrNullDenominator = row.fdrObservedHits = row.fdrObservedDenominator = null;
+    if (!Number.isFinite(row.es) || !group) continue;
     const threshold = Math.abs(row.es);
     for (const value of nullGroups.get(row.nullKey)) {
       if (Number.isFinite(value) && Number(value < 0) === sign && Math.abs(value) >= threshold)
         row.nominalHits++;
     }
-    row.pValue = row.nominalHits / row.nominalDenominator;
+    // Random gene sets omit the observed set. Participant permutations already include it.
+    const added = Number(includeObserved);
+    if (row.nominalDenominator + added > 0)
+      row.pValue = (row.nominalHits + added) / (row.nominalDenominator + added);
+    if (!(group.means[sign] > 0)) continue;
+    row.nes = row.es / group.means[sign];
     magnitudes[sign].push(Math.abs(row.nes));
     group.multiplicity++;
   }
@@ -199,12 +204,16 @@ export function finishGsea(rows, nullGroups) {
       nullTail += hist[sign][i + 1];
       while (obsIndex && obs[obsIndex - 1] >= values[i]) obsIndex--;
       const observedTail = (obs.length - obsIndex) / obs.length;
-      result.set(values[i], Math.min(1, nullTail / totals[sign] / observedTail));
+      result.set(values[i], {
+        fdr: Math.min(1, nullTail / totals[sign] / observedTail),
+        fdrNullHits: nullTail, fdrNullDenominator: totals[sign],
+        fdrObservedHits: obs.length - obsIndex, fdrObservedDenominator: obs.length
+      });
     }
     return result;
   });
   for (const row of rows) {
-    if (row.nes !== null) row.fdr = fractions[Number(row.nes < 0)].get(Math.abs(row.nes));
+    if (row.nes !== null) Object.assign(row, fractions[Number(row.nes < 0)].get(Math.abs(row.nes)));
   }
   return rows;
 }
@@ -334,7 +343,7 @@ export async function runPrerankedGSEA(ranking, sets, options = {}) {
     nullGroups.set(k, permuteSize(k, weights, permutations, seed, nullGroups.size * permutations, reportDraws));
   }
   if (rows.length) onProgress?.('Calculating normalized enrichment scores and pooled FDR…');
-  finishGsea(rows, nullGroups);
+  finishGsea(rows, nullGroups, { includeObserved: true });
   rows.sort(
     (a, b) =>
       (a.fdr ?? Infinity) - (b.fdr ?? Infinity) ||
@@ -350,6 +359,7 @@ export async function runPrerankedGSEA(ranking, sets, options = {}) {
     maxSize,
     weight,
     nullModel: 'gene-set',
+    nominalMethod: 'same-sign-plus-one',
     sharedByOverlap: true
   };
   return { rows, parameters, audit };

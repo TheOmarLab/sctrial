@@ -54,8 +54,11 @@
   window.createAnalysisSheets = function ({ getSpec, getStudy, onOpen, onRename = () => {}, onChange }) {
     const list = document.getElementById('sheetList');
     const addButton = document.getElementById('newSheet');
-    list.setAttribute('role', 'tablist');
-    list.setAttribute('aria-label', 'Analysis documents');
+    // Each row also contains a menu trigger. Only its tab belongs to the tab list.
+    const tabs = node('div', 'sheet-tabs');
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'Analysis documents');
+    list.before(tabs);
     let papers = [];
     let active = null;
     let defaults;
@@ -285,6 +288,10 @@
     }
 
     function markActive() {
+      const tabIds = [...list.querySelectorAll('[role="tab"]')].map(tab => tab.id);
+      tabs.hidden = !tabIds.length;
+      if (tabIds.length) tabs.setAttribute('aria-owns', tabIds.join(' '));
+      else tabs.removeAttribute('aria-owns');
       for (const tab of list.querySelectorAll('[data-sheet-id]')) {
         const selected = tab.dataset.sheetId === String(active?.id);
         tab.tabIndex = selected ? 0 : -1;
@@ -505,7 +512,7 @@
         throw Error('The groups, visits, or cell populations differ from the saved study.');
       if (
         !Array.isArray(saved.features) ||
-        (!referenceExample && saved.features.length !== schema.features.length) ||
+        (!referenceExample && schema.source !== 'h5ad' && saved.features.length !== schema.features.length) ||
         !saved.features.every((prior) =>
           schema.features.some(
             (current) =>

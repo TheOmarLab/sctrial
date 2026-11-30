@@ -1,3 +1,4 @@
+import { reportedNominal } from './gsea-statistics.js';
 import { nativeResultScope } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 
@@ -8,8 +9,10 @@ const format = 'sctrial.atlas.gsea';
 const version = 1;
 
 const stats = {
-  ES: 'es', NES: 'nes', FDR: 'fdr', nominal_p: 'pValue', nominal_hits: 'nominalHits',
-  nominal_denominator: 'nominalDenominator', matched_size: 'matchedSize',
+  ES: 'es', NES: 'nes', FDR: 'fdr', nominal_p: 'pValue', sampled_tail_fraction: 'nominalTailFraction', nominal_hits: 'nominalHits',
+  nominal_denominator: 'nominalDenominator', fdr_null_hits: 'fdrNullHits',
+  fdr_null_denominator: 'fdrNullDenominator', fdr_observed_hits: 'fdrObservedHits',
+  fdr_observed_denominator: 'fdrObservedDenominator', matched_size: 'matchedSize',
   source_size: 'sourceSize', peak_rank: 'peakRank'
 };
 const metadataKeys = [
@@ -75,8 +78,16 @@ function writeRun(parent, run, sequence, collections) {
   const rows = run.rows;
   const result = frame(group, 'results', rows.map(row => row.id), ['label', 'source', ...Object.keys(stats), 'leading_edge']);
   for (const key of ['label', 'source']) strings(result, key, rows.map(row => row[key] ?? ''));
-  for (const [key, field] of Object.entries(stats))
-    numbers(result, key, Float64Array.from(rows, row => row[field] ?? NaN));
+  for (const [key, field] of Object.entries(stats)) {
+    const values = rows.map(row => {
+      if (field === 'pValue' || field === 'nominalTailFraction') {
+        const { legacy, value } = reportedNominal(row, run.parameters);
+        return legacy === (field === 'nominalTailFraction') ? value : null;
+      }
+      return row[field];
+    });
+    numbers(result, key, Float64Array.from(values, value => value ?? NaN));
+  }
   strings(result, 'leading_edge', rows.map(row => JSON.stringify(row.leadingEdge ?? null)));
 
   const sets = run.rerunCollection;
@@ -173,9 +184,11 @@ export function readRunArchive(uns, adapters) {
       descriptors.push(descriptor);
       readers.set(id, () => {
         const rows = terms.map(term => ({...term}));
+        const storedColumns = new Set(result.keys());
         for (const [key, field] of Object.entries(stats)) {
+          if (!storedColumns.has(key)) continue;
           const values = column(result, key);
-          rows.forEach((row, i) => { row[field] = values[i] == null ? null : Number(values[i]); });
+          rows.forEach((row, i) => { row[field] = values[i] != null && Number.isFinite(Number(values[i])) ? Number(values[i]) : null; });
         }
         const edges = column(result, 'leading_edge');
         const sources = column(result, 'source');

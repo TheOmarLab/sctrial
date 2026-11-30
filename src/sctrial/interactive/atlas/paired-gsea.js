@@ -176,6 +176,7 @@ export function runParticipantGsea(ranking, sets, options = {}) {
   const permutations = exact ? assignments : budget;
   const parameters = {
     nullModel: independent ? 'independent' : 'paired',
+    nominalMethod: 'same-sign-assignments-including-observed',
     permutations,
     requestedPermutations: budget,
     exact,
