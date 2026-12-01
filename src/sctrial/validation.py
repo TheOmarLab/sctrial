@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from ._anndata import obs_frame
 from .adata_tools import subset_arms
 from .datasets import count_paired
 from .design import TrialDesign
@@ -308,7 +309,7 @@ def diagnose_trial_data(
     # Check cell counts per participant
     if design.participant_col in adata.obs.columns:
         if design.visit_col in adata.obs.columns:
-            cells_per_pv = adata.obs.groupby(
+            cells_per_pv = obs_frame(adata).groupby(
                 [design.participant_col, design.visit_col], observed=True
             ).size()
             report["cells_per_participant_visit_mean"] = cells_per_pv.mean()
@@ -321,7 +322,7 @@ def diagnose_trial_data(
                 )
                 recommendations.append("Consider QC filtering to remove low-quality samples")
         else:
-            cells_per_p = adata.obs.groupby(design.participant_col, observed=True).size()
+            cells_per_p = obs_frame(adata).groupby(design.participant_col, observed=True).size()
             report["cells_per_participant_mean"] = cells_per_p.mean()
 
     # Check cell type distribution if available
@@ -392,7 +393,7 @@ def check_covariate_balance(
             raise ValueError("visit must be provided or design.baseline_visit must be set.")
         visit = design.baseline_visit
 
-    obs = adata.obs.copy()
+    obs = obs_frame(adata).copy()
     obs = obs[obs[design.visit_col] == visit].copy()
     if obs.empty:
         raise ValueError(f"No observations found for visit '{visit}'.")

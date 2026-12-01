@@ -6,6 +6,8 @@ import numpy as np
 import scipy.sparse as sp
 from anndata import AnnData
 
+from .._anndata import as_matrix, is_sparse
+
 __all__ = ["extract_gene_matrix", "extract_gene_vector"]
 
 
@@ -42,8 +44,8 @@ def extract_gene_matrix(
     if missing:
         raise KeyError(missing[:5])
     idx = adata.var_names.get_indexer(genes)
-    X = adata.layers[layer] if layer is not None else adata.X
-    if sp.issparse(X):
+    X = as_matrix(adata.layers[layer] if layer is not None else adata.X)
+    if is_sparse(X):
         if isinstance(X, sp.coo_matrix):
             X = X.tocsr()
         return np.asarray(X[:, idx].toarray())
@@ -71,8 +73,8 @@ def extract_gene_vector(adata: AnnData, gene: str, layer: str | None = None) -> 
     if gene not in adata.var_names:
         raise KeyError(gene)
     j = int(adata.var_names.get_loc(gene))
-    X = adata.layers[layer] if layer is not None else adata.X
-    if sp.issparse(X):
+    X = as_matrix(adata.layers[layer] if layer is not None else adata.X)
+    if is_sparse(X):
         # Ensure it's subscriptable (COO is not)
         if isinstance(X, sp.coo_matrix):
             X = X.tocsr()

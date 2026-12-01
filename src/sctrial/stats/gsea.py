@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from .._anndata import obs_frame
 from ..adata_tools import subset_arms, subset_primary
 from ..design import TrialDesign
 from .comparisons import between_arm_comparison, within_arm_comparison
@@ -691,9 +692,11 @@ def run_gsea_did_by_celltype(
 
     # The DiD of a cell type needs, in each arm, a participant with cells at both visits,
     # counted on the rows the DiD will use.
-    obs = subset_primary(
-        adata, design, visits=visits, exclude_crossovers=kwargs.get("exclude_crossovers", True)
-    ).obs
+    obs = obs_frame(
+        subset_primary(
+            adata, design, visits=visits, exclude_crossovers=kwargs.get("exclude_crossovers", True)
+        )
+    )
     visits_seen = obs.groupby(
         [design.celltype_col, design.arm_col, design.participant_col], observed=True
     )[design.visit_col].nunique()

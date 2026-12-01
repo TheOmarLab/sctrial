@@ -9,6 +9,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from anndata import AnnData
 
+from .._anndata import obs_frame
 from ..design import TrialDesign
 from ._utils import (
     apply_fdr,
@@ -127,7 +128,7 @@ def test_treatment_heterogeneity(
     time = "visit_num"
     arm_bin = "arm_bin"
 
-    raw = adata.obs.loc[obs.index, biomarker_col]
+    raw = obs_frame(adata).loc[obs.index, biomarker_col]
     if pd.api.types.is_bool_dtype(raw):
         values = raw.astype(float)
     else:
@@ -159,7 +160,7 @@ def test_treatment_heterogeneity(
             raise KeyError(f"covariate '{c}' not found in adata.obs")
         if c in final_features or c in use_cols:
             raise ValueError(f"covariate '{c}' is also a feature of the model.")
-        obs_feat[c] = adata.obs.loc[obs_feat.index, c].to_numpy()
+        obs_feat[c] = obs_frame(adata).loc[obs_feat.index, c].to_numpy()
         if pd.api.types.is_numeric_dtype(obs_feat[c]):
             cov_agg[c] = covariate_aggregator(agg)
         else:

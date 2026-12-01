@@ -7,6 +7,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 from anndata import AnnData
 
+from .._anndata import obs_frame
 from ..adata_tools import subset_arms, subset_primary
 from ..design import TrialDesign
 from ..utils import warn_unbounded_bootstrap_intervals, wild_cluster_bootstrap_t
@@ -114,7 +115,7 @@ def abundance_did(
 
     ad = subset_primary(adata, design, visits=visits, exclude_crossovers=exclude_crossovers)
     ad = subset_arms(ad, design, stacklevel=3)
-    obs = ad.obs.copy()
+    obs = obs_frame(ad).copy()
 
     # counts per unit×visit×arm×celltype
     grp_cols = [design.participant_col, design.visit_col, design.arm_col, design.celltype_col]

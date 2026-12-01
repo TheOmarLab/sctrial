@@ -11,6 +11,7 @@ from anndata import AnnData
 from scipy.stats import wilcoxon
 from statsmodels.stats.multitest import multipletests
 
+from .._anndata import as_matrix, is_sparse, obs_frame
 from ..adata_tools import subset_arms
 from ..design import TrialDesign
 from ..utils import warn_unbounded_bootstrap_intervals
@@ -24,8 +25,8 @@ __all__ = ["pseudobulk_expression", "pseudobulk_within_arm", "pseudobulk_did", "
 
 def _get_layer(adata: AnnData, layer: str | None) -> np.ndarray | sp.csr_matrix:
     """Get the layer from the AnnData object."""
-    X = adata.layers[layer] if layer is not None else adata.X
-    if sp.issparse(X):
+    X = as_matrix(adata.layers[layer] if layer is not None else adata.X)
+    if is_sparse(X):
         X = X.tocsr()
     return X
 
@@ -72,7 +73,7 @@ def pseudobulk_expression(
         return pd.DataFrame()
 
     # Group encoding (vectorized aggregation)
-    group_df = adata.obs[list(groupby)].copy()
+    group_df = obs_frame(adata)[list(groupby)].copy()
 
     if min_cells_per_group > 1:
         counts = group_df.value_counts().rename("n_cells")

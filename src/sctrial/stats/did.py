@@ -17,6 +17,7 @@ if sys.version_info >= (3, 11):
 else:
     from typing_extensions import NotRequired
 
+from .._anndata import as_matrix, is_sparse
 from ..adata_tools import subset_arms, subset_primary
 from ..design import TrialDesign
 from ..utils import warn_unbounded_bootstrap_intervals, wild_cluster_bootstrap_t
@@ -142,8 +143,8 @@ def _add_feature_columns(
 
     if genes_to_extract:
         ad_sub = ad[:, genes_to_extract]
-        X = ad_sub.layers[layer] if layer is not None else ad_sub.X
-        if sp.issparse(X):
+        X = as_matrix(ad_sub.layers[layer] if layer is not None else ad_sub.X)
+        if is_sparse(X):
             if isinstance(X, sp.coo_matrix):
                 X = X.tocsr()
             X = X.toarray()

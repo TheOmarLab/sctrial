@@ -21,6 +21,7 @@ import scipy.sparse as sp
 from scipy.io import mmread
 from statsmodels.stats.multitest import multipletests
 
+from ._anndata import as_matrix, is_sparse, obs_frame
 from .preprocessing import add_log1p_cpm_layer, drop_artifact_genes
 from .utils import get_counts_matrix
 
@@ -554,8 +555,8 @@ def _annotate_immune_celltypes(adata: ad.AnnData) -> pd.Series:
     aw = adata.copy()
 
     # Normalise for clustering if raw TPM
-    if aw.X.max() > 50:
-        aw.X = np.log1p(aw.X)
+    if as_matrix(aw.X).max() > 50:
+        aw.X = np.log1p(as_matrix(aw.X))
 
     if "leiden" in adata.obs.columns:
         # Reuse pre-computed Leiden clusters (same embedding used for UMAP)
@@ -1067,12 +1068,12 @@ def load_sade_feldman(
     # as natural-log log1p), and ten downstream sites re-applied np.log1p to it,
     # double-logging. Recover the true linear TPM and a genuine natural-log log1p
     # so the layer names mean what they say and match the other datasets.
-    X_log2 = adata.X.toarray() if sp.issparse(adata.X) else np.asarray(adata.X, dtype=np.float32)
+    X_log2 = adata.X.toarray() if is_sparse(adata.X) else np.asarray(adata.X, dtype=np.float32)
     tpm_linear = np.expm1(X_log2 * np.log(2.0))  # 2^x - 1
     tpm_linear[tpm_linear < 0] = 0.0
     adata.layers["tpm"] = tpm_linear
     adata.layers["log1p_tpm"] = np.log1p(tpm_linear)  # natural-log log1p
-    adata.X = adata.layers["log1p_tpm"].copy()
+    adata.X = as_matrix(adata.layers["log1p_tpm"]).copy()
     adata.uns["expression_provenance"] = (
         "GEO matrix is log2(TPM+1); recovered layers['tpm']=linear TPM (2^x-1) "
         "and X=layers['log1p_tpm']=ln(1+TPM)."
@@ -1294,8 +1295,8 @@ def load_stephenson_data(
         is_adt = adata.var["feature_types"].astype(str).str.strip() == "Antibody Capture"
         n_adt = int(is_adt.to_numpy().sum())
         if n_adt:
-            X_adt = adata[:, is_adt.to_numpy()].X
-            X_adt = X_adt.toarray() if sp.issparse(X_adt) else np.asarray(X_adt)
+            X_adt = as_matrix(adata[:, is_adt.to_numpy()].X)
+            X_adt = X_adt.toarray() if is_sparse(X_adt) else np.asarray(X_adt)
             adata.obsm["protein"] = pd.DataFrame(
                 X_adt, index=adata.obs_names,
                 columns=adata.var_names[is_adt.to_numpy()].tolist(),
@@ -1955,7 +1956,7 @@ def _process_aml_raw(
     gc.collect()
 
     # ── QC and normalisation ──────────────────────────────────────────
-    adata.layers["counts"] = adata.X.copy()
+    adata.layers["counts"] = as_matrix(adata.X).copy()
     adata.var["mt"] = adata.var_names.str.startswith("MT-")
     sc.pp.calculate_qc_metrics(adata, qc_vars=["mt"], inplace=True)
 
@@ -2306,7 +2307,7 @@ def _process_cart_raw(
     gc.collect()
 
     # ── QC and normalisation ──────────────────────────────────────────
-    adata.layers["counts"] = adata.X.copy()
+    adata.layers["counts"] = as_matrix(adata.X).copy()
     adata.var["mt"] = adata.var_names.str.startswith("MT-")
     sc.pp.calculate_qc_metrics(adata, qc_vars=["mt"], inplace=True)
 
@@ -2320,7 +2321,7 @@ def _process_cart_raw(
 
     sc.pp.normalize_total(adata, target_sum=1e4)
     sc.pp.log1p(adata)
-    adata.layers["log1p_norm"] = adata.X.copy()
+    adata.layers["log1p_norm"] = as_matrix(adata.X).copy()
     drop_artifact_genes(adata)  # QC: remove hemoglobin/ribosomal/histone genes (keep cell-cycle)
 
     # ── Standardised sctrial obs columns ──────────────────────────────
@@ -2413,7 +2414,7 @@ def _process_cart_raw(
     except Exception:
         from sklearn.cluster import MiniBatchKMeans
 
-        X_pca = adata.obsm["X_pca"][:, :20]
+        X_pca = as_matrix(adata.obsm["X_pca"])[:, :20]
         kmeans = MiniBatchKMeans(n_clusters=15, random_state=seed, batch_size=1000)
         clusters = kmeans.fit_predict(X_pca)
         adata.obs["leiden"] = pd.Categorical([str(c) for c in clusters])
@@ -2461,7 +2462,7 @@ def _process_cart_raw(
     patients = adata.obs["participant_id"].unique()
     paired_patients = []
     for p in patients:
-        tps = set(adata.obs.loc[adata.obs["participant_id"] == p, "timepoint"].unique())
+        tps = set(obs_frame(adata).loc[adata.obs["participant_id"] == p, "timepoint"].unique())
         if "Leukapheresis" in tps and len(tps) > 1:
             paired_patients.append(p)
     adata.obs["is_paired"] = adata.obs["participant_id"].isin(paired_patients)
@@ -3120,13 +3121,13 @@ def harmonize_response(adata: ad.AnnData, *, force: bool = False) -> ad.AnnData:
         The input AnnData with ``response_harmonized`` added to ``.obs``.
     """
     if force and "response_harmonized" in adata.obs.columns:
-        del adata.obs["response_harmonized"]
+        del obs_frame(adata)["response_harmonized"]
 
     if "response_harmonized" in adata.obs.columns:
         if "participant_id" in adata.obs.columns:
-            n_per = adata.obs.groupby("participant_id")["response_harmonized"].nunique()
+            n_per = obs_frame(adata).groupby("participant_id")["response_harmonized"].nunique()
             if (n_per > 1).any():
-                pid_resp = adata.obs.groupby("participant_id")["response_harmonized"].agg(
+                pid_resp = obs_frame(adata).groupby("participant_id")["response_harmonized"].agg(
                     lambda x: x.mode().iloc[0] if len(x.mode()) > 0 else x.iloc[0]
                 )
                 adata.obs["response_harmonized"] = adata.obs["participant_id"].map(pid_resp)
@@ -3149,7 +3150,7 @@ def harmonize_response(adata: ad.AnnData, *, force: bool = False) -> ad.AnnData:
             break
 
     if "response_harmonized" in adata.obs.columns and "participant_id" in adata.obs.columns:
-        pid_resp = adata.obs.groupby("participant_id")["response_harmonized"].agg(
+        pid_resp = obs_frame(adata).groupby("participant_id")["response_harmonized"].agg(
             lambda x: x.mode().iloc[0] if len(x.mode()) > 0 else x.iloc[0]
         )
         adata.obs["response_harmonized"] = adata.obs["participant_id"].map(pid_resp)

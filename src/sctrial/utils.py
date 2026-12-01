@@ -11,6 +11,8 @@ import numpy as np
 import pandas as pd
 from statsmodels.regression.linear_model import RegressionResultsWrapper
 
+from ._anndata import as_matrix
+
 if TYPE_CHECKING:
     from anndata import AnnData
 
@@ -171,14 +173,14 @@ def get_counts_matrix(adata: AnnData) -> tuple[np.ndarray | None, str | None]:
     """
 
     if "counts" in adata.layers and looks_like_counts(adata.layers["counts"]):
-        return adata.layers["counts"], "layers['counts']"
+        return as_matrix(adata.layers["counts"]), "layers['counts']"
     if getattr(adata, "raw", None) is not None:
         if list(adata.raw.var_names) == list(adata.var_names) and looks_like_counts(adata.raw.X):
-            return adata.raw.X, "adata.raw.X"
+            return as_matrix(adata.raw.X), "adata.raw.X"
     if "raw" in adata.layers and looks_like_counts(adata.layers["raw"]):
-        return adata.layers["raw"], "layers['raw']"
+        return as_matrix(adata.layers["raw"]), "layers['raw']"
     if looks_like_counts(adata.X):
-        return adata.X, "adata.X"
+        return as_matrix(adata.X), "adata.X"
     return None, None
 
 

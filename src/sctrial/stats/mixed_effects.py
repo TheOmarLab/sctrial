@@ -68,6 +68,7 @@ import pandas as pd
 from anndata import AnnData
 from statsmodels.tools.sm_exceptions import ConvergenceWarning
 
+from .._anndata import obs_frame
 from ..design import TrialDesign
 from ._utils import (
     aggregate_features,
@@ -432,7 +433,7 @@ def did_table_mixed(
     ad = subset_arms(ad, design, stacklevel=3)
 
     # Build dataframe
-    obs = ad.obs.copy()
+    obs = obs_frame(ad).copy()
     cols = [design.participant_col, design.visit_col, design.arm_col]
     if design.celltype_col is not None:
         cols.append(design.celltype_col)
