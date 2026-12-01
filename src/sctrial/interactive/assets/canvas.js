@@ -162,6 +162,12 @@
         g.totals.set(visit, t);
       }
     }
+    // A joined mean line is a within-participant trajectory only for the
+    // participants measured at every visit that the group contributes.
+    for (const g of groups) {
+      const measured = visits.filter((visit) => g.totals.has(visit));
+      g.complete = g.rows.filter((person) => measured.every((visit) => person.points.has(visit)));
+    }
     return { groups, byId, visits };
   }
   const longitudinal = (design) => !['cross', 'observe'].includes(design);
@@ -213,6 +219,8 @@
       shown = 0;
     const selected = data.byId.get(m.selectedId);
     const gMap = new Map(data.groups.map((g) => [g.name, g]));
+    const complete = data.groups.reduce((n, g) => n + g.complete.length, 0),
+      unbalanced = m.mode !== 'changes' && data.groups.some((g) => g.complete.length < g.rows.length);
     const k1 = html('span', ''),
       k2 = html('span', '');
     k1.append(
@@ -220,10 +228,22 @@
       document.createTextNode('Participant'),
     );
     k2.append(
-      html('i', 'cc-key ' + (m.mode === 'changes' ? 'cc-key-diamond' : 'cc-key-mean')),
-      document.createTextNode(m.mode === 'changes' ? 'Group mean' : 'Mean at each visit'),
+      html('i', 'cc-key ' + (m.mode === 'changes' ? 'cc-key-diamond' : unbalanced ? 'cc-key-point' : 'cc-key-mean')),
+      document.createTextNode(
+        m.mode === 'changes'
+          ? 'Group mean'
+          : 'Mean at each visit' + (unbalanced ? ', all measured participants' : ''),
+      ),
     );
     legend.append(k1, k2);
+    if (unbalanced) {
+      const k3 = html('span', '');
+      k3.append(
+        html('i', 'cc-key cc-key-line'),
+        document.createTextNode('Mean of participants measured at every visit'),
+      );
+      legend.append(k3);
+    }
     if (document.documentElement.hasAttribute('data-embedded-worksheet')) {
       legend.setAttribute('aria-label', 'Plot legend');
       for (const group of data.groups) {
@@ -247,7 +267,8 @@
               : roster + ' ' + (roster === 1 ? 'participant' : 'participants'),
           ),
         );
-        if (!tight)
+        if (unbalanced) readMain.append(html('span', '', complete + ' measured at every visit'));
+        else if (!tight)
           readMain.append(
             html('span', '', m.mode === 'changes' && longitudinal(m.design) ? 'Complete pairs' : ''),
           );
@@ -386,8 +407,10 @@
       cell.scope = 'col';
       head.append(cell);
     };
+    const unbalanced = data.groups.some((group) => group.complete.length < group.rows.length);
     column('Group');
     visits.forEach(column);
+    if (unbalanced) column('Every visit');
     for (const group of data.groups) {
       const row = body.insertRow();
       const name = html('th', '', group.name);
@@ -396,6 +419,7 @@
       for (const visit of visits) {
         row.insertCell().textContent = String(group.totals.get(visit)?.[1] || 0);
       }
+      if (unbalanced) row.insertCell().textContent = String(group.complete.length);
     }
     table.prepend(caption);
     wrap.append(table);
@@ -572,8 +596,17 @@
         const t = group.totals.get(v);
         return t ? [x(i), y(t[0] / t[1])] : null;
       });
-      make(means, 'path', {
-        d: pointsPath(groupMeans),
+      const everyVisit = group.complete,
+        balanced = everyVisit.length === group.rows.length;
+      const lineMeans = balanced
+        ? groupMeans
+        : visits.map((v, i) =>
+            everyVisit.length && group.totals.has(v)
+              ? [x(i), y(everyVisit.reduce((sum, person) => sum + person.points.get(v), 0) / everyVisit.length)]
+              : null,
+          );
+      const meanLine = make(means, 'path', {
+        d: pointsPath(lineMeans),
         fill: 'none',
         stroke: group.color,
         'stroke-linecap': 'round',
@@ -582,6 +615,15 @@
         'pointer-events': 'none',
         ...crisp,
       });
+      if (!balanced)
+        addTitle(
+          meanLine,
+          group.name +
+            ' · Mean of ' +
+            everyVisit.length +
+            (everyVisit.length === 1 ? ' participant' : ' participants') +
+            ' measured at every visit',
+        );
       groupMeans.forEach((pt, i) => {
         if (!pt) return;
         const g = make(means, 'g'),

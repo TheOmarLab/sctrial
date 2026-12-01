@@ -1,6 +1,6 @@
 /* A separate strip keeps map color scales clear of the point cloud. */
 .map-color-key, .mv-legend:not(:empty), .mv-plot-key:has(.mv-colorbar),
-.ep-heat-legend, .ep-dot-key, .pw-matrix-key:not(:empty) {
+.ep-heat-legend, .ep-dot-key, .ep-bar-key, .pw-matrix-key:not(:empty) {
   display: flex; align-items: center; flex-wrap: wrap; gap: 3px 10px;
   color: #e3efef; background: #152731; border: 1px solid #38525d; border-radius: 5px;
   padding: 5px 10px; font: 500 13px/1.4 var(--sans); font-variant-numeric: tabular-nums;
@@ -65,7 +65,7 @@
 .map-legend-content[hidden] { display: none; }
 :is(.map-color-key,.mv-legend,.mv-plot-key) .map-legend-toggle { align-self: flex-start; margin-inline-start: auto; color: #c5e4de; background: transparent; border: 1px solid #597378; border-radius: 4px; min-height: 24px; padding: 2px 7px; font: 520 12px/1.3 var(--sans); cursor: pointer; }
 :is(.map-color-key,.mv-legend,.mv-plot-key):has(.map-legend-content[hidden]) { padding-block: 2px; }
-.mv-bin-key { width: min(280px, calc(100% - 2em)); margin-inline: 1em; }
+.mv-bin-key { width: min(280px, calc(100% - 4.4em)); margin-inline: 2.2em; }
 .mv-plot-key .mv-bin-key canvas.mv-colorbar { display: block; width: 100%; height: 10px; box-sizing: content-box; border-inline: 0; }
 .mv-bin-ticks { position: relative; height: 1.55em; color: #e3efef; font-size: 12px; }
 .mv-bin-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }

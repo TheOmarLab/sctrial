@@ -98,6 +98,25 @@ function groupCounts(groups, study, value, label) {
   );
 }
 
+// The visit difference on the maps and in this inspector pools cells across
+// participants. The participant-level estimate belongs to Participants.
+const poolsParticipants = (groups) => groups.some((g) => g?.totalParticipants > 1);
+function changeNote(study, pre, post, paired) {
+  if (!poolsParticipants([pre, post])) return '<p class="ev-note">Change in percentage points (pp).</p>';
+  return (
+    '<p class="ev-note" data-ev-pooled>Pooled across cells, in percentage points (pp): participants with more cells weigh more. ' +
+    fmtCount.format(pre.totalParticipants) +
+    (pre.totalParticipants === 1 ? ' participant at ' : ' participants at ') +
+    safe(visitLabel(study, 'pre')) +
+    ', ' +
+    fmtCount.format(post.totalParticipants) +
+    ' at ' +
+    safe(visitLabel(study, 'post')) +
+    ', ' +
+    fmtCount.format(paired) +
+    ' at both visits. <button type="button" data-open-participants>Participant-level estimate</button></p>'
+  );
+}
 function observedPairs(groups) {
   return (groups.find((g) => g?.participantPairs)?.participantPairs || []).filter(
     (p) => Number.isFinite(p.pre?.fraction) && Number.isFinite(p.post?.fraction)
@@ -167,9 +186,10 @@ function fractions(state, groups) {
   return (
     '<h2>Cell fraction</h2><div class="ev-metrics">' +
     metric(visitLabel(state.study, state.visit), formatCellPercent(current.fraction)) +
-    metric('Change across visits', signed(difference, 1), 'pp') +
+    metric(poolsParticipants(groups) ? 'Change, pooled cells' : 'Change across visits', signed(difference, 1), 'pp') +
     '</div><p class="ev-denominator">' +
     fmtCount.format(current.cells) + ' of ' + fmtCount.format(current.totalCells) + ' captured cells</p>' +
+    (both ? changeNote(state.study, pre, post, pairs.length) : '') +
     '<figure class="ev-chart"><div data-ev-slopes' +
     (pairs.length
       ? ' tabindex="0" role="slider" aria-label="Inspect paired participants" aria-valuemin="0" aria-valuemax="' +

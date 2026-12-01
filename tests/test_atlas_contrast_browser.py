@@ -43,7 +43,7 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         settings.get_by_label("Find a gene", exact=True).fill("GZMB")
         settings.get_by_role("button", name="Add gene").click()
         settings.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
 
         page.get_by_role("button", name="Map views").click()
         maps = page.get_by_role("dialog", name="Map views")
@@ -60,7 +60,7 @@ def test_p005_side_by_side_preserves_participant_and_independent_arm_filter(chro
         def reload_study():
             page.reload()
             try:
-                expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+                expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
             except AssertionError as error:
                 visible = page.locator(
                     "#busy:visible, #sessionNotice:visible, #sessionSaveStatus, "
@@ -231,7 +231,7 @@ def test_reverse_visit_contrast_for_one_arm_recomputes_signed_density(
         page.get_by_label("Choose an H5AD file").set_input_files(str(path))
         page.locator("[data-im=geneCatalog]").select_option("manual")
         page.locator("[data-im=build]").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=90_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=90_000)
         page.locator("#choosePop").click()
         page.locator("#popList button").filter(
             has=page.get_by_text("CD8 T cell", exact=True)
@@ -404,7 +404,7 @@ def test_single_map_browses_every_participant_and_obs_level(chromium_browser, wi
         dlg.locator('[data-im="advanced"]').evaluate("e => e.open = true")
         dlg.locator('[data-im="arm"]').select_option("")
         dlg.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         page.locator("#choosePop").click()
         page.locator("#popList button").filter(has=page.get_by_text("B cells", exact=True)).click()
         axis, track = page.get_by_label("Browse by"), page.locator("#timeTrack")

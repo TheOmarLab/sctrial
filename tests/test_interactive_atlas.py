@@ -97,6 +97,12 @@ def browser():
             browser.close()
 
 
+def default_title(path):
+    """Return the study title that the atlas proposes for a file name."""
+    stem = re.sub(r"_with_gsea$", "", Path(path).stem, flags=re.IGNORECASE)
+    return re.sub(r"_+", " ", stem).strip()
+
+
 @contextmanager
 def serve(path=None):
     requests = []
@@ -176,7 +182,7 @@ def test_open_real_study(browser, public_h5ad, launcher):
             dlg.get_by_role("button", name="Unpin HALLMARK_INTERFERON_ALPHA_RESPONSE").click()
             dlg.locator('input[value="Reactome_2022:ifn_ab"]').check()
             dlg.get_by_role("button", name="Explore study").click()
-            expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
+            expect(page.locator("#atlasTitle")).to_have_text(default_title(path), timeout=45_000)
             expect(page.locator("#cohortCells")).to_have_text(f"{expected['pre']['all_cells']:,}")
             stage = page.evaluate("window.displayedGeneRanking")
             assert stage["cells"] == "141,553" and stage["features"] == "6"
@@ -200,6 +206,15 @@ def test_open_real_study(browser, public_h5ad, launcher):
             expect(page.locator("#map")).to_have_attribute(
                 "aria-label", re.compile("Follow-up.*Visit lens active")
             )
+            expect(page.locator("#reference")).to_have_attribute(
+                "aria-describedby", "visitLensHelp"
+            )
+            expect(page.locator("#visitLensHelp")).to_have_text(
+                "Shows one visit inside a movable circle and the other visit outside it."
+            )
+            expect(page.locator("#projectionType")).to_have_attribute(
+                "title", "Uniform manifold approximation and projection"
+            )
             page.locator("#map").press("ArrowRight")
             page.get_by_role("button", name="Gene expression", exact=True).click()
             expect(page.get_by_role("button", name="Run GSEA")).to_be_hidden()
@@ -218,6 +233,15 @@ def test_open_real_study(browser, public_h5ad, launcher):
             expect(page.locator(".ev-metric strong").first).to_contain_text(
                 f"{expected['post']['mean']:.2f}"
             )
+            # Legends and inspectors name the scale in plain words; Study overview keeps it exact.
+            expect(page.locator(".ev-metric small").first).to_have_text("expression (log scale)")
+            expect(page.locator("#fieldLegend")).to_contain_text("expression (log scale)")
+            page.get_by_role("button", name="Study overview", exact=True).click()
+            overview = page.get_by_role("dialog", name="Study overview", exact=True)
+            expect(overview.locator('[data-overview="unit"]')).to_contain_text(
+                "stored log1p expression"
+            )
+            overview.get_by_role("button", name="Close study overview").click()
             for visit, g in expected.items():
                 expect(page.locator(f".ev-end.ev-{visit}")).to_contain_text(
                     f"{g['nonzero']:,} / {g['cells']:,}"
@@ -294,7 +318,7 @@ def test_edit_uploaded_study_and_change_collection_without_rebuilding(browser, p
             dlg.locator('[data-im="geneCatalog"]').select_option("manual")
             dlg.locator('[data-im="catalog"]').select_option("Hs:h.all")
             dlg.get_by_role("button", name="Explore study").click()
-            expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
+            expect(page.locator("#atlasTitle")).to_have_text(default_title(path), timeout=45_000)
             expect(page.locator("#cohortCells")).to_have_text(f"{expected['pre']['all_cells']:,}")
 
             page.get_by_role("button", name="Find any gene").click()
@@ -474,7 +498,13 @@ def test_lens_direction_and_filtered_visit_panels(browser):
             n = int((pop_mask & (points[:, 5] == combo) & (points[:, 6] == i)).sum())
             page.locator(f'button[data-visit="{visit["id"]}"]').click()
             expect(page.locator("#captureCount")).to_have_text(f"{n:,} cells in selection")
-            expect(page.locator("#cohortCellsLabel")).to_have_text("Cells in selection")
+            expect(page.locator("#cohortCellsLabel")).to_have_text(
+                f"{visit['label']} cells in selection of {layout['rows']:,} in study"
+            )
+            expect(page.locator("#cohortPeopleLabel")).to_have_text(
+                f"participants in selection at {visit['label']} "
+                f"of {study['study']['participants']:,} in study"
+            )
 
         page.locator("#mapViews").click()
         page.locator('[data-mv="mode"]').select_option("armVisit")
@@ -483,7 +513,16 @@ def test_lens_direction_and_filtered_visit_panels(browser):
         expect(page.locator("#arm")).to_have_value("all")
         cards = page.locator("#facetMaps .mv-panel")
         expect(cards).to_have_count(4)
-        expect(page.locator("#cohortCellsLabel")).to_have_text("Cells in selected panel")
+        # Each arm's follow-up panel reports its change, pooled over the cells of the arm.
+        expect(cards.locator(".mv-change-line").filter(has_text="pooled change")).to_have_count(2)
+        expect(page.locator("#cohortCellsLabel")).to_have_text(
+            re.compile(rf"^\S.* cells in selected panel\s+of {layout['rows']:,} in study$")
+        )
+        expect(page.locator("#cohortPeopleLabel")).to_have_text(
+            re.compile(
+                rf"^participants? in selected panel\s+of {study['study']['participants']:,} in study$"
+            )
+        )
         for arm_index, arm in enumerate(study["arms"][1:], start=1):
             for visit_index, visit in enumerate(study["visits"]):
                 n = int(
@@ -574,7 +613,7 @@ def test_participant_section_keeps_atlas_selection_without_mapped_participants(
         review.get_by_label("Find a gene", exact=True).fill("NKG7")
         review.get_by_role("button", name="Add gene").click()
         review.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
+        expect(page.locator("#atlasTitle")).to_have_text(default_title(path), timeout=45_000)
         page.locator("#arm").select_option(label="Atezolizumab + paclitaxel")
         page.locator("#choosePop").click()
         page.locator("#popList button").filter(has=page.get_by_text("B cell", exact=True)).click()
@@ -596,7 +635,7 @@ def test_participant_section_keeps_atlas_selection_without_mapped_participants(
         assert len(context.pages) == 1
         page.get_by_role("button", name="Gene expression", exact=True).click()
         assert page.evaluate("performance.timeOrigin") == atlas_document
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem)
+        expect(page.locator("#atlasTitle")).to_have_text(default_title(path))
         expect(page.locator("#cohortCells")).to_have_text(f"{expected['post']['total']:,}")
         expect(page.locator("#arm option:checked")).to_have_text("Atezolizumab + paclitaxel")
         expect(page.locator("#popName")).to_have_text("B cell")
@@ -648,7 +687,7 @@ def test_study_overview_uses_active_file_selection_visit_mapping_and_provenance(
             review = page.get_by_role("dialog", name="Review your study")
             review.locator('[data-im="geneCatalog"]').select_option("manual")
             review.get_by_role("button", name="Explore study").click()
-            expect(page.locator("#atlasTitle")).to_have_text(source.stem, timeout=45_000)
+            expect(page.locator("#atlasTitle")).to_have_text(default_title(source), timeout=45_000)
 
         def expect_no_publication():
             for key in ("citation", "doi", "pmid", "accession"):
@@ -742,9 +781,61 @@ def test_study_overview_uses_active_file_selection_visit_mapping_and_provenance(
         expect(record).to_have_count(1)
         expect(record).to_contain_text(path.name)
         record.get_by_role("button", name="Resume").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=45_000)
+        expect(page.locator("#atlasTitle")).to_have_text(default_title(path), timeout=45_000)
         header.click()
         expect(fact("fileName")).to_contain_text(path.name)
         expect(fact("visitField")).to_contain_text("visit")
         expect_counts("Follow-up", "Pre-treatment")
         expect_no_publication()
+
+
+def test_file_that_is_not_hdf5_gets_a_plain_message(browser, tmp_path):
+    from playwright.sync_api import expect
+
+    source = tmp_path / "participant_table.h5ad"
+    source.write_text("participant,visit\nP1,Pre\n", encoding="utf-8")
+    with serve() as (server, _), browser.new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(server.origin)
+        expect(page.locator("#exampleTag")).to_have_text("Example study")
+        page.get_by_role("button", name="Open H5AD").click()
+        page.get_by_label("Choose an H5AD file").set_input_files(str(source))
+        alert = page.locator("[data-im=error]")
+        expect(alert).to_contain_text("This file is not an HDF5 file.", timeout=60_000)
+        details = alert.locator("details")
+        expect(details.locator("summary")).to_have_text("Technical details")
+        assert details.get_attribute("open") is None
+        assert "Not an HDF5 file" in details.locator("pre").text_content()
+        expect(page.locator("[data-im=pick]")).to_be_visible()
+        expect(page.locator("#atlasTitle")).to_have_text("Tumor immune atlas")
+
+
+def test_pooled_change_states_its_participants_and_opens_participant_analyses(browser):
+    from playwright.sync_api import expect
+
+    atlas = files("sctrial.interactive").joinpath("atlas", "data")
+    study = json.loads(atlas.joinpath("study.json").read_text("utf-8"))
+    with serve() as (server, _), browser.new_context(reduced_motion="reduce") as context:
+        page = context.new_page()
+        page.goto(server.origin)
+        expect(page.locator("#atlasTitle")).to_have_text("Tumor immune atlas")
+        arm = page.locator("#arm").input_value()
+        groups = {
+            g["visit"]: g
+            for g in study["groups"]
+            if g["arm"] == arm and g["totalParticipants"] is not None
+        }
+        paired = sum(
+            p["pre"]["fraction"] is not None and p["post"]["fraction"] is not None
+            for p in groups["pre"]["participantPairs"]
+        )
+        first, second = (visit["label"] for visit in study["visits"])
+        note = page.locator("#evidence [data-ev-pooled]")
+        expect(note).to_contain_text("Pooled across cells, in percentage points (pp)")
+        expect(note).to_contain_text(
+            f"{groups['pre']['totalParticipants']} participants at {first}, "
+            f"{groups['post']['totalParticipants']} at {second}, {paired} at both visits."
+        )
+        expect(page.locator("#evidence .ev-metric").nth(1)).to_contain_text("Change, pooled cells")
+        note.get_by_role("button", name="Participant-level estimate").click()
+        expect(page.locator("#openParticipants")).to_have_attribute("aria-pressed", "true")

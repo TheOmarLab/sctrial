@@ -284,7 +284,7 @@ const markup = `
     <div class="gs-plot-choices" role="group" aria-label="Explore enrichment plots"><button type="button" data-plot="bar">Bar plot</button><button type="button" data-plot="heatmap">Heatmap</button><button type="button" data-plot="curve">GSEA curve</button></div>
     <p data-gs="discoveries" class="gs-discoveries"></p>
     <div class="gs-charts" data-gs="charts"></div>
-    <p class="gs-caption">Bars show the largest absolute normalized enrichment scores (NES) within each direction.</p>
+    <p class="gs-caption">Bars show the largest absolute normalized enrichment scores (NES) within each direction. FDR, false discovery rate.</p>
     <section class="gs-detail" data-gs="detail" aria-label="Selected pathway"></section>
     <details class="gs-table-section" data-gs="tableSection"><summary data-gs="tableTitle">All tested pathways</summary>
       <div class="gs-table-controls"><input type="search" data-gs="search" aria-label="Search tested pathways" placeholder="Find a tested pathway"><label>Order by <select data-gs="order"><option value="fdr">FDR</option><option value="nes">Absolute NES</option></select></label></div>

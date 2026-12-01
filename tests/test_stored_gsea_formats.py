@@ -52,7 +52,7 @@ def check_stored_menu(page, path, tables):
     page.locator("[data-im=geneCatalog]").select_option("manual")
     page.locator("[data-im=catalog]").select_option("Hs:h.all")
     page.locator("[data-im=build]").click()
-    expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=60_000)
+    expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=60_000)
     page.locator("[data-layer=pathway]").click()
     index = page.locator("#quickFeature")
     expect(page.locator("#firstPathway")).to_be_hidden()

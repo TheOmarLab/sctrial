@@ -210,7 +210,7 @@
   min-height: 36px;
   margin: 0;
   padding: 6px 27px 6px 9px;
-  border: 1px solid var(--ev-rule);
+  border: 1px solid var(--control-stroke);
   border-radius: 6px;
   background-color: #122a37;
   color: var(--ev-ink);
@@ -436,7 +436,7 @@
   width: 32px;
   height: 28px;
   padding: 0;
-  border: 1px solid var(--ev-rule);
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
   background: transparent;
   color: var(--ev-ink);

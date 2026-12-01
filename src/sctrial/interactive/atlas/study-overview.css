@@ -30,7 +30,7 @@
   display: grid;
   place-items: center;
   color: #ccdbd9;
-  border: 1px solid #3c545c;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   min-width: 34px;
   min-height: 34px;
@@ -244,7 +244,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  border: 1px solid #44605f;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   padding: 7px 9px;
   text-decoration: none;

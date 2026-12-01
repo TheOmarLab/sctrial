@@ -1,7 +1,7 @@
 // One row is one recorded pathway contrast. Unknown scores stay empty,
 // including when an otherwise compatible comparison has no matching term.
 import { savedContrast, studyFieldFilters as recordedFields } from './result-contrast.js';
-import { enrichmentRunSummary } from './gsea-statistics.js';
+import { DISCOVERY_FDR, enrichmentRunSummary } from './gsea-statistics.js';
 import { loadRecordCurve } from './preranked-gsea.js';
 
 const views = new WeakMap();
@@ -496,12 +496,38 @@ function dotSize(p) {
   const scaled = p <= 0 ? 1 : Math.min(1, Math.max(0, -Math.log10(p) / 4));
   return Math.sqrt(25 + (324 - 25) * scaled);
 }
+// Bars state the adjusted P value of each pathway and fade when it exceeds
+// the threshold counted in the run summary.
+function barChannel(rows, record, parent) {
+  const chosen = rows.some((r) => finite(r.fdr))
+    ? ['fdr', 'FDR']
+    : rows.some((r) => finite(r.adjustedP))
+      ? ['adjustedP', record?.adjustedPLabel || 'Adjusted P']
+      : null;
+  if (!chosen) return null;
+  const legend = tag('div', 'ep-bar-key');
+  const example = (state, text) => {
+    const key = tag('span', 'ep-bar-example');
+    key.append(tag('i', state), document.createTextNode(text));
+    return key;
+  };
+  legend.append(
+    example('', chosen[1] + ' ≤ ' + DISCOVERY_FDR),
+    example('ep-weak', chosen[1] + ' > ' + DISCOVERY_FDR)
+  );
+  if (rows.some((r) => !finite(r[chosen[0]]))) legend.append(example('unreported', chosen[1] + ' unreported'));
+  parent.append(legend);
+  return chosen;
+}
 function series(container, props, view, redraw, metric, sharedMax, sharedProbability) {
   const { rows, selectedId, onSelect } = props;
   const max = sharedMax ?? axisMax(rows.map((r) => r[metric])),
     dots = view.mode === 'dots';
-  const probability = dots && sharedProbability === undefined
-    ? sizeChannel(rows, view, redraw, container) : sharedProbability;
+  const probability = sharedProbability !== undefined
+    ? sharedProbability
+    : dots
+      ? sizeChannel(rows, view, redraw, container)
+      : barChannel(rows, props.record, container);
   const chart = tag('div', 'ep-series');
   chart.dataset.epPlot = view.mode;
   if (props.panelLabel) {
@@ -510,8 +536,8 @@ function series(container, props, view, redraw, metric, sharedMax, sharedProbabi
   }
   const heading = tag('div', 'ep-grid ep-scale');
   heading.append(tag('span', '', 'Gene set'), scales(max), tag('span', '', metric.toUpperCase()));
-  if (dots && probability) heading.append(tag('span', 'ep-num-head', probability[1]));
-  if (dots && probability) chart.classList.add('with-probability');
+  if (probability) heading.append(tag('span', 'ep-num-head', probability[1]));
+  if (probability) chart.classList.add('with-probability');
   chart.append(heading);
   for (const row of rows) {
     const b = action('', () => onSelect?.(row.id), 'term:' + row.id);
@@ -528,27 +554,28 @@ function series(container, props, view, redraw, metric, sharedMax, sharedProbabi
       const pos = 50 + (50 * row[metric]) / max;
       const marker = tag('i', dots ? 'ep-score-dot' : 'ep-score-bar');
       marker.style.setProperty('--ep-color', row[metric] < 0 ? 'var(--ep-neg)' : 'var(--ep-pos)');
+      const p = probability ? row[probability[0]] : null;
+      if (probability && !finite(p)) marker.classList.add('unreported');
       if (dots) {
         marker.style.left = pos + '%';
-        const p = probability ? row[probability[0]] : null;
         marker.style.setProperty('--ep-dot', (probability ? dotSize(p) : 9) + 'px');
-        if (probability && !finite(p)) marker.classList.add('unreported');
       } else {
         marker.style.left = Math.min(50, pos) + '%';
         marker.style.width = Math.abs(pos - 50) + '%';
         if (!row[metric]) marker.classList.add('is-zero');
+        if (finite(p) && p > DISCOVERY_FDR) marker.classList.add('ep-weak');
       }
       track.append(marker);
     }
     b.append(track, tag('strong', 'ep-num', finite(row[metric]) ? score(row[metric]) : '–'));
     const value = probability && row[probability[0]];
-    if (dots && probability) b.append(tag('span', 'ep-num', finite(value) ? score(value) : '–'));
+    if (probability) b.append(tag('span', 'ep-num', finite(value) ? score(value) : '–'));
     b.setAttribute(
       'aria-label',
       row.label +
         ', ' + metric.toUpperCase() + ' ' +
         score(row[metric]) +
-        (dots && probability ? ', ' + probability[1] + ' ' + score(value) : '') +
+        (probability ? ', ' + probability[1] + ' ' + score(value) : '') +
         (row.membershipNote ? ', ' + row.membershipNote : '')
     );
     chart.append(b);
@@ -1259,7 +1286,11 @@ function sideBySidePlots(container, props, view, redraw, metric) {
   });
   const displayedRows = panels.flatMap(panel => panel.aligned);
   const max = axisMax(displayedRows.map(row => row[metric]));
-  const probability = view.mode === 'dots' ? sizeChannel(displayedRows, view, redraw, container) : null;
+  const probability = view.mode === 'dots'
+    ? sizeChannel(displayedRows, view, redraw, container)
+    : view.mode === 'curve'
+      ? null
+      : barChannel(displayedRows, null, container);
   for (const {desc, data, aligned} of panels) {
     const panel = tag('section', 'ep-side-panel');
     panel.dataset.epPanel = desc.id;
@@ -1418,6 +1449,9 @@ export function renderEnrichmentPlot(container, props) {
       else if (view.sideBySide) sideBySidePlots(root, current, view, redraw, metric);
       else if (view.mode === 'curve') runningCurve(root, current, view, redraw);
       else series(root, current, view, redraw, metric);
+      if (current.rows?.length)
+        root.append(tag('p', 'ep-abbreviations',
+          'NES, normalized enrichment score. ES, enrichment score. FDR, false discovery rate.'));
     }
     for (const key of view.curves.keys()) if (!view.visibleCurves.has(key)) view.curves.delete(key);
     if (view.restoredRanks) {

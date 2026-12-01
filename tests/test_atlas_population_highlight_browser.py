@@ -122,7 +122,7 @@ def test_full_tnbc_map_highlight_and_clear_across_layers_and_facets(chromium_bro
         settings.get_by_label("Find a gene", exact=True).fill("GZMB")
         settings.get_by_role("button", name="Add gene").click()
         settings.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         page.locator("#choosePop").click()
         page.locator("#popList").get_by_role("button", name="All cell types", exact=True).click()
         nav = page.get_by_role("group", name="Browse study contrasts")

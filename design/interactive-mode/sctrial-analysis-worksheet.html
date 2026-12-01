@@ -1371,6 +1371,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
 }
 .cc-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
   color: #565e73;
@@ -1379,7 +1380,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  white-space: nowrap;
+  white-space: normal;
 }
 .cc-key {
   display: inline-block;
@@ -1401,6 +1402,16 @@ OTHER DEALINGS IN THE FONT SOFTWARE. */
   height: 4px;
   left: 5px;
   top: -4.5px;
+}
+.cc-key.cc-key-line {
+  border-top: 3px solid #3f465e;
+}
+.cc-key.cc-key-point {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #3f465e;
+  border-radius: 50%;
+  background: #fff;
 }
 .cc-key.cc-key-dot {
   border: none;
@@ -5277,6 +5288,7 @@ body[data-mode='atlas'] .source-led {
   --ink: #ebf1f2;
   --muted: #b3c5c9;
   --line: #374b54;
+  --control-stroke: #637a86;
   --base: #0c1920;
   --surface: #13242c;
   --violet: #83e4c9;
@@ -5314,10 +5326,10 @@ body[data-mode='atlas'] .source-led {
 [data-embedded-worksheet] .worksheet-controls label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 [data-embedded-worksheet] :is(.worksheet-controls,.worksheet-empty) :is(button,select),
 [data-embedded-worksheet] :is(input,select,.pe-control select,.btn,.text-btn,.am-trigger,.tool-icon,.modal,.am-popup,.field-input,.result-tools,.sheet-item,.result-type select) {
-  background-color: #152932; color: var(--ink); border-color: #42606b;
+  background-color: #152932; color: var(--ink); border-color: var(--control-stroke);
 }
 [data-embedded-worksheet] :is(.worksheet-controls,.worksheet-empty) :is(button,select) {
-  min-height: 36px; padding: 6px 12px; border: 1px solid #42606b; border-radius: 5px;
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--control-stroke); border-radius: 5px;
 }
 [data-embedded-worksheet] :is(.am-trigger,.tool-icon,.am-item) { color: var(--ink); }
 [data-embedded-worksheet] :is(.am-item,.tool-icon,.sheet-item,.text-btn,.btn):is(:hover,:focus-visible),
@@ -5414,6 +5426,10 @@ body[data-mode='atlas'] .source-led {
 }
 
 [data-embedded-worksheet] .pe-person { color: #acecdd; }
+
+[data-embedded-worksheet] :is(.pe-input,.scl-matrix .mx-search,.scl-matrix .mx-segments),
+[data-embedded-worksheet] #dialog .ed-setting select,
+[data-embedded-worksheet] #atlasResultMount :is(.result-type select,.result-tools button) { border-color: var(--control-stroke); }
 
     </style>
   </head>
@@ -7362,6 +7378,12 @@ body[data-mode='atlas'] .source-led {
         g.totals.set(visit, t);
       }
     }
+    // A joined mean line is a within-participant trajectory only for the
+    // participants measured at every visit that the group contributes.
+    for (const g of groups) {
+      const measured = visits.filter((visit) => g.totals.has(visit));
+      g.complete = g.rows.filter((person) => measured.every((visit) => person.points.has(visit)));
+    }
     return { groups, byId, visits };
   }
   const longitudinal = (design) => !['cross', 'observe'].includes(design);
@@ -7413,6 +7435,8 @@ body[data-mode='atlas'] .source-led {
       shown = 0;
     const selected = data.byId.get(m.selectedId);
     const gMap = new Map(data.groups.map((g) => [g.name, g]));
+    const complete = data.groups.reduce((n, g) => n + g.complete.length, 0),
+      unbalanced = m.mode !== 'changes' && data.groups.some((g) => g.complete.length < g.rows.length);
     const k1 = html('span', ''),
       k2 = html('span', '');
     k1.append(
@@ -7420,10 +7444,22 @@ body[data-mode='atlas'] .source-led {
       document.createTextNode('Participant'),
     );
     k2.append(
-      html('i', 'cc-key ' + (m.mode === 'changes' ? 'cc-key-diamond' : 'cc-key-mean')),
-      document.createTextNode(m.mode === 'changes' ? 'Group mean' : 'Mean at each visit'),
+      html('i', 'cc-key ' + (m.mode === 'changes' ? 'cc-key-diamond' : unbalanced ? 'cc-key-point' : 'cc-key-mean')),
+      document.createTextNode(
+        m.mode === 'changes'
+          ? 'Group mean'
+          : 'Mean at each visit' + (unbalanced ? ', all measured participants' : ''),
+      ),
     );
     legend.append(k1, k2);
+    if (unbalanced) {
+      const k3 = html('span', '');
+      k3.append(
+        html('i', 'cc-key cc-key-line'),
+        document.createTextNode('Mean of participants measured at every visit'),
+      );
+      legend.append(k3);
+    }
     if (document.documentElement.hasAttribute('data-embedded-worksheet')) {
       legend.setAttribute('aria-label', 'Plot legend');
       for (const group of data.groups) {
@@ -7447,7 +7483,8 @@ body[data-mode='atlas'] .source-led {
               : roster + ' ' + (roster === 1 ? 'participant' : 'participants'),
           ),
         );
-        if (!tight)
+        if (unbalanced) readMain.append(html('span', '', complete + ' measured at every visit'));
+        else if (!tight)
           readMain.append(
             html('span', '', m.mode === 'changes' && longitudinal(m.design) ? 'Complete pairs' : ''),
           );
@@ -7586,8 +7623,10 @@ body[data-mode='atlas'] .source-led {
       cell.scope = 'col';
       head.append(cell);
     };
+    const unbalanced = data.groups.some((group) => group.complete.length < group.rows.length);
     column('Group');
     visits.forEach(column);
+    if (unbalanced) column('Every visit');
     for (const group of data.groups) {
       const row = body.insertRow();
       const name = html('th', '', group.name);
@@ -7596,6 +7635,7 @@ body[data-mode='atlas'] .source-led {
       for (const visit of visits) {
         row.insertCell().textContent = String(group.totals.get(visit)?.[1] || 0);
       }
+      if (unbalanced) row.insertCell().textContent = String(group.complete.length);
     }
     table.prepend(caption);
     wrap.append(table);
@@ -7772,8 +7812,17 @@ body[data-mode='atlas'] .source-led {
         const t = group.totals.get(v);
         return t ? [x(i), y(t[0] / t[1])] : null;
       });
-      make(means, 'path', {
-        d: pointsPath(groupMeans),
+      const everyVisit = group.complete,
+        balanced = everyVisit.length === group.rows.length;
+      const lineMeans = balanced
+        ? groupMeans
+        : visits.map((v, i) =>
+            everyVisit.length && group.totals.has(v)
+              ? [x(i), y(everyVisit.reduce((sum, person) => sum + person.points.get(v), 0) / everyVisit.length)]
+              : null,
+          );
+      const meanLine = make(means, 'path', {
+        d: pointsPath(lineMeans),
         fill: 'none',
         stroke: group.color,
         'stroke-linecap': 'round',
@@ -7782,6 +7831,15 @@ body[data-mode='atlas'] .source-led {
         'pointer-events': 'none',
         ...crisp,
       });
+      if (!balanced)
+        addTitle(
+          meanLine,
+          group.name +
+            ' · Mean of ' +
+            everyVisit.length +
+            (everyVisit.length === 1 ? ' participant' : ' participants') +
+            ' measured at every visit',
+        );
       groupMeans.forEach((pt, i) => {
         if (!pt) return;
         const g = make(means, 'g'),

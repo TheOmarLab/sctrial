@@ -82,7 +82,7 @@ def test_refresh_restores_native_gene_participant_and_gsea_panels(
             setup.get_by_label("Find a gene", exact=True).fill(gene)
             setup.get_by_role("button", name="Add gene").click()
         setup.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(original.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(original), timeout=120_000)
 
         def choose_population(label):
             page.locator("#choosePop").click()
@@ -98,7 +98,7 @@ def test_refresh_restores_native_gene_participant_and_gsea_panels(
         participant.select_option(label="AML314")
         shown_before = page.locator("#cohortCells").inner_text()
         assert int(shown_before.replace(",", "")) in counts.values()
-        reload_saved(page, original.stem)
+        reload_saved(page, atlas.default_title(original))
         scoped_evidence = page.get_by_role("region", name="Selected map panel evidence")
         expect(
             scoped_evidence.get_by_label("Gene", exact=True).locator("option:checked")
@@ -164,7 +164,7 @@ def test_refresh_restores_native_gene_participant_and_gsea_panels(
 
         menu = menu_results(page)
         before = curve_state(choose_ranks=True)
-        reload_saved(page, original.stem)
+        reload_saved(page, atlas.default_title(original))
         assert menu_results(page) == menu
         expect(page.locator("#resultSearch")).to_have_value(query)
         assert curve_state(choose_ranks=False) == before
@@ -192,12 +192,12 @@ def test_refresh_restores_native_gene_participant_and_gsea_panels(
         # Loading another study in a second tab must not overwrite this tab's study or runs.
         other = ctx.new_page()
         other.goto(server.origin)
-        expect(other.locator("#atlasTitle")).to_have_text(saved.stem, timeout=120_000)
+        expect(other.locator("#atlasTitle")).to_have_text(atlas.default_title(saved), timeout=120_000)
         second, _ = public_h5ad
         open_study(other, second)
-        reload_saved(other, second.stem)
+        reload_saved(other, atlas.default_title(second))
         assert menu_results(other) == {}
-        reload_saved(page, saved.stem)
+        reload_saved(page, atlas.default_title(saved))
         expect(page.locator("[data-layer=pathway]")).to_be_visible()
         assert menu_results(page) == menu
         other.locator("#openNotes").click()
@@ -206,9 +206,9 @@ def test_refresh_restores_native_gene_participant_and_gsea_panels(
         expect(other.locator("#sessionSaveStatus")).to_have_attribute(
             "data-session-state", "cleared"
         )
-        expect(other.locator("#atlasTitle")).to_have_text(second.stem)
+        expect(other.locator("#atlasTitle")).to_have_text(atlas.default_title(second))
         other.reload()
         expect(other.locator("#atlasTitle")).to_have_text("Tumor immune atlas", timeout=120_000)
-        reload_saved(page, saved.stem)
+        reload_saved(page, atlas.default_title(saved))
         assert menu_results(page) == menu
         assert not errors

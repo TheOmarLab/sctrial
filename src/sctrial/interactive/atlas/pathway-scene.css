@@ -111,7 +111,7 @@
   height: 32px;
   gap: 0;
   background: #09151df0;
-  border: 1px solid #354c54;
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
 }
 .pw-picker button,
@@ -423,7 +423,7 @@
 .pw-matrix button {
   min-width: 0;
   color: #ddefe8;
-  border: 1px solid #39535d;
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
   background: #13262e;
   padding: 4px 7px;
@@ -701,7 +701,7 @@
 .pw-matrix-tools select {
   max-width: 138px;
   color: #ddefe8;
-  border: 1px solid #39535d;
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
   background: #13262e;
   padding: 3px 6px;

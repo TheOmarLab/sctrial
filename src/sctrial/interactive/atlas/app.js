@@ -17,6 +17,7 @@ import { createSessionStore } from './session-store.js';
 import { createViewCheckpoint } from './session-view.js';
 import { viewSummary, resetViewSummary } from './view-scope.js';
 import { renderStudyOverview } from './study-overview.js';
+import { defaultStudyTitle } from './study-title.js';
 import { renderEvidence, selectEvidenceGene } from './evidence.js';
 import { createPathwayScene } from './pathway-scene.js';
 
@@ -69,6 +70,11 @@ const colors = {
   mast: '#c9d596'
 };
 const format = new Intl.NumberFormat('en-US');
+const projectionNames = {
+  UMAP: 'Uniform manifold approximation and projection',
+  TSNE: 't-distributed stochastic neighbor embedding',
+  PCA: 'Principal component analysis'
+};
 const motion = matchMedia('(prefers-reduced-motion: reduce)');
 let state = null;
 let scene = null;
@@ -230,9 +236,11 @@ function mountResultsStudy(library) {
     $('studyStats').hidden = $('resultStats').hidden = true;
     $('visitBadge').textContent = '';
     $('busy').textContent = '';
+    $('exampleTag').hidden = true;
     $('sourceLabel').textContent = 'H5AD study';
-    $('atlasTitle').textContent = library.filename;
-    document.title = 'sctrial · ' + library.filename;
+    const title = defaultStudyTitle(library.filename);
+    $('atlasTitle').textContent = title;
+    document.title = 'sctrial · ' + title;
     $('studySubtitle').textContent = 'Stored GSEA results';
     $('openNotes').disabled = false;
     $('instrument').setAttribute('aria-busy', 'false');
@@ -459,10 +467,24 @@ function updateDetail() {
   const pop = inspectorPopulation(state.study, state.pop);
   visibleCells = scope.visibleCells;
   $('cohortCells').textContent = format.format(visibleCells);
-  $('cohortCellsLabel').textContent = state.faceted ? 'Cells in selected panel' : 'Cells in selection';
+  // Each header count names its scope and the study total it is a part of.
+  const studyCells = state.study.study.cells ?? state.study.map?.rows;
+  const studyPeople = state.study.study.participants;
+  const inStudy = (total) => (Number.isFinite(total) ? '\nof ' + format.format(total) + ' in study' : '');
+  $('cohortCellsLabel').textContent =
+    scope.subtitle +
+    ' cells' +
+    (state.faceted ? ' in selected panel' : state.visiblePopulations ? ' in selection' : '') +
+    inStudy(studyCells);
   $('cohortPeople').textContent = Number.isFinite(scope.visibleParticipants)
     ? format.format(scope.visibleParticipants)
     : '';
+  $('cohortPeopleLabel').textContent =
+    (scope.visibleParticipants === 1 ? 'participant' : 'participants') +
+    (state.faceted
+      ? ' in selected panel'
+      : (state.visiblePopulations ? ' in selection' : '') + ' at ' + scope.subtitle) +
+    inStudy(studyPeople);
   $('participantStat').hidden = !Number.isFinite(scope.visibleParticipants);
   $('cohortVisits').textContent = scope.subtitle;
   $('viewScope').textContent =
@@ -578,6 +600,7 @@ function updateDetail() {
   $('pathwayStage').hidden = !members;
   $('field').dataset.projection = members ? 'members' : 'map';
   $('projectionType').textContent = members ? 'Gene set' : state.embeddingLabel;
+  $('projectionType').title = members ? '' : projectionNames[state.embeddingLabel] || '';
   const lens = state.compare && !members && !state.faceted;
   const insideVisit = state.study.visits.find((v) => v.id !== state.visit).label;
   $('reference').hidden = members || state.faceted;
@@ -957,6 +980,9 @@ function events() {
     setExpanded(false);
     void participants.show();
   };
+  document.addEventListener('click', (event) => {
+    if (event.target.closest?.('[data-open-participants]')) $('openParticipants').click();
+  });
   for (const b of document.querySelectorAll('[data-camera]'))
     b.addEventListener('click', () => {
       if (!scene) return;
@@ -1193,6 +1219,7 @@ function mountParticipantStudy(metadata, library, show = true) {
   state = {study:metadata, layer:'participants', demo:false};
   $('atlasTitle').textContent = metadata.study.title;
   document.title = 'sctrial · ' + metadata.study.title;
+  $('exampleTag').hidden = true;
   $('sourceLabel').textContent = library.participantCSV ? 'Participant-summary CSV' : 'H5AD study';
   $('studySubtitle').textContent = metadata.visits.map(v => v.label).join(' · ');
   $('openNotes').disabled = false;
@@ -1267,6 +1294,7 @@ function mountStudy(study, points, demo = false, library = null) {
     ...parts.flatMap((part, index) => (index ? [document.createElement('wbr'), part] : [part]))
   );
   document.title = 'sctrial · ' + $('atlasTitle').textContent;
+  $('exampleTag').hidden = !demo;
   $('sourceLabel').textContent = demo ? meta.accession + '  /  scRNA-seq' : 'H5AD study';
   $('studySubtitle').textContent = demo
     ? meta.title + ' · Paired tumor biopsies'

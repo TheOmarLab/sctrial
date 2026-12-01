@@ -79,7 +79,7 @@ def test_inspect_all_cell_types_in_original_tnbc(chromium_browser):
         dialog.get_by_label("Find a gene", exact=True).fill("HLA-DRA")
         dialog.get_by_role("button", name="Add gene").click()
         dialog.locator("[data-im=build]").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         page.locator("[data-layer=expression]").click()
         page.locator("#evidence").get_by_label("Gene", exact=True).select_option(label="HLA-DRA")
 

@@ -1,6 +1,7 @@
 import { ALL_CELL_TYPES } from './population-scope.js';
 import { listPathways } from './curated-pathways.js';
 import { technicalColumn } from './study-detection.js';
+import { defaultStudyTitle } from './study-title.js';
 
 import { rankedCatalog } from './gene-ranking.js';
 import { pairedGeneRanking, selectParticipants } from './paired-ranking.js';
@@ -13,6 +14,15 @@ const normalizationUnits = {
   log1p_tpm: 'log1p(TPM)',
   tpm: 'TPM',
   as_is: 'stored expression'
+};
+// Map legends and inspectors name the scale in plain words. Study overview and
+// saved analyses keep the exact matrix scale above.
+const displayUnits = {
+  counts: 'expression per 10,000 counts (log scale)',
+  log1p: 'expression (log scale)',
+  log1p_tpm: 'expression in TPM (log scale)',
+  tpm: 'expression in TPM',
+  as_is: 'expression as stored'
 };
 
 const present = (v) => v !== null && v !== undefined && String(v).trim() !== '';
@@ -242,7 +252,7 @@ async function panelFor(variables, config, warnings) {
   const axes = config.embedding ? [] : config.axisGenes;
   if (!chosen.length && !sets.length && !axes.length)
     return { features: [], indices: [], axisCols: [], featureCols: [] };
-  const unit = normalizationUnits[config.normalization];
+  const unit = displayUnits[config.normalization];
   if (!unit) throw Error('Specify the measurement scale of the expression matrix.');
   const { index } = await variables();
   function requireGene(gene) {
@@ -729,7 +739,7 @@ export async function createAtlasSession(reader, config, onProgress = () => {}) 
   const {label, measuredAxes} = describeProjection(reader, config, map);
   const unit = normalizationUnits[config.normalization];
   const study = {
-    title: String(config.title || reader.schema.name || 'Uploaded H5AD').replace(/\.h5ad$/i, ''),
+    title: String(config.title || defaultStudyTitle(reader.schema.name)).replace(/\.h5ad$/i, ''),
     uploaded: true,
     overview: {
       ...reader.studyMetadata?.(),

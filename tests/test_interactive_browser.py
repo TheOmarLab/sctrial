@@ -483,3 +483,57 @@ def test_switching_observation_unit_uses_cells_or_participants_from_current_subs
         chart.press("Home")
         observed_min = float(signal.locator(".at-signal-number").inner_text().replace("−", "-"))
         assert observed_min == pytest.approx(min(measured), rel=0.006)
+
+
+def test_time_course_joins_means_of_participants_measured_at_every_visit(page, tmp_path):
+    from playwright.sync_api import expect
+
+    study = tmp_path / "Unbalanced.csv"
+    study.write_text(
+        "participant,arm,visit,population,cells,pathway:My pathway\n"
+        "P1,A,Baseline,T,10,1\nP1,A,Post,T,10,3\n"
+        "P2,A,Baseline,T,10,2\nP2,A,Post,T,10,6\n"
+        "P3,A,Baseline,T,10,9\n"
+        "P4,B,Baseline,T,10,2\nP4,B,Post,T,10,4\n",
+        encoding="utf-8",
+    )
+    open_csv(page, study)
+    layer(page, "Pathways")
+    select(page, "Pathway", "My pathway")
+    select_population(page, "T")
+    open_plot(page)
+    page.locator("#atlasPlotType").select_option("trajectory")
+    counts = page.get_by_role("table", name="Participants measured at each visit")
+    expect(counts.get_by_role("columnheader")).to_have_text(
+        ["Group", "Baseline", "Post", "Every visit"]
+    )
+    for arm, cells in (("A", ["3", "2", "2"]), ("B", ["1", "1", "1"])):
+        expect(
+            counts.get_by_role("row")
+            .filter(has=page.get_by_role("rowheader", name=arm, exact=True))
+            .get_by_role("cell")
+        ).to_have_text(cells)
+    surface = page.locator(".cc-surface").filter(has=counts)
+    expect(surface.locator(".cc-readout-main")).to_contain_text("4 participants")
+    expect(surface.locator(".cc-readout-main")).to_contain_text("3 measured at every visit")
+    legend = surface.locator(".cc-legend")
+    expect(legend).to_contain_text("Mean at each visit, all measured participants")
+    expect(legend).to_contain_text("Mean of participants measured at every visit")
+    # Arm A: all measured 4 then 4.5; measured at both visits (P1, P2) 1.5 then 4.5.
+    geometry = surface.locator("svg").evaluate(
+        """svg => {
+            const title = [...svg.querySelectorAll('path > title')]
+              .find(node => node.textContent.startsWith('A · Mean of 2 participants'));
+            const line = title.parentNode.getAttribute('d').match(/-?[\\d.]+/g).map(Number);
+            const markers = [...svg.querySelectorAll('circle[r="4.8"]')]
+              .map(node => [Number(node.getAttribute('cx')), Number(node.getAttribute('cy'))]);
+            return {line, markers};
+        }"""
+    )
+    x0, y0, x1, y1 = geometry["line"]
+    scale = (y0 - y1) / 3
+    assert scale > 0
+    baseline = next(y for x, y in geometry["markers"] if abs(x - x0) < 0.01)
+    post = next(y for x, y in geometry["markers"] if abs(x - x1) < 0.01)
+    assert post == pytest.approx(y1, abs=0.02)
+    assert baseline == pytest.approx(y1 + 0.5 * scale, abs=0.02)

@@ -35,7 +35,7 @@
   <p id="sessionNotice" class="session-notice" role="status" hidden></p>
   <section class="intro" aria-labelledby="atlasTitle">
     <div>
-      <div class="kicker"><span class="status-square"></span> <span id="sourceLabel">sctrial</span></div>
+      <div class="kicker"><span class="status-square"></span> <span id="exampleTag" class="example-tag" hidden>Example study</span> <span id="sourceLabel">sctrial</span></div>
       <h1 id="atlasTitle">Cell atlas</h1>
       <p class="subtitle" id="studySubtitle"></p>
       <button id="resumeStoredResults" type="button" class="ref-button" hidden>Open saved GSEA results</button>
@@ -44,7 +44,7 @@
       <p id="viewScope" class="view-scope"></p>
       <div class="study-stats">
       <div><strong id="cohortCells">…</strong><span id="cohortCellsLabel">Cells in selection</span></div>
-      <div id="participantStat"><strong id="cohortPeople">…</strong><span>participants</span></div>
+      <div id="participantStat"><strong id="cohortPeople">…</strong><span id="cohortPeopleLabel">participants</span></div>
       <div><strong id="cohortVisits">…</strong><span>selected visit</span></div>
       </div>
     </div>
@@ -123,7 +123,8 @@
             </div>
             <div class="contrast-lens">
           <button type="button" id="swapLens" class="mv-swap" title="Swap the visits inside and outside the lens" hidden>Swap visits</button>
-          <button id="reference" class="ref-button" aria-pressed="false" title="Compare the two selected visits with a movable lens" aria-label="Visit lens"><span data-icon="lens"></span><span>Visit lens</span></button>
+          <button id="reference" class="ref-button" aria-pressed="false" title="Compare the two selected visits with a movable lens" aria-label="Visit lens" aria-describedby="visitLensHelp"><span data-icon="lens"></span><span>Visit lens</span></button>
+          <span id="visitLensHelp" class="sr">Shows one visit inside a movable circle and the other visit outside it.</span>
             </div>
           </div>
         </div>

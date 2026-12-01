@@ -8,7 +8,7 @@
   justify-content: center;
   gap: 6px;
   background: #15252d;
-  border: 1px solid #39515a;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   color: #d9e6e7;
   font-weight: 550;
@@ -94,7 +94,7 @@
   font: inherit;
   color: #e2edef;
   background: #0c171e;
-  border: 1px solid #3c535d;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   padding: 8px;
 }
@@ -501,7 +501,7 @@
   display: inline-flex;
   gap: 2px;
   background: #0c1821;
-  border: 1px solid #324853;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   padding: 2px;
 }
@@ -748,7 +748,7 @@
 .mv-display-bar:has(.mv-plot-key:empty) { display: none; }
 @media (min-width: 1151px) {
   .projection:has(#facetMaps:not([hidden])) .contrast-nav {
-    grid-template-columns: minmax(92px, .55fr) minmax(90px, max-content) minmax(200px, 2fr);
+    grid-template-columns: minmax(180px, .55fr) minmax(90px, max-content) minmax(200px, 2fr);
   }
   .projection:has(#facetMaps:not([hidden])) .contrast-summary {
     grid-column: auto;

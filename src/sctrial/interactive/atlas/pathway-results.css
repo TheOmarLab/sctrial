@@ -12,7 +12,7 @@
 .results-controls select,
 .results-controls input, #resultSearch {
   background: #142a34;
-  border: 1px solid #39545c;
+  border: 1px solid var(--control-stroke);
   padding: 8px;
   border-radius: 4px;
   width: 100%;
@@ -38,7 +38,7 @@
 .rp-actions button,
 .rp-bottom button {
   color: #c4ddda;
-  border: 1px solid #39535b;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   padding: 6px 9px;
   font: inherit;
@@ -126,7 +126,7 @@
 }
 .rp-row[aria-pressed='true'] {
   background: #182e33;
-  border-color: #3d6963;
+  border-color: var(--control-accent-stroke);
   color: #e8f2ee;
 }
 .rp-row .rp-name {
@@ -230,7 +230,7 @@ body.show-result-plot :is(#reference, #swapLens) {
   font-size: 13px;
   padding: 7px 10px;
   background: #142b2b;
-  border: 1px solid #395951;
+  border: 1px solid var(--control-accent-stroke);
   border-radius: 5px;
   cursor: pointer;
 }

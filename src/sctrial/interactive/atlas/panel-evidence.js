@@ -257,6 +257,8 @@ function format(value, fraction = false) {
   if (fraction && value > 0 && value < 0.0001) return '<0.01%';
   return fraction ? percentFormat.format(value) : signalFormat.format(value);
 }
+// A panel that holds one participant shows that participant's own change.
+const poolsParticipants = (panel) => visits.some((v) => panel[v].totalParticipants > 1);
 function changeText(pre, post, fraction) {
   if (!present(pre) || !present(post)) return 'Unavailable';
   const delta = post - pre;
@@ -333,7 +335,9 @@ function addChart(section, state, panel) {
   const d = node('div', 'pe-change');
   const unit = fraction ? '' : panel.signal?.unit || '';
   const delta = changeText(lines[0].panel, lines[1].panel, fraction);
-  d.append(node('span', '', lines[1].label + ' minus ' + lines[0].label));
+  d.append(
+    node('span', '', lines[1].label + ' minus ' + lines[0].label + (poolsParticipants(panel) ? ', pooled cells' : ''))
+  );
   const value = node('strong', '', delta + (unit && delta !== 'Unavailable' ? ' ' + unit : ''));
   value.dataset.pe = 'change';
   if (present(lines[0].panel) && present(lines[1].panel))
@@ -476,6 +480,21 @@ export function renderPanelEvidence(element, state, panel, onChange = () => {}) 
     );
     note.dataset.pe = 'pairedParticipants';
     section.append(note);
+  }
+  if (((fraction && state.pop !== ALL_CELL_TYPES) || panel.signal) && poolsParticipants(panel)) {
+    const basis = node(
+      'p',
+      'pe-note',
+      'Pooled across cells' +
+        (fraction ? ', in percentage points (pp)' : '') +
+        ': participants with more cells weigh more. '
+    );
+    basis.dataset.pe = 'pooled';
+    const open = node('button', '', 'Participant-level estimate');
+    open.type = 'button';
+    open.dataset.openParticipants = '';
+    basis.append(open);
+    section.append(basis);
   }
   if (!fraction && panel.signal) {
     const detail = node('details', 'pe-method');

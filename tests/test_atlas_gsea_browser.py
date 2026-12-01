@@ -81,7 +81,7 @@ def test_completed_collections_survive_remapping_and_stop_at_the_file_boundary(
             page.locator("[data-im=geneCatalog]").select_option("manual")
             page.locator("[data-im=catalog]").select_option("reactome")
             page.locator("[data-im=build]").click()
-            expect(page.locator("#atlasTitle")).to_have_text(file.stem, timeout=120_000)
+            expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(file), timeout=120_000)
 
         upload(path)
         page.locator("#choosePop").click()

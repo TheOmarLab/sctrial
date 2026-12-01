@@ -9,6 +9,7 @@ import {
   technicalColumn
 } from './study-detection.js';
 import { createImportedResults } from './imported-results.js';
+import { defaultStudyTitle } from './study-title.js';
 import { listPathways } from './curated-pathways.js';
 import { createImportProgress } from './import-progress.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
@@ -194,7 +195,7 @@ const dialogHTML = `
     <div class="im-actions"><button type="button" data-im="cancel">Cancel</button><button type="button" data-im="participants" hidden>Open participant analyses</button><button type="submit" data-im="build">Explore study</button></div>
   </form>
   <p class="im-status" data-im="status" role="status" aria-live="polite"></p>
-  <p class="im-error" data-im="error" role="alert" hidden></p>`;
+  <div class="im-error" data-im="error" role="alert" hidden></div>`;
 
 function setOptions(select, entries, selected) {
   const options = entries.map(([value, label]) => new Option(label, value));
@@ -269,9 +270,35 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
       onStatus(message || '');
     }
   }
+  // The HDF5 library reports a failure as a multi-line call trace. The alert
+  // states the problem in a sentence and keeps the trace for a bug report.
+  function describeFailure(text) {
+    if (/not an hdf5 file|file signature not found/i.test(text))
+      return ['This file is not an HDF5 file. Choose an AnnData file saved as .h5ad.', text];
+    if (/truncated file|file has been truncated/i.test(text))
+      return ['This H5AD file is incomplete: it is smaller than its header states. Copy or download it again.', text];
+    if (/HDF5-DIAG|#\d{3}: |\bH5[A-Z][A-Za-z]*\.c\b/.test(text))
+      return [
+        'This H5AD file could not be read. It may be incomplete, or it may use an HDF5 feature that this reader does not support.',
+        text
+      ];
+    return [text, ''];
+  }
+  let shownError = '';
   function error(message) {
-    ui.error.textContent = message || '';
-    ui.error.hidden = !message;
+    const [plain, trace] = describeFailure(String(message || ''));
+    shownError = plain;
+    ui.error.replaceChildren(plain);
+    if (trace) {
+      const details = document.createElement('details');
+      const summary = document.createElement('summary');
+      summary.textContent = 'Technical details';
+      const body = document.createElement('pre');
+      body.textContent = trace;
+      details.append(summary, body);
+      ui.error.append(details);
+    }
+    ui.error.hidden = !plain;
   }
   function showSummary() {
     if (!schema) return;
@@ -371,7 +398,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
     const duplicated = !collectionOnly && schema && new Set(fields).size !== fields.length;
     const duplicateMessage = 'Assign a different observation column to each study field.';
     if (duplicated) error(duplicateMessage);
-    else if (ui.error.textContent === duplicateMessage) error('');
+    else if (shownError === duplicateMessage) error('');
     ui.participants.hidden = collectionOnly || !onParticipantStudy || !ui.participant.value;
     ui.participants.disabled = busy || loadingVisits || loadingGenes || missingGMT || duplicated;
     if (collectionOnly) {
@@ -800,7 +827,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
         ui.openStored.textContent = (ui.useStored.hidden ? 'Open' : 'Preview') + ' stored GSEA results (' + count.toLocaleString() + ' pathway results)';
       }
       ui.name.textContent = schema.name;
-      ui.title.value = previous?.title ?? schema.name;
+      ui.title.value = previous?.title ?? defaultStudyTitle(schema.name);
       ui.size.textContent = schema.nObs.toLocaleString() + ' cells';
       dialog.querySelector('h2').textContent = previous ? 'Study settings' : 'Review your study';
       ui.build.textContent = previous ? 'Apply changes' : 'Explore study';
@@ -980,7 +1007,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
       const gmtText = ui.gmt.value;
       const config = {
         ...(participantsOnly ? {mode: 'participantsOnly'} : {}),
-        title: ui.title.value.trim() || schema.name,
+        title: ui.title.value.trim() || defaultStudyTitle(schema.name),
         population: ui.population.value,
         visit: ui.visit.value,
         participant: ui.participant.value || null,
@@ -1247,7 +1274,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
         }
         const participantsOnly = saved.config.mode === 'participantsOnly';
         if ((participantsOnly ? ui.participants : ui.build).disabled)
-          throw Error(ui.error.textContent || 'The saved study mapping could not be restored.');
+          throw Error(shownError || 'The saved study mapping could not be restored.');
         return Boolean(await build(null, saved, participantsOnly));
       } catch (error) {
         if (fromPicker && dialog.open) showPick();

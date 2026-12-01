@@ -33,7 +33,7 @@ def open_study(page, path, launcher=False, *, start_new_copy=False):
     page.locator("[data-im=geneCatalog]").select_option("manual")
     page.locator("[data-im=catalog]").select_option("reactome")
     page.locator("[data-im=build]").click()
-    expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+    expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
     page.locator("[data-layer=pathway]").click()
 
 
@@ -369,7 +369,7 @@ def test_batch_keeps_completed_scopes_on_failure_and_cancel(chromium_browser, tm
         page.locator("[data-im=advanced] summary").click()
         page.locator("[data-im=arm]").select_option("malignant_status")
         page.locator("[data-im=build]").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         page.locator("#arm").select_option(label="malignant")
         page.locator("[data-layer=pathway]").click()
         page.locator("#openGsea").click()

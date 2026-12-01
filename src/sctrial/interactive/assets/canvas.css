@@ -127,6 +127,7 @@
 }
 .cc-legend {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
   color: #565e73;
@@ -135,7 +136,7 @@
   display: inline-flex;
   gap: 5px;
   align-items: center;
-  white-space: nowrap;
+  white-space: normal;
 }
 .cc-key {
   display: inline-block;
@@ -157,6 +158,16 @@
   height: 4px;
   left: 5px;
   top: -4.5px;
+}
+.cc-key.cc-key-line {
+  border-top: 3px solid #3f465e;
+}
+.cc-key.cc-key-point {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #3f465e;
+  border-radius: 50%;
+  background: #fff;
 }
 .cc-key.cc-key-dot {
   border: none;

@@ -6,7 +6,7 @@
   margin: 4px 0 10px;
   padding: 9px 12px;
   color: #d7eae5;
-  border: 1px solid #3f5a60;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   text-align: left;
 }
@@ -66,7 +66,7 @@
 .gs-form .gs-contrast > button {
   color: #a7ead5;
   background: #172b32;
-  border: 1px solid #4e6a70;
+  border: 1px solid var(--control-stroke);
 }
 .gs-design-hint { grid-column: 1 / -1; margin: 0; font-size: 12px; color: #b3c7cb; }
 .gs-history-group { margin: 6px 0; }
@@ -84,7 +84,7 @@
   width: 32px;
   height: 32px;
   flex: none;
-  border: 1px solid #40545d;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   color: #c6d6d7;
   font-size: 21px;
@@ -109,7 +109,7 @@
   min-width: 0;
   color: #e3eceb;
   background: #0e1b23;
-  border: 1px solid #47606a;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   padding: 8px;
   min-height: 37px;
@@ -122,7 +122,7 @@
 .gs-result-head button,
 .gs-paging button {
   min-height: 35px;
-  border: 1px solid #476069;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   padding: 7px 12px;
   font-size: 13px;
@@ -436,7 +436,7 @@
   min-width: 0;
   min-height: 36px;
   margin-top: 3px;
-  border: 1px solid #415761;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   background: #0d1921;
   padding: 6px;
@@ -470,7 +470,7 @@
   margin: 12px 0;
 }
 .gs-plot-choices button {
-  border: 1px solid #3b6259;
+  border: 1px solid var(--control-accent-stroke);
   border-radius: 5px;
   background: #192e2c;
   padding: 7px 12px;
@@ -486,7 +486,7 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   text-align: left;
-  border: 1px solid #38545c;
+  border: 1px solid var(--control-stroke);
   padding: 6px 9px;
   border-radius: 5px;
   font-size: 12px;
@@ -515,7 +515,7 @@
 .gs-scope-help { grid-column: 1 / -1; margin: 0; color: #a9bec2; font-size: 12px; }
 .gs-pop-picker { margin-top: 18px; min-width: 0; }
 .gs-pop-picker summary {
-  border: 1px solid #49646c;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   background: #14292d;
   min-height: 37px;
@@ -529,7 +529,7 @@
 .gs-pop-tools input { width: 0; flex: 1; min-width: 0; padding: 7px; font: inherit; }
 .gs-form .gs-pop-tools button, .gs-batch button {
   height: auto; min-height: 32px; background: #172c32; color: #cce6e0;
-  border: 1px solid #476069; border-radius: 4px; padding: 4px 8px; font-size: 12px;
+  border: 1px solid var(--control-stroke); border-radius: 4px; padding: 4px 8px; font-size: 12px;
 }
 .gs-pop-list {
   max-height: 170px; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit,minmax(115px,1fr));

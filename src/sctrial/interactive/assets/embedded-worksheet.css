@@ -4,6 +4,7 @@
   --ink: #ebf1f2;
   --muted: #b3c5c9;
   --line: #374b54;
+  --control-stroke: #637a86;
   --base: #0c1920;
   --surface: #13242c;
   --violet: #83e4c9;
@@ -41,10 +42,10 @@
 [data-embedded-worksheet] .worksheet-controls label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
 [data-embedded-worksheet] :is(.worksheet-controls,.worksheet-empty) :is(button,select),
 [data-embedded-worksheet] :is(input,select,.pe-control select,.btn,.text-btn,.am-trigger,.tool-icon,.modal,.am-popup,.field-input,.result-tools,.sheet-item,.result-type select) {
-  background-color: #152932; color: var(--ink); border-color: #42606b;
+  background-color: #152932; color: var(--ink); border-color: var(--control-stroke);
 }
 [data-embedded-worksheet] :is(.worksheet-controls,.worksheet-empty) :is(button,select) {
-  min-height: 36px; padding: 6px 12px; border: 1px solid #42606b; border-radius: 5px;
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--control-stroke); border-radius: 5px;
 }
 [data-embedded-worksheet] :is(.am-trigger,.tool-icon,.am-item) { color: var(--ink); }
 [data-embedded-worksheet] :is(.am-item,.tool-icon,.sheet-item,.text-btn,.btn):is(:hover,:focus-visible),
@@ -141,3 +142,7 @@
 }
 
 [data-embedded-worksheet] .pe-person { color: #acecdd; }
+
+[data-embedded-worksheet] :is(.pe-input,.scl-matrix .mx-search,.scl-matrix .mx-segments),
+[data-embedded-worksheet] #dialog .ed-setting select,
+[data-embedded-worksheet] #atlasResultMount :is(.result-type select,.result-tools button) { border-color: var(--control-stroke); }

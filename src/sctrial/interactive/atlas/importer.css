@@ -29,7 +29,7 @@
 }
 .im-head button {
   color: #a7b8c0;
-  border: 1px solid #364951;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   width: 32px;
   height: 32px;
@@ -129,7 +129,7 @@
   display: block;
   min-width: 0;
   width: 100%;
-  border: 1px solid #3a505b;
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
   color: #edf7f3;
   background: #101d26;
@@ -146,7 +146,7 @@
 }
 .im-add button,
 .im-actions button {
-  border: 1px solid #425860;
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
   padding: 7px 11px;
   background: #1d2c34;
@@ -160,7 +160,7 @@
 }
 .im-chips button {
   font: 11px var(--sans);
-  border: 1px solid #3e635a;
+  border: 1px solid var(--control-accent-stroke);
   border-radius: 4px;
   padding: 4px 7px;
   color: #b9efd7;
@@ -236,7 +236,20 @@
   font-size: 12px;
 }
 .im-dialog .im-error {
+  margin-bottom: 12px;
   color: #ffbdac;
+}
+.im-dialog .im-error details {
+  margin-top: 6px;
+  color: #b0c2ca;
+}
+.im-dialog .im-error pre {
+  max-height: 160px;
+  margin: 6px 0 0;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 @media (max-width: 500px) {
   .im-grid select {
@@ -358,7 +371,7 @@
   width: 100%;
   padding: 7px 8px;
   margin-top: 3px;
-  border: 1px solid #3a505b;
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
   color: #edf7f3;
   background: #101d26;
@@ -384,7 +397,7 @@
 .library-scope button,
 .library-change {
   padding: 5px 9px;
-  border: 1px solid #40515c;
+  border: 1px solid var(--control-stroke);
   border-radius: 4px;
   color: #bdccce;
   font-size: 12px;
@@ -593,7 +606,7 @@
   overflow-wrap: anywhere;
 }
 .im-scan-foot button {
-  border: 1px solid #54655a;
+  border: 1px solid var(--control-stroke);
   border-radius: 5px;
   padding: 7px 14px;
   color: #e3eddf;
@@ -648,7 +661,7 @@
 
 .im-stored-open {
   margin: 10px 0 0;
-  border: 1px solid #37655b;
+  border: 1px solid var(--control-accent-stroke);
   border-radius: 5px;
   padding: 9px 14px;
   color: #9df1d5;

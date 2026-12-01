@@ -114,14 +114,14 @@ def test_complete_h5ad_drives_participant_fits_and_exports(chromium_browser):
             settings.get_by_label("Find a gene", exact=True).fill(symbol)
             settings.get_by_role("button", name="Add gene").click()
         settings.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         original_document = page.evaluate("performance.timeOrigin")
         go = page.get_by_role("button", name="Participants", exact=True)
         frame = page.frame_locator('iframe[title="Participant analyses"]')
         for section in ("Populations", "Gene expression", "Pathways"):
             page.get_by_role("button", name=section, exact=True).click()
             go.click()
-            expect(frame.locator("#studyName")).to_contain_text(path.stem, timeout=120_000)
+            expect(frame.locator("#studyName")).to_contain_text(atlas.default_title(path), timeout=120_000)
             assert len(ctx.pages) == 1
             assert page.evaluate("performance.timeOrigin") == original_document
 
@@ -215,7 +215,7 @@ def test_complete_h5ad_drives_participant_fits_and_exports(chromium_browser):
             frame.locator(".results-table tbody " + selector).hover()
             assert_result_text_contrast(frame)
         page.get_by_role("button", name="Gene expression", exact=True).click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path))
         expect(page.get_by_role("button", name="Open a study with expression")).to_have_count(0)
         assert not errors
 
@@ -240,10 +240,10 @@ def test_fraction_estimates_keep_population_direction_and_units(chromium_browser
         review = page.get_by_role("dialog", name="Review your study")
         review.locator("[data-im=geneCatalog]").select_option("manual")
         review.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         page.get_by_role("button", name="Participants", exact=True).click()
         frame = page.frame_locator('iframe[title="Participant analyses"]')
-        expect(frame.locator("#studyName")).to_contain_text(path.stem, timeout=120_000)
+        expect(frame.locator("#studyName")).to_contain_text(atlas.default_title(path), timeout=120_000)
         for population in ("CD8 T cell", "B cell"):
             dialog = comparison_settings(frame)
             dialog.locator("[data-setting=population]").select_option(population)
@@ -346,7 +346,7 @@ def test_h5ad_without_recorded_visits_opens_and_restores_participant_analyses(
         expect(review.get_by_role("button", name="Explore study")).to_be_disabled()
         review.get_by_role("button", name="Open participant analyses").click()
         frame = page.frame_locator('iframe[title="Participant analyses"]')
-        expect(frame.locator("#studyName")).to_contain_text(path.stem, timeout=90_000)
+        expect(frame.locator("#studyName")).to_contain_text(atlas.default_title(path), timeout=90_000)
         expect(page.get_by_role("button", name="Gene expression", exact=True)).to_be_disabled()
         initial = comparison_settings(frame)
         expect(
@@ -389,7 +389,7 @@ def test_h5ad_without_recorded_visits_opens_and_restores_participant_analyses(
             "data-session-state", "saved", timeout=60_000
         )
         page.reload()
-        expect(frame.locator("#studyName")).to_contain_text(path.stem, timeout=90_000)
+        expect(frame.locator("#studyName")).to_contain_text(atlas.default_title(path), timeout=90_000)
         verify_measurements("pct_counts_mt")
         if launcher:
             assert any(

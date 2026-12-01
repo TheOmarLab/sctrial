@@ -33,6 +33,9 @@ export function permutationDetails(row, parameters) {
   return details;
 }
 
+// The run summary counts pathways at this threshold and the bars fade above it.
+export const DISCOVERY_FDR = 0.05;
+
 // Use every result row regardless of the displayed page or selected pathway.
 // An external report may contain only a subset of the original test family.
 const runSummaries = new WeakMap();
@@ -45,14 +48,14 @@ export function enrichmentRunSummary(record) {
   for (const row of rows) {
     if (!Number.isFinite(row.fdr) || row.fdr < 0 || row.fdr > 1) continue;
     available++;
-    if (row.fdr <= 0.05) discoveries++;
+    if (row.fdr <= DISCOVERY_FDR) discoveries++;
   }
   const count = value => value.toLocaleString();
   const sets = count(n) + (complete ? ' pathways tested' : ' named pathways reported');
   let discovery;
   if (!available) discovery = complete ? 'FDR unavailable' : 'FDR unavailable in the reported table';
   else {
-    discovery = count(discoveries) + ' of ' + count(available) + (complete ? ' pathways' : ' reported pathways') + ' at FDR ≤ 0.05';
+    discovery = count(discoveries) + ' of ' + count(available) + (complete ? ' pathways' : ' reported pathways') + ' at FDR ≤ ' + DISCOVERY_FDR;
     if (available < n) discovery += ' · FDR unavailable for ' + count(n - available) + ' of ' + count(n);
   }
   const spec = savedContrast(record), c = record.contrast || {}, s = record.scope || {};

@@ -607,6 +607,8 @@ export function createMapViews({
     const other = p.visit ? summary.pre : summary.post,
       section = tag('div', null, 'mv-panel-evidence');
     const focus = inspectorPopulation(state.study, state.pop);
+    // A panel that holds one participant shows that participant's own change.
+    const pooled = state.study.visits.some((visit) => summary[visit.id].totalParticipants > 1);
     section.style.setProperty('--mv-accent', focus?.color || '#8be1c7');
     const top = tag('div', null, 'mv-summary-line');
     if (state.pop === ALL_CELL_TYPES) {
@@ -653,6 +655,7 @@ export function createMapViews({
         state.study.visits[1].label +
         ' minus ' +
         state.study.visits[0].label +
+        (pooled ? ', pooled cells' : '') +
         ' · ' +
         (diff === null ? 'unavailable' : signed(diff) + ' percentage points');
       const bottom = tag('div', null, 'mv-change-line');
@@ -668,10 +671,18 @@ export function createMapViews({
         top.replaceChildren(endpoints, delta);
         for (const visit of state.study.visits) {
           const end = summary[visit.id];
+          const people = pooled && Number.isInteger(end.totalParticipants)
+            ? ' · ' + count.format(end.totalParticipants) +
+              (end.totalParticipants === 1 ? ' participant' : ' participants')
+            : '';
           bottom.append(tag('span', visit.label + ' · ' + count.format(end.cells) +
-            ' / ' + count.format(end.totalCells) + ' cells'));
+            ' / ' + count.format(end.totalCells) + (pooled ? ' pooled cells' : ' cells') + people));
         }
-      } else bottom.append(tag('span', focus?.label || 'Selected population'), delta);
+      } else
+        bottom.append(
+          tag('span', (focus?.label || 'Selected population') + (pooled && p.visit ? ' · pooled change' : '')),
+          delta
+        );
       section.append(bottom);
     }
     if (summary.signal) {
@@ -692,7 +703,8 @@ export function createMapViews({
       signalLine.append(tag('span', 'Mean ' + summary.signal.label), mean);
       if (p.visit && Number.isFinite(deltaVal)) {
         const shift = panelStat('meanDelta', deltaVal, 'Δ ' + signed(deltaVal));
-        shift.title = 'Comparison minus reference in ' + summary.signal.unit;
+        shift.title =
+          'Comparison minus reference in ' + summary.signal.unit + (pooled ? ', mean across pooled cells' : '');
         signalLine.append(shift);
       }
       section.append(signalLine);

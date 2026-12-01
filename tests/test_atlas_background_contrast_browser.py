@@ -42,7 +42,7 @@ def test_background_gsea_and_contrast_archive(chromium_browser, tmp_path):
         setup.get_by_label("Find a gene", exact=True).fill("CD3D")
         setup.get_by_role("button", name="Add gene").click()
         setup.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(source.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(source), timeout=120_000)
         page.get_by_role("button", name="Pathways", exact=True).click()
         dialog = page.get_by_role("dialog", name="Gene set enrichment")
         job = page.get_by_role("complementary", name="Background GSEA")
@@ -141,7 +141,7 @@ def test_background_gsea_and_contrast_archive(chromium_browser, tmp_path):
         finally:
             data.file.close()
         page.reload()
-        expect(page.locator("#atlasTitle")).to_have_text(source.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(source), timeout=120_000)
         check_groups()
         with chromium_browser.new_context() as fresh:
             page = fresh.new_page()

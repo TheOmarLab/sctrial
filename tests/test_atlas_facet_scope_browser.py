@@ -346,7 +346,7 @@ def test_native_h5ad_participant_and_observation_panel_evidence(chromium_browser
         dlg.get_by_label("Find a gene", exact=True).fill("GZMB")
         dlg.get_by_role("button", name="Add gene").click()
         dlg.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         page.locator("#choosePop").click()
         page.locator("#popList button").filter(has=page.get_by_text(pop, exact=True)).click()
         page.get_by_role("button", name="Gene expression", exact=True).click()

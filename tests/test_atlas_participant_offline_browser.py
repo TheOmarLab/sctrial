@@ -7,6 +7,7 @@ from pathlib import Path
 
 import h5py
 import pytest
+from test_interactive_atlas import default_title
 from test_interactive_browser import comparison_settings, menu_action
 
 from sctrial.interactive._study import read_elem
@@ -83,10 +84,10 @@ def test_downloaded_atlas_adds_measured_outcomes_fits_and_restores(chromium_brow
         review.locator("[data-im=arm]").select_option("disease_group")
         review.locator("[data-im=geneCatalog]").select_option("manual")
         review.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(aml_file.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(default_title(aml_file), timeout=120_000)
         page.get_by_role("button", name="Participants", exact=True).click()
         frame = page.frame_locator(FRAME)
-        expect(frame.locator("#studyName")).to_contain_text(aml_file.stem, timeout=120_000)
+        expect(frame.locator("#studyName")).to_contain_text(default_title(aml_file), timeout=120_000)
         add_outcome(page, "gene", "GZMB")
         add_outcome(page, "score", "CyclingScore")
         dialog = comparison_settings(frame)
@@ -128,7 +129,7 @@ def test_downloaded_atlas_adds_measured_outcomes_fits_and_restores(chromium_brow
             "data-session-state", "saved", timeout=120_000
         )
         page.reload()
-        expect(frame.locator("#studyName")).to_contain_text(aml_file.stem, timeout=120_000)
+        expect(frame.locator("#studyName")).to_contain_text(default_title(aml_file), timeout=120_000)
         # The workbook restores the selected model as well as the H5AD and added endpoints.
         assert fitted_results() == initial
         restored = dict(saved_fits())
@@ -160,10 +161,10 @@ def test_webkit_file_origin_shows_participant_workspace_and_file_access_result(
             if review.is_visible():
                 review.locator("[data-im=geneCatalog]").select_option("manual")
                 review.get_by_role("button", name="Explore study").click()
-                expect(page.locator("#atlasTitle")).to_have_text(aml_file.stem, timeout=120_000)
+                expect(page.locator("#atlasTitle")).to_have_text(default_title(aml_file), timeout=120_000)
                 page.get_by_role("button", name="Participants", exact=True).click()
                 expect(page.frame_locator(FRAME).locator("#studyName")).to_contain_text(
-                    aml_file.stem
+                    default_title(aml_file)
                 )
                 add_outcome(page, "gene", "GZMB")
                 add_outcome(page, "score", "CyclingScore")

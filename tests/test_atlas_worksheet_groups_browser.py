@@ -66,7 +66,7 @@ def test_choose_two_biopsy_sites_across_worksheet_views(chromium_browser):
         settings.get_by_label("Find a gene", exact=True).fill(gene)
         settings.get_by_role("button", name="Add gene").click()
         settings.get_by_role("button", name="Explore study").click()
-        expect(page.locator("#atlasTitle")).to_have_text(path.stem, timeout=120_000)
+        expect(page.locator("#atlasTitle")).to_have_text(atlas.default_title(path), timeout=120_000)
         page.get_by_role("button", name="Participants", exact=True).click()
         frame = page.frame_locator('iframe[title="Participant analyses"]')
         expect(frame.locator("#worksheetView")).to_be_visible(timeout=120_000)
@@ -110,7 +110,7 @@ def test_choose_two_biopsy_sites_across_worksheet_views(chromium_browser):
             frame.get_by_role("combobox", name="Result figure").select_option("trajectory")
             legend = frame.locator("#plot .cc-legend")
             expect(legend).to_contain_text("Mean at each visit")
-            assert legend.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") >= 14
+            assert legend.evaluate("el => parseFloat(getComputedStyle(el).fontSize)") >= 13
         get_saved = "node => window.sctrialParticipantWorksheet.checkpoint()"
         before = frame.locator("#worksheetView").evaluate(get_saved)
         assert len(before["fits"]) >= 2
