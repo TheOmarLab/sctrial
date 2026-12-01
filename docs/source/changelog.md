@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The package ships a `py.typed` marker (PEP 561), so type checkers read its annotations. The annotations of the public functions were completed and three were corrected: `get_counts_matrix()` can return a sparse matrix, `score_gene_sets_aucell()` accepts a mapping whose values are gene lists or gene signatures, and `effect_size_ci()` accepts `method="nct"` only. Runtime behavior is unchanged.
+
 ## [2.0.0] - 2026-11-25
 
 This release revises the default estimator of the participant-level difference-in-differences (DiD) and the

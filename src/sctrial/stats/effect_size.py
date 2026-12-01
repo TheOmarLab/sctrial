@@ -195,7 +195,7 @@ def effect_size_ci(
     n1: int,
     n2: int,
     alpha: float = 0.05,
-    method: Literal["nct", "bootstrap"] = "nct",
+    method: Literal["nct"] = "nct",
 ) -> tuple[float, float]:
     """Calculate confidence interval for an effect size.
 
@@ -213,7 +213,8 @@ def effect_size_ci(
         - "nct": Wald-type CI using the Hedges & Olkin (1985) large-sample
           variance approximation with t critical values. Fast and adequate for
           most sample sizes.
-        - "bootstrap": Not implemented here; use bootstrap_effect_size_ci
+
+        For a bootstrap interval use ``bootstrap_effect_size_ci``.
 
     Returns
     -------

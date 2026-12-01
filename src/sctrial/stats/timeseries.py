@@ -55,6 +55,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from .._anndata import obs_frame
 from ..adata_tools import subset_arms
 from ..design import TrialDesign
 from ._utils import apply_fdr, drop_unused_levels, fit_identified, fits_exactly, unidentified_terms
@@ -90,7 +91,7 @@ def _prepare_longitudinal_data(
     ad = subset_arms(adata[mask].copy(), design, stacklevel=4)
 
     # Build dataframe
-    df = ad.obs[[design.participant_col, design.visit_col, design.arm_col]].copy()
+    df = obs_frame(ad)[[design.participant_col, design.visit_col, design.arm_col]].copy()
 
     # Add features
     obs_feats = [f for f in features if f in ad.obs.columns]

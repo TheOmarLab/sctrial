@@ -39,6 +39,7 @@ ensure_matplotlib_config_dir()
 ensure_numba_cache_dir()
 
 if TYPE_CHECKING:
+    import plotly.graph_objects as go
     from matplotlib.axes import Axes
     from matplotlib.figure import Figure
     from matplotlib.gridspec import GridSpec as GridSpecType
@@ -739,7 +740,7 @@ def plot_trial_dotplot(
     use_raw: bool | None = None,
     standard_scale: str | None = None,
     cmap: str = "Reds",
-    **kwargs,
+    **kwargs: Any,
 ) -> Any:
     """Dotplot of features across cell types and trial arms.
 
@@ -1294,7 +1295,7 @@ def plot_did_forest_interactive(
     p_col: str = "p_DiD",
     alpha: float = 0.05,
     title: str = "DiD Effect Sizes",
-) -> Any:
+) -> go.Figure:
     """Interactive forest plot using Plotly.
 
     Parameters
@@ -1367,7 +1368,7 @@ def plot_did_volcano_interactive(
     beta_col: str = "beta_DiD",
     p_col: str = "p_DiD",
     title: str = "DiD Volcano Plot",
-) -> Any:
+) -> go.Figure:
     """Interactive volcano plot using Plotly.
 
     Parameters

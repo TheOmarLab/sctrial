@@ -9,9 +9,13 @@ cell-level noise).
 from __future__ import annotations
 
 import logging
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
+
+if TYPE_CHECKING:
+    from anndata import AnnData
 
 logger = logging.getLogger(__name__)
 
@@ -212,15 +216,15 @@ def _run_single_iteration(args: tuple) -> list[dict]:
 
 
 def _run_single_iteration_inner(
-    it,
-    it_seed,
-    n_participants,
-    n_genes,
-    n_cells_per_participant,
-    effect_sizes,
-    noise_sd,
-    methods,
-    sim_kwargs,
+    it: int,
+    it_seed: int,
+    n_participants: int,
+    n_genes: int,
+    n_cells_per_participant: int,
+    effect_sizes: dict[str, float] | None,
+    noise_sd: float,
+    methods: list[str],
+    sim_kwargs: dict[str, float],
 ) -> list[dict]:
     """Inner implementation, called inside a ``catch_warnings`` context."""
     sim = simulate_did_data(
@@ -277,7 +281,7 @@ def run_method_comparison(
     seed: int = 42,
     n_cells_per_participant: int = 100,
     n_jobs: int | None = None,
-    **sim_kwargs,
+    **sim_kwargs: float,
 ) -> pd.DataFrame:
     """Run Monte Carlo comparison of DiD methods on simulated data.
 
@@ -356,7 +360,7 @@ def run_method_comparison(
     return pd.DataFrame(all_rows)
 
 
-def _run_sctrial_did(adata, gene_cols: list[str]) -> dict:
+def _run_sctrial_did(adata: AnnData, gene_cols: list[str]) -> dict:
     """Run sctrial did_table on cell-level AnnData.
 
     Mirrors the real user workflow: cell-level data → did_table with
@@ -398,7 +402,7 @@ def _run_sctrial_did(adata, gene_cols: list[str]) -> dict:
     return out
 
 
-def _run_mixed_did(adata, gene_cols: list[str]) -> dict:
+def _run_mixed_did(adata: AnnData, gene_cols: list[str]) -> dict:
     """Run mixed-effects DiD with participant as random intercept.
 
     Receives cell-level AnnData.  Uses ``aggregate="participant_visit"``
