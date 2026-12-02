@@ -3,6 +3,7 @@
 import { savedContrast, studyFieldFilters as recordedFields } from './result-contrast.js';
 import { DISCOVERY_FDR, enrichmentRunSummary } from './gsea-statistics.js';
 import { loadRecordCurve } from './preranked-gsea.js';
+import { nounFor } from './display-text.js';
 
 const views = new WeakMap();
 const preferredMode = new WeakMap();
@@ -18,6 +19,15 @@ const tag = (name, cls, text) => {
   const el = document.createElement(name);
   if (cls) el.className = cls;
   if (text != null) el.textContent = text;
+  return el;
+};
+// A gene-set identifier wraps after an underscore, not inside a word.
+const termName = (el, label) => {
+  const parts = String(label).split('_');
+  parts.forEach((part, i) => {
+    if (i < parts.length - 1) el.append(part + '_', document.createElement('wbr'));
+    else el.append(part);
+  });
   return el;
 };
 const action = (text, handler, key) => {
@@ -142,7 +152,7 @@ function membershipNote(source, row, other, term) {
   if (a.matched && b.matched) {
     if (!equal(a.matched, b.matched))
       notes.push('Matched members differ (' + b.matched.size + ' vs ' + a.matched.size + ')');
-    else if (notes.length) notes.push('Same ' + b.matched.size + ' matched members');
+    else if (notes.length) notes.push('Same ' + b.matched.size + ' matched ' + nounFor(b.matched.size, 'member'));
   } else if (Number.isSafeInteger(row.matchedSize) && Number.isSafeInteger(term.matchedSize) &&
       row.matchedSize !== term.matchedSize) {
     notes.push('Matched counts differ (' + term.matchedSize + ' vs ' + row.matchedSize + ')');
@@ -546,7 +556,7 @@ function series(container, props, view, redraw, metric, sharedMax, sharedProbabi
     b.dataset.epTerm = row.id;
     b.dataset[metric === 'nes' ? 'epNes' : 'epEs'] = finite(row[metric]) ? String(row[metric]) : '';
     b.setAttribute('aria-pressed', String(selectedId === row.id));
-    const term = tag('span', 'ep-term', row.label);
+    const term = termName(tag('span', 'ep-term'), row.label);
     if (row.membershipNote) term.append(tag('small', 'ep-membership', row.membershipNote));
     b.append(term);
     const track = tag('span', 'ep-score-track');
@@ -915,7 +925,7 @@ function heatmap(container, props, view, redraw, metric) {
     const body = table.createTBody();
     rows.forEach((row, i) => {
       const tr = body.insertRow(),
-        name = tag('th', 'ep-term', row.label);
+        name = termName(tag('th', 'ep-term'), row.label);
       name.scope = 'row';
       tr.append(name);
       if (row.id === selectedId) tr.className = 'is-selected';
@@ -1117,7 +1127,7 @@ function runningCurve(container, props, view, redraw) {
       coverage + '. Peak ES ' +
       score(es) +
       ' at rank ' +
-      peakRank +
+      peakRank.toLocaleString() +
       '.'
   });
   for (const value of new Set([high, 0, low])) {

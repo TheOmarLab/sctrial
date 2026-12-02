@@ -1,5 +1,6 @@
 import { inspectorPopulation, populationGroup } from './population-scope.js';
 import { createMemberPlots } from './pathway-member-plots.js';
+import { hoverNumber, nounFor } from './display-text.js';
 // The two marks at each gene's angle are observed means for the two visits.
 const svgNS = 'http://www.w3.org/2000/svg';
 const tau = Math.PI * 2;
@@ -171,7 +172,7 @@ export function createPathwayScene(container, { onInspect, onLayoutChange } = {}
     for (const [j, value] of [entry.pre, entry.post].entries()) {
       const el = j ? postValue : preValue;
       const label = j ? postLabel.textContent : preLabel.textContent;
-      el.title = label + ' ' + (Number.isFinite(value) ? String(value) + ' ' + model.unit : 'unavailable');
+      el.title = label + ' ' + (Number.isFinite(value) ? hoverNumber(value) + ' ' + model.unit : 'unavailable');
       el.setAttribute('aria-label', el.title);
     }
     center.setAttribute('aria-label', [entry.gene, preValue.title, postValue.title].join(', '));
@@ -380,7 +381,7 @@ export function createPathwayScene(container, { onInspect, onLayoutChange } = {}
     plots.setState(state, model);
     unit.textContent = model.unit;
     heading.textContent = feature.label;
-    count.textContent = [focus, entries.length + ' measured genes'].filter(Boolean).join(' · ');
+    count.textContent = [focus, entries.length + ' measured ' + nounFor(entries.length, 'gene')].filter(Boolean).join(' · ');
     for (const [i, el] of [preLabel, postLabel].entries())
       el.textContent = state.study.visits.find((v) => v.id === visits[i])?.label || visits[i];
     const hasValues = entries.some((e) => Number.isFinite(e.pre) || Number.isFinite(e.post));

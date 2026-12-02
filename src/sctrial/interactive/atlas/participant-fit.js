@@ -112,7 +112,7 @@ function fitFeature(feature, spec, participants, warnings) {
   const groups = paired ? 1 : 2;
   const df = n - groups;
   result.covariance = cross || df <= 0 ? 'nonrobust' : 'cluster';
-  if (!cross && n < 10) warnings.add('Only ' + n + ' participants contribute. Cluster-robust standard errors are unreliable with fewer than 10 participants.');
+  if (!cross && n < 10) warnings.add('Only ' + n + (n === 1 ? ' participant contributes' : ' participants contribute') + '. Cluster-robust standard errors are unreliable with fewer than 10 participants.');
   if (df <= 0) return result;
   const centered = [first.map(v => v - a), other.map(v => v - b)];
   const mean = average(outcomes);

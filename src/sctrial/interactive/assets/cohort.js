@@ -240,7 +240,7 @@
       }
       const last = Math.min(first + recordsPerPage, visible.length);
       range.textContent = visible.length
-        ? first + 1 + '–' + last + ' of ' + counts.format(visible.length) + ' participants'
+        ? first + 1 + '–' + last + ' of ' + counts.format(visible.length) + (visible.length === 1 ? ' participant' : ' participants')
         : '0 participants';
       pager.replaceChildren();
       if (pages > 1) {

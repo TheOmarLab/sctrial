@@ -1,4 +1,5 @@
 import { ALL_CELL_TYPES, formatCellPercent, inspectorPopulation } from './population-scope.js';
+import { nounFor } from './display-text.js';
 // The display uses every eligible observation at the two recorded coordinates.
 // Visits are independent point layers. Mixing changes opacity only.
 const ramp = ['#29394b', '#694d91', '#cb648e', '#fb9b64', '#fff0ad'];
@@ -608,7 +609,7 @@ export function createScene(
             ? '. Visit lens active. Inside: ' + innerLabel + '. Outside: ' + timestep +
               '. Tap to position the lens, drag it, or use the arrow keys. Choose a cell type in the legend or population inspector.'
             : '. Drag or use arrow keys to pan. Click a cell or label to highlight its type. Click empty space to clear the highlight.') +
-          ' ' + cellCount + ' cells in the displayed populations at ' + timestep + '.' +
+          ' ' + cellCount + ' ' + nounFor(indexes[outer].length, 'cell') + ' in the displayed populations at ' + timestep + '.' +
           ' Plus and minus zoom, Home resets, square brackets select populations and Enter centers the selection.'
       );
     }

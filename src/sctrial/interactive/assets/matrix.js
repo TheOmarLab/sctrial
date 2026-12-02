@@ -84,7 +84,7 @@
       cell.setAttribute('aria-label', 'Missing measurement');
       cell.title = 'Missing measurement';
     } else {
-      cell.title = String(value);
+      cell.title = String(Number(value.toPrecision(8))).replace(/^-/, '−');
     }
     return cell;
   }

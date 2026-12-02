@@ -5,6 +5,7 @@ import { nativeGseaGroup } from './population-scope.js';
 import { createGseaProgress } from './import-progress.js';
 import { getRecordCurve } from './preranked-gsea.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, collectionDigest, loadCollection, parseGMT } from './pathway-catalog.js';
+import { nounFor } from './display-text.js';
 
 const format = new Intl.NumberFormat('en-US');
 const pageSize = 25;
@@ -235,7 +236,9 @@ function plotCurve(canvas, curve) {
       count(curve.peakRank) +
       '. ' +
       count(curve.hits.length) +
-      ' matched genes.'
+      ' matched ' +
+      nounFor(curve.hits.length, 'gene') +
+      '.'
   );
 }
 const markup = `
@@ -391,7 +394,9 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       .filter(Boolean)
       .join(' · ');
     ui.selectAll.title =
-      'Run a separate GSEA for each of the ' + count(populationOptions.length) + ' mapped cell types';
+      populationOptions.length === 1
+        ? 'Run GSEA for the 1 mapped cell type'
+        : 'Run a separate GSEA for each of the ' + count(populationOptions.length) + ' mapped cell types';
     ui.selectAll.hidden = !populationOptions.length || comparesTypes;
     ui.selectAll.disabled = mode !== 'overall' && selected.length === populationOptions.length;
     ui.populationPicker.hidden = mode === 'overall';
@@ -529,7 +534,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         button.dataset.storedId = item.id;
         button.disabled = Boolean(pending);
         const n = item.rowCount ?? item.rows?.length;
-        if (Number.isInteger(n)) button.append(document.createTextNode(' · ' + count(n) + ' pathways'));
+        if (Number.isInteger(n)) button.append(document.createTextNode(' · ' + count(n) + ' ' + nounFor(n, 'pathway')));
         button.onclick = () => {
           const open = context.onOpenStored;
           dismiss();
@@ -655,7 +660,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     const active = context.library || [];
     ui.collection.replaceChildren();
     if (active.length)
-      ui.collection.append(new Option('Study library · ' + count(active.length) + ' gene sets', 'active'));
+      ui.collection.append(new Option('Study library · ' + count(active.length) + ' ' + nounFor(active.length, 'gene set'), 'active'));
     for (const [species, name] of [
       ['Hs', 'Human'],
       ['Mm', 'Mouse']
@@ -763,7 +768,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     }
     const edge = elem('details', null, 'gs-edge');
     edge.append(
-      elem('summary', count(row.leadingEdge?.length || 0) + ' leading-edge genes'),
+      elem('summary', count(row.leadingEdge?.length || 0) + ' leading-edge ' + nounFor(row.leadingEdge?.length || 0, 'gene')),
       elem('p', (row.leadingEdge || []).join(', ') || 'No leading-edge genes reported.')
     );
     ui.detail.replaceChildren(title, facts);
@@ -910,7 +915,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
     }
     if (c.unpairedParticipants > 0)
       ui.coverage.textContent +=
-        ' ' + count(c.unpairedParticipants) + ' participants had cells in just one contrast level.';
+        ' ' + count(c.unpairedParticipants) + ' ' + nounFor(c.unpairedParticipants, 'participant') + ' had cells in just one contrast level.';
     if (finite(p.requestedPermutations) && p.requestedPermutations !== p.permutations)
       ui.method.textContent +=
         ' The requested permutation budget was ' + count(p.requestedPermutations) + '.';
@@ -1023,7 +1028,9 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         item.state = 'complete';
         item.status =
           count(snapshotRecord.rows.length) +
-          ' pathways · ' +
+          ' ' +
+          nounFor(snapshotRecord.rows.length, 'pathway') +
+          ' · ' +
           enrichmentRunSummary(snapshotRecord).participants;
         storedTables();
         completedInScope = true;
@@ -1034,7 +1041,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
       ui.progress.textContent =
         batch.length === 1
           ? successes.length
-            ? count(successes[0].record.rows.length) + ' tested pathways available in the Pathway menu.'
+            ? count(successes[0].record.rows.length) + ' tested ' + nounFor(successes[0].record.rows.length, 'pathway') + ' available in the Pathway menu.'
             : batch[0].status
           : successes.length +
             ' of ' +

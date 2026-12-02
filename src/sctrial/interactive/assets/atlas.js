@@ -459,7 +459,9 @@
       const info = el(
         'p',
         '',
-        members.length ? members.length + ' gene-set members' : 'No gene-set definition linked.',
+        members.length
+          ? members.length + (members.length === 1 ? ' gene-set member' : ' gene-set members')
+          : 'No gene-set definition linked.',
       );
       setPanel.replaceChildren(title, info);
       if (members.length) {
@@ -572,7 +574,10 @@
           }
         }
       }
-      population.box.title = 'Choose from all ' + selectablePopulations.length + ' populations';
+      population.box.title =
+        selectablePopulations.length === 1
+          ? '1 population available'
+          : 'Choose from all ' + selectablePopulations.length + ' populations';
     }
     function showComposition(groups) {
       for (const [i, group] of groups.entries()) {
@@ -744,7 +749,12 @@
         const visitCount = data.cohort({ visit: v, arm: atlasArm }).participants;
         b.querySelector('.at-tick-count').textContent =
           counts.format(visitCount) + (visitCount === 1 ? ' participant' : ' participants');
-        b.title = v + ' · ' + counts.format(visitCount) + ' participants with captured cells';
+        b.title =
+          v +
+          ' · ' +
+          counts.format(visitCount) +
+          (visitCount === 1 ? ' participant' : ' participants') +
+          ' with captured cells';
       }
       const current = tickButtons.get(state.visit);
       if (current && track.clientWidth) {

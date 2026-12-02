@@ -3,6 +3,7 @@ import { enrichmentRunSummary, reportedNominal, permutationDetails } from './gse
 import { groupSavedContrasts, nativeResultScope, savedContrast } from './result-contrast.js';
 import { nativeGseaGroup } from './population-scope.js';
 import { analysisScope, renderEnrichmentPlot, resetEnrichmentPlot, selectPlotPopulation } from './enrichment-plots.js';
+import { nounFor } from './display-text.js';
 
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => (Number.isFinite(n) ? Number(n.toPrecision(4)).toString() : 'Unavailable');
@@ -231,7 +232,7 @@ export function createPathwayResults({
       onRecordSelect: (id, rowId) => void choose(id, rowId)
     });
     $('resultRange').textContent = visible.length
-      ? offset + 1 + '–' + (offset + table.length) + ' of ' + visible.length.toLocaleString() + ' pathways · ordered by FDR, then |NES|'
+      ? offset + 1 + '–' + (offset + table.length) + ' of ' + visible.length.toLocaleString() + ' ' + nounFor(visible.length, 'pathway') + ' · ordered by FDR, then |NES|'
       : 'No matching pathways';
     $('resultPrev').disabled = offset === 0;
     $('resultNext').disabled = offset + pageSize >= visible.length;
@@ -262,13 +263,14 @@ export function createPathwayResults({
       const scope = active.scope || {};
       $('resultHeaderScope').textContent =
         [scope.population, scope.arm].filter(Boolean).join(' · ') || 'Recorded GSEA results';
-      $('resultHeaderTermsLabel').textContent = enrichmentRunSummary(active).complete ? 'tested pathways' : 'reported pathways';
+      $('resultHeaderTermsLabel').textContent =
+        (enrichmentRunSummary(active).complete ? 'tested ' : 'reported ') + nounFor(active.rows.length, 'pathway');
       $('resultHeaderTerms').textContent = active.rows.length.toLocaleString();
       const count = active.contrast?.participants;
       $('resultHeaderPeopleWrap').hidden = !Number.isInteger(count);
       $('resultHeaderPeople').textContent = Number.isInteger(count) ? count.toLocaleString() : '';
       const contrast = savedContrast(active);
-      $('resultHeaderPeopleLabel').textContent = contrast.design === 'paired' ? 'paired participants' : 'participants';
+      $('resultHeaderPeopleLabel').textContent = (contrast.design === 'paired' ? 'paired ' : '') + nounFor(count, 'participant');
       $('resultHeaderVisits').textContent = contrast.reference != null && contrast.comparison != null
         ? contrast.reference + ' → ' + contrast.comparison : scope.contrast || 'Unspecified';
       if (contrast.kind !== 'visit' && contrast.field) {
@@ -452,7 +454,9 @@ export function createPathwayResults({
       $('resultFeedback').textContent =
         'Current atlas selection · Cell score uses ' +
         result.feature.memberCount +
-        ' measured members of ' +
+        ' measured ' +
+        nounFor(result.feature.memberCount, 'member') +
+        ' of ' +
         set.label +
         (set.source ? ' · ' + set.source : '') +
         '.';

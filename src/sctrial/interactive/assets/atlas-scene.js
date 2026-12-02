@@ -557,7 +557,8 @@
           opt.featureLabel,
           m.cellMode && g.count
             ? count.format(g.cellBins?.measured ?? 0) +
-              ' cells with measured signal. Colors summarize binned values, positions are schematic'
+              (g.cellBins?.measured === 1 ? ' cell' : ' cells') +
+              ' with measured signal. Colors summarize binned values, positions are schematic'
             : null,
           measured
             ? 'Participant mean ' +

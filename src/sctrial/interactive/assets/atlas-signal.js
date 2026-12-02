@@ -4,6 +4,8 @@
   const svgNS = 'http://www.w3.org/2000/svg';
   const numeric = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
   const counts = new Intl.NumberFormat('en');
+  // Hover text gives more digits than the three shown, without the tail of a binary floating-point number.
+  const precise = (value) => String(Number(value.toPrecision(8)));
   const miniatureKeys = new WeakMap();
   const zeroColor = [80, 91, 101];
   const missingColor = [125, 124, 138];
@@ -270,8 +272,8 @@
     const domain = () => (cellView() ? group?.cellBins?.domain : scale);
 
     function interval(bin, last) {
-      if (bin.from === bin.to) return String(bin.from);
-      return '[' + String(bin.from) + ', ' + String(bin.to) + (last ? ']' : ')');
+      if (bin.from === bin.to) return precise(bin.from);
+      return '[' + precise(bin.from) + ', ' + precise(bin.to) + (last ? ']' : ')');
     }
     function meanLabel() {
       if (!group.n) return 'No participant values';
@@ -300,7 +302,9 @@
         number.textContent = counts.format(bin.count);
         description =
           counts.format(bin.count) +
-          (cells ? ' cells in ' : ' participants in ') +
+          (cells
+            ? bin.count === 1 ? ' cell in ' : ' cells in '
+            : bin.count === 1 ? ' participant in ' : ' participants in ') +
           interval(bin, index === bins.length - 1) +
           suffix;
         detail.textContent =
@@ -313,7 +317,7 @@
         metric.textContent = selected ? 'Participant' : 'Median';
         number.textContent = numeric.format(value);
         detail.textContent = meanLabel();
-        description = metric.textContent + ' · ' + String(value) + suffix;
+        description = metric.textContent + ' · ' + precise(value) + suffix;
         px = 5 + (width - 10) * position(value, scale);
       } else {
         const hist = group.cellBins;
@@ -325,7 +329,7 @@
             counts.format(hist.measured - hist.zero) +
             ' of ' +
             counts.format(hist.measured) +
-            ' measured cells are nonzero.';
+            (hist.measured === 1 ? ' measured cell is nonzero.' : ' measured cells are nonzero.');
         } else {
           metric.textContent = 'Cells measured';
           number.textContent = numeric.format((100 * hist.measured) / group.count) + '%';
@@ -333,7 +337,7 @@
             counts.format(hist.measured) +
             ' of ' +
             counts.format(group.count) +
-            ' cells have a recorded score.';
+            (group.count === 1 ? ' cell has a recorded score.' : ' cells have a recorded score.');
         }
         detail.textContent = cellLabel();
       }
@@ -350,7 +354,7 @@
       const mark = html('span', 'at-signal-tick ' + align);
       mark.style.left = pct + '%';
       mark.textContent = numeric.format(value);
-      mark.title = String(value) + (feature?.unit ? ' ' + feature.unit : '');
+      mark.title = precise(value) + (feature?.unit ? ' ' + feature.unit : '');
       ticks.append(mark);
     }
     function paint() {

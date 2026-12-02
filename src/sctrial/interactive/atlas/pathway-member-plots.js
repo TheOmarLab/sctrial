@@ -1,4 +1,5 @@
 import { inspectorPopulation } from './population-scope.js';
+import { hoverNumber, nounFor } from './display-text.js';
 const svgNS = 'http://www.w3.org/2000/svg';
 const nf = new Intl.NumberFormat('en-US');
 function node(tag, text, cls) {
@@ -176,7 +177,7 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
       ' · ' +
       col.visit.label +
       ' · ' +
-      (Number.isFinite(n) ? String(n) + ' ' + model.unit : 'Unavailable');
+      (Number.isFinite(n) ? hoverNumber(n) + ' ' + model.unit : 'Unavailable');
     return c;
   }
   function dots(columns, entry, max) {
@@ -378,7 +379,7 @@ export function createMemberPlots(root, { onChoose, onChartChange, onLayoutChang
     const pop = inspectorPopulation(state.study, state.pop)?.label;
     const arm = state.study.arms.find(a => a.id === state.arm);
     scope.textContent = [pop, arm && arm !== state.study.arms[0] ? arm.label : '', model.focus,
-      split.value.startsWith('obs') ? field.value : '', nf.format(model.entries.length) + ' measured genes']
+      split.value.startsWith('obs') ? field.value : '', nf.format(model.entries.length) + ' measured ' + nounFor(model.entries.length, 'gene')]
       .filter(Boolean)
       .join(' · ');
     legend.replaceChildren();

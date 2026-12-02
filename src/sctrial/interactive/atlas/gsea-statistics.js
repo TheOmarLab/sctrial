@@ -1,4 +1,5 @@
 import { savedContrast } from './result-contrast.js';
+import { nounFor } from './display-text.js';
 
 // Keep the original convention identifiable when reopening older atlas results.
 export function nominalMethod(parameters) {
@@ -51,11 +52,11 @@ export function enrichmentRunSummary(record) {
     if (row.fdr <= DISCOVERY_FDR) discoveries++;
   }
   const count = value => value.toLocaleString();
-  const sets = count(n) + (complete ? ' pathways tested' : ' named pathways reported');
+  const sets = count(n) + (complete ? ' ' + nounFor(n, 'pathway') + ' tested' : ' named ' + nounFor(n, 'pathway') + ' reported');
   let discovery;
   if (!available) discovery = complete ? 'FDR unavailable' : 'FDR unavailable in the reported table';
   else {
-    discovery = count(discoveries) + ' of ' + count(available) + (complete ? ' pathways' : ' reported pathways') + ' at FDR ≤ ' + DISCOVERY_FDR;
+    discovery = count(discoveries) + ' of ' + count(available) + (complete ? ' ' : ' reported ') + nounFor(available, 'pathway') + ' at FDR ≤ ' + DISCOVERY_FDR;
     if (available < n) discovery += ' · FDR unavailable for ' + count(n - available) + ' of ' + count(n);
   }
   const spec = savedContrast(record), c = record.contrast || {}, s = record.scope || {};
@@ -74,9 +75,9 @@ export function enrichmentRunSummary(record) {
       reference && (spec.reference ?? 'Reference') + ' n = ' + reference,
       comparison && (spec.comparison ?? 'Comparison') + ' n = ' + comparison].filter(Boolean).join(' · ');
     if (!total && !reference && !comparison) participants += ' · n unreported';
-  } else if (paired != null) participants = paired + ' paired participants';
+  } else if (paired != null) participants = paired + ' paired ' + (paired === '1' ? 'participant' : 'participants');
   else if (spec.design === 'paired') participants = 'Paired participants · n unreported';
-  else participants = total == null ? 'Participant design and n unreported' : total + ' participants · design unreported';
+  else participants = total == null ? 'Participant design and n unreported' : total + (total === '1' ? ' participant' : ' participants') + ' · design unreported';
   const summary = { sets, discovery, participants, direction, complete };
   runSummaries.set(record, summary);
   return summary;

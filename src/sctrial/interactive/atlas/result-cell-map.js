@@ -1,6 +1,7 @@
 import { createScene } from './scene.js';
 import { ALL_CELL_TYPES } from './population-scope.js';
 import { setLegendContent } from './map-legend.js';
+import { nounFor } from './display-text.js';
 
 export function openContrastCellMap(data, contrast, population, counts) {
   const {study, points, scores, embeddingLabel, axisLabels} = data;
@@ -17,12 +18,12 @@ export function openContrastCellMap(data, contrast, population, counts) {
   dialog.querySelector('h2').textContent = feature.label;
   dialog.querySelector('.rp-map-scope').textContent = [population, contrast.label,
     counts.cells.toLocaleString() + ' analyzed cells', counts.participants.toLocaleString() +
-    (contrast.design === 'paired' ? ' paired participants' : ' participants')].filter(Boolean).join(' · ');
+    (contrast.design === 'paired' ? ' paired ' : ' ') + nounFor(counts.participants, 'participant')].filter(Boolean).join(' · ');
   dialog.querySelector('.rp-map-axes').textContent = axisLabels.join(' × ') + ' · ' +
-    feature.memberCount.toLocaleString() + ' measured pathway members';
+    feature.memberCount.toLocaleString() + ' measured pathway ' + nounFor(feature.memberCount, 'member');
   const range = document.createElement('span');
   range.className = 'mv-range';
-  range.append(String(feature.domain[0]), document.createElement('i'), String(Number(feature.domain[1].toPrecision(3))));
+  range.append(String(Number(feature.domain[0].toPrecision(3))), document.createElement('i'), String(Number(feature.domain[1].toPrecision(3))));
   setLegendContent(dialog.querySelector('.map-color-key'), [range, document.createTextNode(feature.unit)]);
   const close = dialog.querySelector('.dialog-top button');
   close.onclick = () => dialog.close();

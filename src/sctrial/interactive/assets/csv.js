@@ -153,7 +153,7 @@
         throw new Error('This preview supports up to 50,000 participant-level rows.');
       if (fields.length !== columnCount) {
         throw new Error(
-          'Row ' + line + ' has ' + fields.length + ' fields. The header has ' + columnCount + '.',
+          'Row ' + line + ' has ' + fields.length + (fields.length === 1 ? ' field' : ' fields') + '. The header has ' + columnCount + '.',
         );
       }
       const id = fieldLabel(fields[positions.participant], 'participant ID', line);

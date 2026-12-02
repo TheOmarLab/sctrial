@@ -2,6 +2,7 @@ import { displayCellMeasurement } from './cell-measurement.js';
 import { populationLegend, setLegendContent } from './map-legend.js';
 import { ALL_CELL_TYPES, inspectorPopulation } from './population-scope.js';
 import { collectPanelEvidence } from './panel-evidence.js';
+import { nounFor } from './display-text.js';
 // Each panel draws all recorded coordinates in its displayed stratum.
 const modes = {
   single: 'Single map',
@@ -14,6 +15,7 @@ const modes = {
   obsVisit: 'Other study field × visit'
 };
 const count = new Intl.NumberFormat('en-US');
+const cellCount = (n) => count.format(n) + ' ' + nounFor(n, 'cell');
 const ramp = ['#29394b', '#694d91', '#cb648e', '#fb9b64', '#fff0ad'];
 const rampColors = Array.from({ length: 256 }, (_, q) => {
   const t = (q * 4) / 255,
@@ -615,7 +617,10 @@ export function createMapViews({
       const countAt = v => panelStat('cells', summary[v.id].visibleCells, count.format(summary[v.id].visibleCells));
       if (displayedMode() === 'change') {
         for (const v of state.study.visits) top.append(tag('span', v.label), countAt(v));
-      } else top.append(countAt(state.study.visits[p.visit]), tag('span', 'captured cells'));
+      } else {
+        const visit = state.study.visits[p.visit];
+        top.append(countAt(visit), tag('span', 'captured ' + nounFor(summary[visit.id].visibleCells, 'cell')));
+      }
       section.append(top);
     } else {
       const fraction = Number.isFinite(now.fraction) ? tick(100 * now.fraction) + '%' : 'Unavailable';
@@ -947,7 +952,7 @@ export function createMapViews({
       (browse ? browse.scopeLabel + ' · ' : '') + armLabel +
       ' · ' +
       (config.populationIds
-        ? count.format(config.populationIds.length) + ' selected cell types'
+        ? count.format(config.populationIds.length) + ' selected ' + nounFor(config.populationIds.length, 'cell type')
         : 'All cell types') +
       ' · Inspecting ' +
       focusLabel;
@@ -965,8 +970,8 @@ export function createMapViews({
         const pair = pairs.get(Number(p.facet?.id ?? 0));
         const countKey = focusIndex < 0 ? 'visibleCells' : 'cells';
         const captionCount = changeView
-          ? state.study.visits.map(v => v.label + ' · ' + count.format(pair[v.id][countKey]) + ' cells').join(' / ')
-          : count.format(display === 'cells' ? p.rows.length : pair[state.study.visits[p.visit].id][countKey]) + ' cells';
+          ? state.study.visits.map(v => v.label + ' · ' + cellCount(pair[v.id][countKey])).join(' / ')
+          : cellCount(display === 'cells' ? p.rows.length : pair[state.study.visits[p.visit].id][countKey]);
         const cap = tag('figcaption'), num = tag('small', captionCount, 'mv-panel-count');
         const title = panelTitle(p.facet, p.visit, changeView);
         const accessibleTitle = [title, p.facet && browse?.scopeLabel,
@@ -1008,7 +1013,9 @@ export function createMapViews({
           accessibleTitle +
             '. ' +
             count.format(p.rows.length) +
-            ' observed cells. Shared axes ' +
+            ' observed ' +
+            nounFor(p.rows.length, 'cell') +
+            '. Shared axes ' +
             state.axisLabels.join(' by ') +
             '. Arrow keys pan, plus and minus zoom.'
         );
@@ -1439,7 +1446,7 @@ export function createMapViews({
     trigger.title =
       modeLabel(mode) +
       (config.populationIds
-        ? ' · ' + count.format(config.populationIds.length) + ' selected cell types'
+        ? ' · ' + count.format(config.populationIds.length) + ' selected ' + nounFor(config.populationIds.length, 'cell type')
         : ' · All cell types') + (browse ? ' · ' + browse.scopeLabel : '');
     onChange({
       mode,

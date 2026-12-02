@@ -13,6 +13,7 @@ import { defaultStudyTitle } from './study-title.js';
 import { listPathways } from './curated-pathways.js';
 import { createImportProgress } from './import-progress.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
+import { nounFor } from './display-text.js';
 
 
 function workerClient(onProgress) {
@@ -634,7 +635,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
     const start = pinPage * size;
     const end = Math.min(matches.length, start + size);
     ui.pathCount.textContent = (end ? (start + 1) + '–' + end + ' of ' + matches.length.toLocaleString() : '0 matching') +
-      ' gene sets · ' + selectedPaths.size + ' pinned';
+      ' ' + nounFor(matches.length, 'gene set') + ' · ' + selectedPaths.size + ' pinned';
     ui.pathways.replaceChildren(...matches.slice(start, end).map((item, i) => {
       const label = document.createElement('label');
       const checkbox = document.createElement('input');
@@ -824,7 +825,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
       ui.useStored.hidden = !stored?.length || !hasOpenStudy() || Boolean(saved);
       if (stored?.length) {
         const count = stored.reduce((n, record) => n + record.terms.length, 0);
-        ui.openStored.textContent = (ui.useStored.hidden ? 'Open' : 'Preview') + ' stored GSEA results (' + count.toLocaleString() + ' pathway results)';
+        ui.openStored.textContent = (ui.useStored.hidden ? 'Open' : 'Preview') + ' stored GSEA results (' + count.toLocaleString() + ' pathway ' + nounFor(count, 'result') + ')';
       }
       ui.name.textContent = schema.name;
       ui.title.value = previous?.title ?? defaultStudyTitle(schema.name);

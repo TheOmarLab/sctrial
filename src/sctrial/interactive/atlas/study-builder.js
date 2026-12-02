@@ -5,6 +5,7 @@ import { defaultStudyTitle } from './study-title.js';
 
 import { rankedCatalog } from './gene-ranking.js';
 import { pairedGeneRanking, selectParticipants } from './paired-ranking.js';
+import { nounFor } from './display-text.js';
 
 const binsPerFeature = 32;
 const visits = ['pre', 'post'];
@@ -267,7 +268,7 @@ async function panelFor(variables, config, warnings) {
     const members = unique(set.members.filter((g) => index.has(g) && index.get(g) >= 0));
     const ambiguous = set.members.filter((g) => index.get(g) === -1);
     if (ambiguous.length)
-      warnings.push(set.label + ': omitted ' + ambiguous.length + ' ambiguous member identifiers.');
+      warnings.push(set.label + ': omitted ' + ambiguous.length + ' ambiguous member ' + nounFor(ambiguous.length, 'identifier') + '.');
     if (!members.length) {
       warnings.push(set.label + ' has no uniquely matched members in the selected matrix.');
       continue;

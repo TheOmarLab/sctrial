@@ -5715,7 +5715,7 @@ body[data-mode='atlas'] .source-led {
         throw new Error('This preview supports up to 50,000 participant-level rows.');
       if (fields.length !== columnCount) {
         throw new Error(
-          'Row ' + line + ' has ' + fields.length + ' fields. The header has ' + columnCount + '.',
+          'Row ' + line + ' has ' + fields.length + (fields.length === 1 ? ' field' : ' fields') + '. The header has ' + columnCount + '.',
         );
       }
       const id = fieldLabel(fields[positions.participant], 'participant ID', line);
@@ -6111,7 +6111,7 @@ body[data-mode='atlas'] .source-led {
       }
       const last = Math.min(first + recordsPerPage, visible.length);
       range.textContent = visible.length
-        ? first + 1 + '–' + last + ' of ' + counts.format(visible.length) + ' participants'
+        ? first + 1 + '–' + last + ' of ' + counts.format(visible.length) + (visible.length === 1 ? ' participant' : ' participants')
         : '0 participants';
       pager.replaceChildren();
       if (pages > 1) {
@@ -9750,7 +9750,7 @@ body[data-mode='atlas'] .source-led {
       cell.setAttribute('aria-label', 'Missing measurement');
       cell.title = 'Missing measurement';
     } else {
-      cell.title = String(value);
+      cell.title = String(Number(value.toPrecision(8))).replace(/^-/, '−');
     }
     return cell;
   }
@@ -11776,6 +11776,8 @@ body[data-mode='atlas'] .source-led {
   const svgNS = 'http://www.w3.org/2000/svg';
   const numeric = new Intl.NumberFormat('en', { maximumSignificantDigits: 3 });
   const counts = new Intl.NumberFormat('en');
+  // Hover text gives more digits than the three shown, without the tail of a binary floating-point number.
+  const precise = (value) => String(Number(value.toPrecision(8)));
   const miniatureKeys = new WeakMap();
   const zeroColor = [80, 91, 101];
   const missingColor = [125, 124, 138];
@@ -12042,8 +12044,8 @@ body[data-mode='atlas'] .source-led {
     const domain = () => (cellView() ? group?.cellBins?.domain : scale);
 
     function interval(bin, last) {
-      if (bin.from === bin.to) return String(bin.from);
-      return '[' + String(bin.from) + ', ' + String(bin.to) + (last ? ']' : ')');
+      if (bin.from === bin.to) return precise(bin.from);
+      return '[' + precise(bin.from) + ', ' + precise(bin.to) + (last ? ']' : ')');
     }
     function meanLabel() {
       if (!group.n) return 'No participant values';
@@ -12072,7 +12074,9 @@ body[data-mode='atlas'] .source-led {
         number.textContent = counts.format(bin.count);
         description =
           counts.format(bin.count) +
-          (cells ? ' cells in ' : ' participants in ') +
+          (cells
+            ? bin.count === 1 ? ' cell in ' : ' cells in '
+            : bin.count === 1 ? ' participant in ' : ' participants in ') +
           interval(bin, index === bins.length - 1) +
           suffix;
         detail.textContent =
@@ -12085,7 +12089,7 @@ body[data-mode='atlas'] .source-led {
         metric.textContent = selected ? 'Participant' : 'Median';
         number.textContent = numeric.format(value);
         detail.textContent = meanLabel();
-        description = metric.textContent + ' · ' + String(value) + suffix;
+        description = metric.textContent + ' · ' + precise(value) + suffix;
         px = 5 + (width - 10) * position(value, scale);
       } else {
         const hist = group.cellBins;
@@ -12097,7 +12101,7 @@ body[data-mode='atlas'] .source-led {
             counts.format(hist.measured - hist.zero) +
             ' of ' +
             counts.format(hist.measured) +
-            ' measured cells are nonzero.';
+            (hist.measured === 1 ? ' measured cell is nonzero.' : ' measured cells are nonzero.');
         } else {
           metric.textContent = 'Cells measured';
           number.textContent = numeric.format((100 * hist.measured) / group.count) + '%';
@@ -12105,7 +12109,7 @@ body[data-mode='atlas'] .source-led {
             counts.format(hist.measured) +
             ' of ' +
             counts.format(group.count) +
-            ' cells have a recorded score.';
+            (group.count === 1 ? ' cell has a recorded score.' : ' cells have a recorded score.');
         }
         detail.textContent = cellLabel();
       }
@@ -12122,7 +12126,7 @@ body[data-mode='atlas'] .source-led {
       const mark = html('span', 'at-signal-tick ' + align);
       mark.style.left = pct + '%';
       mark.textContent = numeric.format(value);
-      mark.title = String(value) + (feature?.unit ? ' ' + feature.unit : '');
+      mark.title = precise(value) + (feature?.unit ? ' ' + feature.unit : '');
       ticks.append(mark);
     }
     function paint() {
@@ -12945,7 +12949,8 @@ body[data-mode='atlas'] .source-led {
           opt.featureLabel,
           m.cellMode && g.count
             ? count.format(g.cellBins?.measured ?? 0) +
-              ' cells with measured signal. Colors summarize binned values, positions are schematic'
+              (g.cellBins?.measured === 1 ? ' cell' : ' cells') +
+              ' with measured signal. Colors summarize binned values, positions are schematic'
             : null,
           measured
             ? 'Participant mean ' +
@@ -13890,7 +13895,9 @@ body[data-mode='atlas'] .source-led {
       const info = el(
         'p',
         '',
-        members.length ? members.length + ' gene-set members' : 'No gene-set definition linked.',
+        members.length
+          ? members.length + (members.length === 1 ? ' gene-set member' : ' gene-set members')
+          : 'No gene-set definition linked.',
       );
       setPanel.replaceChildren(title, info);
       if (members.length) {
@@ -14003,7 +14010,10 @@ body[data-mode='atlas'] .source-led {
           }
         }
       }
-      population.box.title = 'Choose from all ' + selectablePopulations.length + ' populations';
+      population.box.title =
+        selectablePopulations.length === 1
+          ? '1 population available'
+          : 'Choose from all ' + selectablePopulations.length + ' populations';
     }
     function showComposition(groups) {
       for (const [i, group] of groups.entries()) {
@@ -14175,7 +14185,12 @@ body[data-mode='atlas'] .source-led {
         const visitCount = data.cohort({ visit: v, arm: atlasArm }).participants;
         b.querySelector('.at-tick-count').textContent =
           counts.format(visitCount) + (visitCount === 1 ? ' participant' : ' participants');
-        b.title = v + ' · ' + counts.format(visitCount) + ' participants with captured cells';
+        b.title =
+          v +
+          ' · ' +
+          counts.format(visitCount) +
+          (visitCount === 1 ? ' participant' : ' participants') +
+          ' with captured cells';
       }
       const current = tickButtons.get(state.visit);
       if (current && track.clientWidth) {
@@ -14835,7 +14850,8 @@ body[data-mode='atlas'] .source-led {
     $('studyName').textContent = name();
     if (embedded) $('studyName').parentElement.title = source() + ' · ' + (atlasHost.filename || name());
     $('sourceBadge').textContent = source();
-    $('studyCount').textContent = nfmt(study.participants.length) + ' participants';
+    $('studyCount').textContent =
+      nfmt(study.participants.length) + (study.participants.length === 1 ? ' participant' : ' participants');
     $('pageTitle').textContent = state.view === 'overview' ? sheets.title() : titles[state.view];
     $('sectionCrumb').textContent =
       state.view === 'overview' ? 'Analysis workbook' : titles[state.view];

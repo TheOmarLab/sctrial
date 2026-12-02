@@ -1,4 +1,5 @@
 import { ALL_CELL_TYPES, populationGroup } from './population-scope.js';
+import { nounFor } from './display-text.js';
 // Row indices in the map, participant codes, annotation codes and exact feature
 // values all follow the two selected visits in original H5AD observation order.
 const visits = ['pre', 'post'];
@@ -498,6 +499,7 @@ export function renderPanelEvidence(element, state, panel, onChange = () => {}) 
     section.append(basis);
   }
   if (!fraction && panel.signal) {
+    const members = panel.signal.memberCount ?? panel.signal.members?.length ?? 0;
     const detail = node('details', 'pe-method');
     detail.append(node('summary', '', 'Measurement'));
     detail.append(
@@ -506,8 +508,10 @@ export function renderPanelEvidence(element, state, panel, onChange = () => {}) 
         '',
         state.layer === 'pathway'
           ? 'Each cell contributes the mean expression of its ' +
-              count.format(panel.signal.memberCount ?? panel.signal.members?.length ?? 0) +
-              ' measured set members. Visit means weight every captured cell of the selected type equally.'
+              count.format(members) +
+              ' measured set ' +
+              nounFor(members, 'member') +
+              '. Visit means weight every captured cell of the selected type equally.'
           : 'Visit means include every captured cell of the selected type, including cells with zero expression.'
       )
     );

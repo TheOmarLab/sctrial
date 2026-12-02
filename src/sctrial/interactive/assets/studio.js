@@ -548,7 +548,8 @@
     $('studyName').textContent = name();
     if (embedded) $('studyName').parentElement.title = source() + ' · ' + (atlasHost.filename || name());
     $('sourceBadge').textContent = source();
-    $('studyCount').textContent = nfmt(study.participants.length) + ' participants';
+    $('studyCount').textContent =
+      nfmt(study.participants.length) + (study.participants.length === 1 ? ' participant' : ' participants');
     $('pageTitle').textContent = state.view === 'overview' ? sheets.title() : titles[state.view];
     $('sectionCrumb').textContent =
       state.view === 'overview' ? 'Analysis workbook' : titles[state.view];

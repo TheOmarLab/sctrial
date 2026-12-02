@@ -1,4 +1,5 @@
 import { ALL_CELL_TYPES, formatCellPercent, populationGroup } from './population-scope.js';
+import { nounFor } from './display-text.js';
 const fmtCount = new Intl.NumberFormat('en-US');
 const visits = ['pre', 'post'];
 const cache = new WeakMap();
@@ -200,7 +201,7 @@ function fractions(state, groups) {
     chart +
     '</div><figcaption><span class="ev-line-key"></span>Pooled cells' +
     (pairs.length
-      ? '<span class="ev-line-key ev-dim"></span>' + pairs.length + ' paired participants'
+      ? '<span class="ev-line-key ev-dim"></span>' + pairs.length + ' paired ' + nounFor(pairs.length, 'participant')
       : '') +
     '</figcaption></figure>' +
     (pairs.length
@@ -367,9 +368,11 @@ function memberRows(feature, groups, study) {
     (both ? 'absolute change' : 'expression at the observed visit') +
     '.</p>' +
     color +
-    '<div class="ev-member-list" role="region" tabindex="0" aria-label="Expression across all ' +
-    rows.length +
-    ' measured pathway members">' +
+    '<div class="ev-member-list" role="region" tabindex="0" aria-label="' +
+    (rows.length === 1
+      ? 'Expression of the 1 measured pathway member'
+      : 'Expression across all ' + rows.length + ' measured pathway members') +
+    '">' +
     rows
       .map((row, index) => {
         const a = Number.isFinite(row.pre) ? (100 * row.pre) / limit : null;
@@ -424,7 +427,9 @@ function memberRows(feature, groups, study) {
       .join('') +
     '</div><details class="ev-member-precision"><summary class="ev-member-read" data-ev-member-read></summary><p data-ev-member-exact></p></details><div class="ev-row-count">' +
     rows.length +
-    ' measured members</div></div>'
+    ' measured ' +
+    nounFor(rows.length, 'member') +
+    '</div></div>'
   );
 }
 function pathway(state, groups, feature, choices) {
@@ -445,7 +450,9 @@ function pathway(state, groups, feature, choices) {
     safe(memberUnit(feature)) +
     ' across ' +
     safe(coverage) +
-    ' member genes. Each visit value averages the scores across cells.</p>' +
+    ' member ' +
+    nounFor(Number.isFinite(feature.sourceMemberCount) ? feature.sourceMemberCount : memberCount, 'gene') +
+    '. Each visit value averages the scores across cells.</p>' +
     (feature.source ? '<p>' + safe(feature.source) + '</p>' : '') +
     (source
       ? '<a href="https://reactome.org/content/detail/' +
@@ -542,7 +549,9 @@ function bindPairs(element, groups, study, initialIndex) {
           formatCellPercent(g.fraction, 2) +
           '</strong><small>' +
           count +
-          ' cells</small></div>'
+          ' ' +
+          nounFor(g.totalCells, 'cell') +
+          '</small></div>'
         );
       })
       .join('');
@@ -561,7 +570,8 @@ function bindPairs(element, groups, study, initialIndex) {
               pair[visit].cells +
               ' of ' +
               pair[visit].totalCells +
-              ' cells'
+              ' ' +
+              nounFor(pair[visit].totalCells, 'cell')
           )
           .join('. ')
     );
@@ -697,7 +707,7 @@ export function renderEvidence(element, state, onChange) {
   else if (pop === ALL_CELL_TYPES) {
     content = '<h3>Captured cells</h3>' + groupCounts(groups, study,
       g => fmtCount.format(g.cells),
-      g => Number.isInteger(g.participants) ? fmtCount.format(g.participants) + ' participants' : '');
+      g => Number.isInteger(g.participants) ? fmtCount.format(g.participants) + ' ' + nounFor(g.participants, 'participant') : '');
   } else content = fractions(state, groups);
   memberViews.delete(element);
   element.classList.add('ev-panel');

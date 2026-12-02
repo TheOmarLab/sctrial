@@ -1,4 +1,5 @@
 import { inspectorPopulation, populationGroup } from './population-scope.js';
+import { nounFor } from './display-text.js';
 const number = new Intl.NumberFormat('en-US');
 const units = {
   counts: 'log1p(CP10K)',
@@ -120,9 +121,9 @@ function visitPanel(state, source, panel) {
   if (source?.audit?.otherVisits || source?.audit?.missingVisit) {
     const terms = [];
     if (source.audit.otherVisits)
-      terms.push(number.format(source.audit.otherVisits) + ' cells at other visits');
+      terms.push(number.format(source.audit.otherVisits) + ' ' + nounFor(source.audit.otherVisits, 'cell') + ' at other visits');
     if (source.audit.missingVisit)
-      terms.push(number.format(source.audit.missingVisit) + ' cells without a visit label');
+      terms.push(number.format(source.audit.missingVisit) + ' ' + nounFor(source.audit.missingVisit, 'cell') + ' without a visit label');
     sl.append(el('p', 'Outside the selected visits · ' + terms.join(' and ') + '.', 'so-note'));
   }
   return sl;
@@ -201,14 +202,15 @@ function measurement(state, info, library, enrichment) {
       'geneSets',
       'Pathway library',
       number.format(pathways.length) +
-        ' gene sets' +
+        ' ' +
+        nounFor(pathways.length, 'gene set') +
         (label(pathways[0]?.source) ? ' · ' + pathways[0].source : '')
     );
   for (const [origin, title] of [['stored', 'GSEA stored in file'], ['computed', 'GSEA run in atlas']]) {
     const records = enrichment.filter(record => record.origin === origin);
     if (!records.length) continue;
     const total = records.reduce((n, record) => n + (record.terms?.length ?? record.rows.length), 0);
-    addFact(grid, origin + 'Gsea', title, number.format(total) + ' pathway results in ' +
+    addFact(grid, origin + 'Gsea', title, number.format(total) + ' pathway ' + nounFor(total, 'result') + ' in ' +
       records.length + (records.length === 1 ? ' result table' : ' result tables'));
   }
   return grid.childElementCount ? parent : null;
@@ -226,7 +228,9 @@ function methods(study, library) {
       'Participant coverage',
       meta.audit?.missingParticipant
         ? number.format(meta.audit.missingParticipant) +
-          ' mapped cells lack a participant identifier and contribute to pooled summaries only.'
+          (meta.audit.missingParticipant === 1
+            ? ' mapped cell lacks a participant identifier and contributes to pooled summaries only.'
+            : ' mapped cells lack a participant identifier and contribute to pooled summaries only.')
         : null
     ],
     ['Gene-set coverage', meta.warnings?.join(' ')]

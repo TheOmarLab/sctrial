@@ -1,4 +1,5 @@
 import { ALL_CELL_TYPES, formatCellPercent, inspectorPopulation } from './population-scope.js';
+import { nounFor } from './display-text.js';
 import { setupImporter } from './importer.js';
 import { createGseaView } from './gsea-view.js';
 import { createFeatureBrowser } from './feature-library.js';
@@ -370,7 +371,7 @@ function paintResultInspector() {
     const c = record.contrast || {};
     if (Number.isInteger(c.participants)) {
       const paired = spec.design === 'paired';
-      details.push(format.format(c.participants) + (paired ? ' paired participants' : ' participants'));
+      details.push(format.format(c.participants) + (paired ? ' paired ' : ' ') + nounFor(c.participants, 'participant'));
       if (!paired && c.participantCounts) details.push(
         spec.reference + ' ' + format.format(c.participantCounts.reference),
         spec.comparison + ' ' + format.format(c.participantCounts.comparison));
@@ -473,7 +474,8 @@ function updateDetail() {
   const inStudy = (total) => (Number.isFinite(total) ? '\nof ' + format.format(total) + ' in study' : '');
   $('cohortCellsLabel').textContent =
     scope.subtitle +
-    ' cells' +
+    ' ' +
+    nounFor(visibleCells, 'cell') +
     (state.faceted ? ' in selected panel' : state.visiblePopulations ? ' in selection' : '') +
     inStudy(studyCells);
   $('cohortPeople').textContent = Number.isFinite(scope.visibleParticipants)
@@ -494,7 +496,7 @@ function updateDetail() {
   if (!$('mapSelection').hidden) {
     const fraction = Number.isFinite(scope.fraction) ? formatCellPercent(scope.fraction) : 'No fraction available';
     $('mapSelectionValue').textContent = pop.label + ' · ' + (state.pop === ALL_CELL_TYPES
-      ? format.format(scope.cells) + ' cells' : fraction);
+      ? format.format(scope.cells) + ' ' + nounFor(scope.cells, 'cell') : fraction);
     $('mapSelectionScope').textContent = scope.label + ' · ' + scope.subtitle;
   }
   $('popSwatch').style.setProperty('--pop-color', pop.color);
@@ -525,11 +527,12 @@ function updateDetail() {
     libraryButton.textContent =
       'Browse ' +
       format.format(available) +
+      ' ' +
       (state.layer === 'expression'
-        ? studyLibrary?.genes?.length
-          ? ' ranked genes'
-          : ' measured genes'
-        : resultBrowser.choices().length ? ' pathway entries' : ' gene sets');
+        ? nounFor(available, studyLibrary?.genes?.length ? 'ranked gene' : 'measured gene')
+        : resultBrowser.choices().length
+          ? nounFor(available, 'pathway entry', 'pathway entries')
+          : nounFor(available, 'gene set'));
   $('quickFeatureWrap').hidden = state.layer === 'composition' || !available;
   if (state.layer !== 'composition') {
     const kind = state.layer === 'expression' ? 'gene' : 'pathway';
@@ -685,7 +688,7 @@ function render() {
   $('captureCount').textContent =
     members || blending
       ? ''
-      : format.format(visibleCells) + (state.visiblePopulations ? ' cells in selection' : ' cells');
+      : format.format(visibleCells) + ' ' + nounFor(visibleCells, 'cell') + (state.visiblePopulations ? ' in selection' : '');
   const panel = currentMapPanel();
   resultBrowser?.render(
     state,
