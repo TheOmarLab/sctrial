@@ -796,6 +796,46 @@ select option {
   width: 13px;
   height: 13px;
 }
+.site-footer {
+  width: min(1820px, 100%);
+  margin: 0 auto;
+  padding: 0 clamp(16px, 3.55vw, 68px) 22px;
+}
+.site-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px 18px;
+  margin: 0 2px;
+  padding-top: 11px;
+  border-top: 1px solid var(--stroke);
+  font-size: 11px;
+  color: #97a8ae;
+}
+.site-footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+.site-footer a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  padding: 4px 0;
+  color: #aab9be;
+}
+.site-footer a:hover {
+  color: var(--mint);
+}
+.site-footer small {
+  font-size: inherit;
+}
+.site-footer [data-icon] svg {
+  width: 12px;
+  height: 12px;
+}
 .mini-point {
   width: 5px;
   height: 5px;
@@ -882,7 +922,8 @@ dialog p {
 body.map-expanded .mast,
 body.map-expanded .intro,
 body.map-expanded .inspector,
-body.map-expanded .study-footer {
+body.map-expanded .study-footer,
+body.map-expanded .site-footer {
   display: none;
 }
 body.map-expanded main {

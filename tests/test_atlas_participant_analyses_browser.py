@@ -10,7 +10,12 @@ import numpy as np
 import pytest
 import test_interactive_atlas as atlas
 from scipy.sparse import csr_matrix
-from test_interactive_browser import comparison_settings, menu_action
+from test_interactive_browser import (
+    app_menu,
+    assert_focused_menu_item_is_readable,
+    comparison_settings,
+    menu_action,
+)
 
 from sctrial.interactive._fit import fit_scores
 from sctrial.interactive._study import read_elem
@@ -124,6 +129,16 @@ def test_complete_h5ad_drives_participant_fits_and_exports(chromium_browser):
             expect(frame.locator("#studyName")).to_contain_text(atlas.default_title(path), timeout=120_000)
             assert len(ctx.pages) == 1
             assert page.evaluate("performance.timeOrigin") == original_document
+
+        # A menu opened with the pointer puts focus on its first item, which stays readable
+        # on the dark page; the actions of an analysis sheet open the same way.
+        app_menu(frame, "View")
+        assert_focused_menu_item_is_readable(frame.locator('[role="menu"] .am-item').first, True)
+        page.keyboard.press("Escape")
+        frame.locator(".sheet-link").first.hover()
+        frame.locator(".sheet-more").first.click()
+        assert_focused_menu_item_is_readable(frame.locator(".sheet-menu-item").first, True)
+        page.keyboard.press("Escape")
 
         def export(button_id):
             menu_action(frame, "File", "Export results…")

@@ -318,8 +318,8 @@ function addChart(section, state, panel) {
       mark.style.left = position(line.reference) + '%';
       track.append(mark);
     }
-    row.append(label, track);
-    if (fraction) row.append(node('small', 'ev-denominator',
+    const detail = node('div', 'pe-row-detail');
+    if (fraction) detail.append(node('small', 'ev-denominator',
       count.format(panel[line.id].cells) + ' of ' + count.format(panel[line.id].totalCells) + ' captured cells'));
     const ref = node(
       'small',
@@ -328,7 +328,8 @@ function addChart(section, state, panel) {
     );
     ref.dataset.pe = 'reference';
     if (present(line.reference)) ref.dataset.value = String(line.reference);
-    row.append(ref);
+    detail.append(ref);
+    row.append(label, track, detail);
     figure.append(row);
   }
   section.append(figure);

@@ -136,7 +136,12 @@
 [data-embedded-worksheet] .cc-surface .cc-chip-active { fill: #225246; stroke: #70cfb2; }
 [data-embedded-worksheet] #appMenus .am-popup { background: var(--surface); border-color: var(--line); }
 [data-embedded-worksheet] #appMenus .am-popup :is(.am-item,.am-category) { color: var(--ink); }
-[data-embedded-worksheet] #appMenus .am-item:is(:hover,:focus-visible) { background: #234039; }
+[data-embedded-worksheet] #appMenus .am-item:is(:hover,:focus) { background: #234039; }
+[data-embedded-worksheet] #appMenus .am-popup .am-item[aria-disabled=true] { color: #8fa3a8; }
+[data-embedded-worksheet] #appMenus .am-popup .am-item[aria-disabled=true]:is(:hover,:focus) { background: #1b313a; }
+[data-embedded-worksheet] #appMenus .am-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+[data-embedded-worksheet] .sheet-menu-item:is(:enabled:hover,:focus) { background: #234039; color: var(--ink); }
+[data-embedded-worksheet] .sheet-menu-item:focus-visible { outline-color: var(--focus); }
 @media (max-width: 680px) {
   [data-embedded-worksheet] .workspace-tools .tool-icon[data-action="export"] { display: inline-flex; }
 }

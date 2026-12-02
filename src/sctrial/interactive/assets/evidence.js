@@ -241,8 +241,8 @@
             const line = add(links, 'g', { class: 'sce-link' });
             add(line, 'path', { d, class: 'sce-line-hit' });
             add(line, 'path', { d, class: 'sce-person-line' });
-            register(line, idText + ' · ' + config.baseline + ' ' + exact(p.baselineValue) + ' → ' +
-              config.visit + ' ' + exact(p.followupValue), (reference[i] + comparison[i]) / 2, (y1 + y2) / 2, 'pair');
+            register(line, idText + ' · ' + config.baseline + ' ' + number(p.baselineValue) + ' → ' +
+              config.visit + ' ' + number(p.followupValue), (reference[i] + comparison[i]) / 2, (y1 + y2) / 2, 'pair');
           }
           function point(x, yy, value, visit, referencePoint) {
             const positions = referencePoint ? reference : comparison;
@@ -258,7 +258,7 @@
             add(node, 'circle', { cx: x, cy: yy, r: hitRadius, class: 'sce-point-hit' });
             add(node, 'circle', { cx: x, cy: yy, r: 4.3,
               class: 'sce-arm-mark ' + (referencePoint ? 'sce-open' : 'sce-solid') });
-            register(node, idText + ' · ' + visit + ' · ' + exact(value), x, yy, referencePoint ? 'reference' : 'comparison');
+            register(node, idText + ' · ' + visit + ' · ' + number(value), x, yy, referencePoint ? 'reference' : 'comparison');
           }
           if (paired) point(reference[i], y1, p.baselineValue, config.baseline, true);
           const visitLabel = !paired && config.longitudinal ? 'Paired change' : config.visit;

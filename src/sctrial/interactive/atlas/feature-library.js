@@ -83,7 +83,9 @@ export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
     const total = matches.length;
     const end = Math.min(offset + pageSize, total);
     const isGene = kind === 'gene';
-    count.textContent = format.format(total) + (isGene ? ' genes' : ' pathway entries');
+    count.textContent = format.format(total) + (isGene
+      ? (total === 1 ? ' gene' : ' genes')
+      : (total === 1 ? ' pathway entry' : ' pathway entries'));
     page.textContent = total ? format.format(offset + 1) + '–' + format.format(end) : '0';
     back.disabled = offset === 0;
     next.disabled = end >= total;
@@ -115,7 +117,8 @@ export function createFeatureBrowser({ onChoose, onResult, onEditCollection }) {
         }
         b.setAttribute('aria-describedby', group.getAttribute('aria-labelledby'));
         if (!record.recordId && record.members)
-          b.append(element('small', format.format(record.members.length) + ' genes', 'library-members'));
+          b.append(element('small', format.format(record.members.length) +
+            (record.members.length === 1 ? ' gene' : ' genes'), 'library-members'));
         group.append(b);
       }
       b.onclick = async () => {

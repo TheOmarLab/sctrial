@@ -102,6 +102,18 @@
   background: #f4f7f5;
   box-shadow: 0 0 0 1px #132127;
 }
+.pe-row-detail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 10px;
+  min-height: 15px;
+  margin-top: 4px;
+}
+.pe-row-detail .ev-denominator {
+  margin: 0;
+}
 .pe-reference-value {
   color: #acc1c8;
   font-size: 11px;

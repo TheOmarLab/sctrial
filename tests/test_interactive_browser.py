@@ -206,6 +206,117 @@ def test_gene_contrast_matches_selected_population_and_visit(page):
     expect(atlas(page).locator(".at-scene")).to_be_visible()
 
 
+def significant_digits(text):
+    """Count the significant digits of a formatted number such as ``−0.004258`` or ``1,230``."""
+    digits = text.lstrip("−+").replace(",", "").split("e")[0]
+    if "." not in digits:
+        digits = digits.rstrip("0")
+    return len(digits.replace(".", "").lstrip("0"))
+
+
+def test_participant_marks_state_values_at_the_precision_of_the_plot(page):
+    from playwright.sync_api import expect
+
+    select_population(page)
+    layer(page, "Expression")
+    select(page, "Gene", "IFIT1")
+    select(page, "Visit", "Week 12")
+    plot = open_plot(page)
+    expect(plot.locator(".sce-link").first).to_be_visible()
+    labels = plot.locator(".sce-observation, .sce-link").evaluate_all(
+        "nodes => nodes.map(node => node.getAttribute('aria-label'))"
+    )
+    assert len(labels) > 3
+    for label in labels:
+        assert label.startswith("Inspect ")
+        for part in label.split(" → "):
+            # The estimate and its interval are stated with four significant digits.
+            assert 0 <= significant_digits(part.split()[-1]) <= 4, label
+
+    mark = plot.locator(".sce-observation").first
+    detail = mark.get_attribute("aria-label").removeprefix("Inspect ")
+    mark.hover(force=True)
+    expect(plot.locator(".sce-point-tip")).to_have_text(detail)
+    shown = float(detail.split()[-1].replace("−", "-").replace(",", ""))
+    mark.press("Enter")
+    dialog = page.get_by_role("dialog", name=re.compile("^Participant "))
+    # The participant record states the same measurement with more digits.
+    recorded = [
+        float(value.replace("−", "-"))
+        for value in re.findall(r"−?\d+\.\d+(?:e[+-]?\d+)?", dialog.inner_text())
+    ]
+    assert any(float(f"{value:.4g}") == pytest.approx(shown) for value in recorded), (
+        detail,
+        recorded,
+    )
+    dialog.get_by_role("button", name="Close dialog").click()
+
+
+FOCUSED_ITEM = """item => {
+  const channel = (value) => {
+    const x = value / 255;
+    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (color) => {
+    const [r, g, b] = color.match(/[\\d.]+/g).slice(0, 3).map(Number);
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  };
+  const menu = item.closest('[role=menu], .sheet-menu');
+  const style = getComputedStyle(item);
+  const surface = getComputedStyle(menu).backgroundColor;
+  const fill = style.backgroundColor === 'rgba(0, 0, 0, 0)' ? surface : style.backgroundColor;
+  const [text, back] = [luminance(style.color), luminance(fill)];
+  return {
+    contrast: (Math.max(text, back) + 0.05) / (Math.min(text, back) + 0.05),
+    fill: back,
+    highlighted: fill !== surface,
+    disabled: item.getAttribute('aria-disabled') === 'true' || item.disabled === true,
+    keyboard: item.matches(':focus-visible'),
+    ring: style.outlineStyle !== 'none' && parseFloat(style.outlineWidth) >= 1.5,
+  };
+}"""
+
+
+def assert_focused_menu_item_is_readable(item, dark):
+    """The item that takes focus when a menu opens shows its label and its highlight."""
+    from playwright.sync_api import expect
+
+    expect(item).to_be_focused()
+    state = item.evaluate(FOCUSED_ITEM)
+    assert state["highlighted"], state
+    # A label on its highlight needs the contrast of body text; an unavailable item may be dimmer.
+    assert state["contrast"] >= (3 if state["disabled"] else 4.5), state
+    if dark:
+        assert state["fill"] < 0.2, state
+        # The dark highlight of an unavailable item is faint: keyboard focus also draws a ring.
+        assert state["ring"] or not state["keyboard"], state
+
+
+@pytest.mark.parametrize("embedded", [False, True], ids=["standalone", "embedded"])
+def test_item_focused_by_opening_a_menu_with_the_pointer_is_readable(page, embedded):
+    from playwright.sync_api import expect
+
+    if embedded:
+        # The atlas frames this document and sets this attribute; the stylesheet is the same.
+        page.evaluate("document.documentElement.dataset.embeddedWorksheet = ''")
+    popup = app_menu(page, "View")
+    items = popup.locator(".am-item")
+    assert_focused_menu_item_is_readable(items.first, embedded)
+    for index in range(1, items.count()):
+        page.keyboard.press("ArrowDown")
+        assert_focused_menu_item_is_readable(items.nth(index), embedded)
+    if embedded:
+        available = popup.locator('.am-item:not([aria-disabled="true"])').first
+        unavailable = popup.locator('.am-item[aria-disabled="true"]').first
+        if unavailable.count():
+            # An unavailable view is told apart from an available one in the dark theme as well.
+            assert unavailable.evaluate("e => getComputedStyle(e).color") != available.evaluate(
+                "e => getComputedStyle(e).color"
+            )
+    page.keyboard.press("Escape")
+    expect(popup).to_be_hidden()
+
+
 def test_reverse_arm_direction_and_reopen_frozen_pin(page):
     from playwright.sync_api import expect
 

@@ -5420,7 +5420,12 @@ body[data-mode='atlas'] .source-led {
 [data-embedded-worksheet] .cc-surface .cc-chip-active { fill: #225246; stroke: #70cfb2; }
 [data-embedded-worksheet] #appMenus .am-popup { background: var(--surface); border-color: var(--line); }
 [data-embedded-worksheet] #appMenus .am-popup :is(.am-item,.am-category) { color: var(--ink); }
-[data-embedded-worksheet] #appMenus .am-item:is(:hover,:focus-visible) { background: #234039; }
+[data-embedded-worksheet] #appMenus .am-item:is(:hover,:focus) { background: #234039; }
+[data-embedded-worksheet] #appMenus .am-popup .am-item[aria-disabled=true] { color: #8fa3a8; }
+[data-embedded-worksheet] #appMenus .am-popup .am-item[aria-disabled=true]:is(:hover,:focus) { background: #1b313a; }
+[data-embedded-worksheet] #appMenus .am-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+[data-embedded-worksheet] .sheet-menu-item:is(:enabled:hover,:focus) { background: #234039; color: var(--ink); }
+[data-embedded-worksheet] .sheet-menu-item:focus-visible { outline-color: var(--focus); }
 @media (max-width: 680px) {
   [data-embedded-worksheet] .workspace-tools .tool-icon[data-action="export"] { display: inline-flex; }
 }
@@ -10317,8 +10322,8 @@ body[data-mode='atlas'] .source-led {
             const line = add(links, 'g', { class: 'sce-link' });
             add(line, 'path', { d, class: 'sce-line-hit' });
             add(line, 'path', { d, class: 'sce-person-line' });
-            register(line, idText + ' · ' + config.baseline + ' ' + exact(p.baselineValue) + ' → ' +
-              config.visit + ' ' + exact(p.followupValue), (reference[i] + comparison[i]) / 2, (y1 + y2) / 2, 'pair');
+            register(line, idText + ' · ' + config.baseline + ' ' + number(p.baselineValue) + ' → ' +
+              config.visit + ' ' + number(p.followupValue), (reference[i] + comparison[i]) / 2, (y1 + y2) / 2, 'pair');
           }
           function point(x, yy, value, visit, referencePoint) {
             const positions = referencePoint ? reference : comparison;
@@ -10334,7 +10339,7 @@ body[data-mode='atlas'] .source-led {
             add(node, 'circle', { cx: x, cy: yy, r: hitRadius, class: 'sce-point-hit' });
             add(node, 'circle', { cx: x, cy: yy, r: 4.3,
               class: 'sce-arm-mark ' + (referencePoint ? 'sce-open' : 'sce-solid') });
-            register(node, idText + ' · ' + visit + ' · ' + exact(value), x, yy, referencePoint ? 'reference' : 'comparison');
+            register(node, idText + ' · ' + visit + ' · ' + number(value), x, yy, referencePoint ? 'reference' : 'comparison');
           }
           if (paired) point(reference[i], y1, p.baselineValue, config.baseline, true);
           const visitLabel = !paired && config.longitudinal ? 'Paired change' : config.visit;
