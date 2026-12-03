@@ -1,4 +1,8 @@
-{# Custom sidebar that renders full toctree on ALL pages including root. #}
+{#
+  Section navigation with the full toctree on every page, the landing page included.
+  The theme removes its own sidebar-nav-bs.html, by name, from pages that have no parent section;
+  this template has another name, so it stays and the layout of the theme needs no override.
+#}
 <nav class="bd-docs-nav bd-links"
      aria-label="{{ _('Section Navigation') }}">
   <p class="bd-links__title" role="heading" aria-level="1">{{ _("Section Navigation") }}</p>
