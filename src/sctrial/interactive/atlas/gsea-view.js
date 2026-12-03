@@ -6,6 +6,7 @@ import { createGseaProgress } from './import-progress.js';
 import { getRecordCurve } from './preranked-gsea.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, collectionDigest, loadCollection, parseGMT } from './pathway-catalog.js';
 import { nounFor } from './display-text.js';
+import { announce } from './activity.js';
 
 const format = new Intl.NumberFormat('en-US');
 const pageSize = 25;
@@ -170,6 +171,7 @@ function download(result, context, collection) {
       .slice(0, 80) +
     '.tsv';
   a.click();
+  announce('export');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 function plotCurve(canvas, curve) {
@@ -1023,6 +1025,7 @@ export function createGseaView({ run, onComplete, onView, onDownloadH5ad }) {
         if (controller.signal.aborted || pending !== controller) return;
         const snapshotRecord = snapshot(completed, scoped, library, id);
         await onComplete(snapshotRecord);
+        announce('gsea-run');
         if (pending !== controller) return;
         item.record = snapshotRecord;
         item.state = 'complete';

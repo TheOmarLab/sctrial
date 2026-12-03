@@ -10,6 +10,7 @@ import {
 } from './study-detection.js';
 import { createImportedResults } from './imported-results.js';
 import { defaultStudyTitle } from './study-title.js';
+import { announce } from './activity.js';
 import { listPathways } from './curated-pathways.js';
 import { createImportProgress } from './import-progress.js';
 import { CATALOG_COLLECTIONS, MSIGDB_RELEASE, loadCollection, parseGMT } from './pathway-catalog.js';
@@ -521,6 +522,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
               link.href = URL.createObjectURL(blob);
               link.download = name.replace(/\.h5ad$/i, '') + '-saved-work.json';
               link.click();
+              announce('export');
               setTimeout(() => URL.revokeObjectURL(link.href), 30000);
             } catch (e) {
               if (current()) error('Could not download saved work. ' + e.message);
@@ -1116,6 +1118,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
       if (participantsOnly) await onParticipantStudy(result.study, session);
       else await onStudy(result.study, result.points, false, session);
       if (epoch !== active) return;
+      if (!saved) announce('h5ad-opened');
       worker = null;
       last = {
         file,
@@ -1159,6 +1162,7 @@ export function setupImporter({ onStudy, onParticipantStudy, onParticipantCSV, o
       if (!opened) throw Error('The saved GSEA result table could not be opened.');
     };
     await showResults();
+    if (!saved) announce('stored-gsea-opened');
     if (!commit || client !== worker) return;
     recovery.openResults = showResults;
     recovery.close = () => client.close();

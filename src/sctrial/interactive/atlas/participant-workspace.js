@@ -1,4 +1,5 @@
 import { buildParticipantStudy, fitParticipantStudy, participantCatalog } from './participant-study.js';
+import { announce } from './activity.js';
 
 // The parent owns the file and its worker. Only participant summaries and the
 // fit function bound to those summaries enter the local worksheet document.
@@ -150,6 +151,7 @@ export function createParticipantWorkspace({state, library, openStudy, openCSV, 
         feature:s.layer === 'pathway' ? s.pathway : s.gene
       }};
       options.workspaceId = workspaceIdentity();
+      options.announce = announce;
       if (!loaded) options.checkpoint = worksheet;
       let mounting = true;
       options.onChange = value => {

@@ -1,5 +1,6 @@
 import { ALL_CELL_TYPES, formatCellPercent, inspectorPopulation } from './population-scope.js';
 import { nounFor } from './display-text.js';
+import { announce } from './activity.js';
 import { setupImporter } from './importer.js';
 import { createGseaView } from './gsea-view.js';
 import { createFeatureBrowser } from './feature-library.js';
@@ -274,6 +275,7 @@ async function resumeSaved(id, current = () => true) {
   checkpoint.suspend(true);
   try {
     if (!await importer.restore(saved, true)) throw Error('Open this study with its original local launcher.');
+    announce('study-reopened');
     if (!savedLibrary?.resultsOnly) await applySavedView(checkpoint.read(saved));
   } finally {
     checkpoint.suspend(false);
@@ -978,10 +980,13 @@ function events() {
     b.addEventListener('click', () => {
       participants.hide();
       update({ layer: b.dataset.layer });
+      if (b.dataset.layer === 'expression') announce('expression-opened');
+      else if (b.dataset.layer === 'pathway') announce('pathways-opened');
     });
   $('openParticipants').onclick = () => {
     setExpanded(false);
     void participants.show();
+    announce('participants-opened');
   };
   document.addEventListener('click', (event) => {
     if (event.target.closest?.('[data-open-participants]')) $('openParticipants').click();
@@ -1089,6 +1094,7 @@ async function downloadH5ad() {
     document.body.append(link);
     link.click();
     link.remove();
+    announce('export');
     if (isBlob) setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
     status.textContent = 'Download started. Reopen the saved H5AD to view its GSEA runs.';
   } catch (error) {
@@ -1106,7 +1112,9 @@ async function measureSelection(kind, id) {
   const source = state.selectedFeatures;
   const request = { kind, id };
   pendingFeature = request;
-  $('measurementStatus').textContent = 'Reading ' + (source.resolve(kind, id)?.label || 'measurement') + '…';
+  const reading = 'Reading ' + (source.resolve(kind, id)?.label || 'measurement') + '…';
+  $('measurementStatus').textContent = reading;
+  $('stageLoadingDetail').textContent = reading;
   try {
     const result = await source.measure(kind, id);
     if (pendingFeature === request) displayMeasuredFeature(result);
@@ -1197,6 +1205,7 @@ async function openParticipantCSV(file, parsed, saved = null) {
   const library = {participantCSV:study, participantsOnly:true, filename:source.name, sessionId:saved?.id, close() {}};
   checkpoint.flush();
   mountParticipantStudy(metadata, library, !saved);
+  if (!saved) announce('csv-opened');
   try {
     if (!saved) {
       savingLibraries.add(library);
@@ -1623,10 +1632,13 @@ async function start() {
     if (saved && initial === mountVersion) {
       checkpoint.suspend(true);
       document.body.classList.add('restoring-study');
-      $('restoreStatus').hidden = false;
+      $('stageLoadingTitle').textContent = 'Restoring your saved study';
+      $('stageLoadingDetail').textContent = 'Reading the saved file…';
       $('busy').textContent = 'Restoring your saved study…';
       try {
         if (await importer.restore(saved)) {
+          announce('study-reopened');
+          $('stageLoadingDetail').textContent = 'Restoring your plot selections…';
           if (savedLibrary?.participantsOnly) participants.restore({...checkpoint.read(saved)?.participants, open:true});
           else if (!savedLibrary?.resultsOnly) await applySavedView(checkpoint.read(saved));
           return;
@@ -1640,7 +1652,6 @@ async function start() {
       } finally {
         checkpoint.suspend(false);
         document.body.classList.remove('restoring-study');
-        $('restoreStatus').hidden = true;
         if (state) {
           $('atlasControls').inert = false;
           $('instrument').setAttribute('aria-busy', 'false');
@@ -1665,4 +1676,4 @@ start().catch((error) => {
   $('busy').textContent = 'The study could not load. Open an H5AD or reload to retry.';
   $('visitBadge').textContent = 'Study unavailable';
   $('instrument').setAttribute('aria-busy', 'false');
-});
+}).finally(() => document.body.classList.remove('atlas-loading'));

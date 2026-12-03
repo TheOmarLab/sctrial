@@ -1434,6 +1434,7 @@
     document.body.append(a);
     a.click();
     a.remove();
+    if (embedded) atlasHost.announce?.('export');
     setTimeout(() => URL.revokeObjectURL(url), 4000);
   }
   const choice = (id, glyph, title, note) =>

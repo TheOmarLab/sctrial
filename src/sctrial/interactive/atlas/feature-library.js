@@ -1,4 +1,6 @@
 // The catalog lists identifiers. Only the selected molecular readout is loaded.
+import { announce } from './activity.js';
+
 const format = new Intl.NumberFormat('en-US');
 const pageSize = 40;
 
@@ -24,6 +26,7 @@ function downloadRanking(ranking) {
   a.href = url;
   a.download = 'sctrial-ranked-genes.tsv';
   a.click();
+  announce('export');
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 

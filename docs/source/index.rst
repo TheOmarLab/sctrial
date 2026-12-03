@@ -60,6 +60,8 @@ Install sctrial and run your first analysis:
 See the :doc:`installation` guide for optional extras (plotting, GSEA, Bayesian modules),
 then follow the :doc:`quickstart` for a complete walkthrough.
 For end-to-end analyses on real clinical datasets, explore the :doc:`tutorials/index`.
+To inspect a study with two visits in a web browser, open its H5AD file in the
+:doc:`interactive cell atlas <interactive_atlas>`.
 
 Citing sctrial
 --------------
@@ -89,6 +91,7 @@ If you use **sctrial** in your research, please cite:
    study_designs
    installation
    quickstart
+   interactive_atlas
    concepts
 
 .. toctree::

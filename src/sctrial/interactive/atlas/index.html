@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#0a1016">
+<meta name="description" content="Interactive cell atlas for longitudinal single-cell studies: cell populations, gene expression, paired gene set enrichment analysis and participant-level contrasts between two visits. Your H5AD file stays on your device.">
 <title>sctrial · Cell atlas</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23111b23'/%3E%3Cpath d='m4 16 5-9h8l-5 9h7' stroke='%2362edca' fill='none' stroke-width='2'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="./atlas.css">
@@ -19,7 +20,7 @@
 <link rel="stylesheet" href="./plot-keys.css">
 <link rel="stylesheet" href="./participants.css">
 </head>
-<body>
+<body class="atlas-loading">
 <a class="skip" href="#instrument">Skip to atlas</a>
 <header class="mast">
   <a class="brand" href="#instrument" aria-label="sctrial atlas home"><svg width="31" height="30" viewBox="0 0 32 30" fill="none" aria-hidden="true"><path d="m2 21 7.5-13H20l-7.5 13H23l7-12" stroke="currentColor" stroke-width="3.1" stroke-linejoin="bevel"/><path d="m5.5 24 2-3.3m17-13 2-3.3" stroke="currentColor" stroke-width="2"/></svg><span>sctrial</span></a>
@@ -31,7 +32,6 @@
   </nav>
 </header>
 <main id="instrument" aria-busy="true">
-  <p id="restoreStatus" class="session-notice" role="status" hidden>Restoring your saved study and plot selections…</p>
   <p id="sessionNotice" class="session-notice" role="status" hidden></p>
   <section class="intro" aria-labelledby="atlasTitle">
     <div>
@@ -57,6 +57,13 @@
     </div>
   </section>
 
+  <div id="stageLoading" class="stage-loading" role="status">
+    <div>
+      <span class="stage-loading-mark" aria-hidden="true"></span>
+      <strong id="stageLoadingTitle">Loading the atlas</strong>
+      <span id="stageLoadingDetail">Preparing the cell map…</span>
+    </div>
+  </div>
   <section class="instrument" id="atlasControls" inert aria-label="Interactive single-cell atlas">
     <div class="toolbar">
       <div class="layers" role="group" aria-label="Atlas sections">

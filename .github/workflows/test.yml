@@ -87,7 +87,7 @@ jobs:
         pytest -v -rs tests/test_bayes.py tests/test_survival.py tests/test_two_arm_restriction.py
 
   deploy-docs:
-    needs: test
+    needs: [test, test-workspace]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
@@ -103,12 +103,14 @@ jobs:
         pip install ipykernel
         python -m ipykernel install --user --name python3
     - name: Build documentation
+      env:
+        SCTRIAL_DOCS_HOSTED: "1"
       run: |
         cd docs && sphinx-build -b html -d build/doctrees source build/html
         touch build/html/.nojekyll
-    - name: Add the standalone cell atlas
+    - name: Add the hosted cell atlas
       run: |
-        install -D -m 0644 design/interactive-mode/sctrial-interactive-preview.html docs/build/html/atlas/index.html
+        python design/interactive-mode/build_hosted_atlas.py docs/build/html/atlas/index.html
         install -m 0644 LICENSE docs/build/html/atlas/LICENSE.txt
     - name: Deploy to GitHub Pages
       uses: peaceiris/actions-gh-pages@v3
