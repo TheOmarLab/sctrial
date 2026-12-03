@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.abspath("../../src"))
 project = "sctrial"
 copyright = f"{datetime.now().year}, Omar Lab, Cedars-Sinai Medical Center"
 author = "Omar Lab, Cedars-Sinai Medical Center"
-release = "2.0.0"
+release = "2.1.0"
 
 # -- Extensions ---------------------------------------------------------------
 
@@ -71,6 +71,23 @@ html_theme_options = {
     "secondary_sidebar_items": ["page-toc", "edit-this-page"],
     "use_edit_page_button": True,
 }
+
+# Visit statistics are added only to the documentation deployed at www.omar-lab.com: the
+# deploy-docs job sets SCTRIAL_DOCS_HOSTED. A local build contains none.
+if os.environ.get("SCTRIAL_DOCS_HOSTED") == "1":
+    html_theme_options["analytics"] = {"google_analytics_id": "G-MEXWXLL7GV"}
+    html_js_files = [
+        (
+            "https://cloud.umami.is/script.js",
+            {
+                "defer": "defer",
+                "data-website-id": "de8aa470-fd28-451e-a955-748a7112b2f4",
+                "data-domains": "www.omar-lab.com",
+                "data-exclude-search": "true",
+                "data-do-not-track": "true",
+            },
+        )
+    ]
 
 # Ensure left sidebar appears on ALL pages including the landing page
 html_sidebars = {

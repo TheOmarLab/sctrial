@@ -1,0 +1,40 @@
+MSigDB v2026.2.Hs and v2026.2.Mm (October 2026)
+
+The two bundled Hallmark GMT files are unmodified, official Human MSigDB and Mouse MSigDB
+gene symbol collections. The mouse Hallmark collection contains the MSigDB project's
+mouse ortholog mappings of the human Hallmark signatures. Other mouse collections
+use their own source definitions. The atlas preserves the released identifiers and case.
+
+Source files
+https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2026.2.Hs/h.all.v2026.2.Hs.symbols.gmt
+https://data.broadinstitute.org/gsea-msigdb/msigdb/release/2026.2.Mm/mh.all.v2026.2.Mm.symbols.gmt
+
+MSigDB is a joint project of UC San Diego and the Broad Institute. Copyright Broad
+Institute, Inc., Massachusetts Institute of Technology, and Regents of the University
+of California. The two Hallmark GMTs are distributed under Creative Commons Attribution
+4.0 International. See the source and license at
+https://www.gsea-msigdb.org/gsea/msigdb_license_terms.jsp
+https://creativecommons.org/licenses/by/4.0/
+
+The remaining GMTs are downloaded on demand from Broad's official release server.
+The MSigDB release terms include additional conditions for KEGG MEDICUS (CC BY-SA
+4.0), KEGG LEGACY and BioCarta signatures. Users can also supply a local GMT under
+its source terms. Official collection details and the original gene-set sources:
+https://www.gsea-msigdb.org/gsea/msigdb/human/collections.jsp
+https://www.gsea-msigdb.org/gsea/msigdb/mouse/collections.jsp
+
+In v2026.2.Mm Broad serves identical bytes for the MPO and general MP GMTs.
+For the general MP subcollection, the atlas retains the 6,757 MP_ rows. The
+catalog builder verifies that these equal the full 6,865 MPO rows minus the 108
+rows in the official MPT tumor subcollection. The full Mouse GMT is unchanged.
+
+MSigDB and Hallmark sources
+Liberzon et al. (2011), Bioinformatics. https://doi.org/10.1093/bioinformatics/btr260
+Liberzon et al. (2015), Cell Systems. https://doi.org/10.1016/j.cels.2015.12.004
+Castanza et al. (2023), Nature Methods. https://doi.org/10.1038/s41592-023-02014-7
+
+In the atlas, a gene-set score is the mean expression of uniquely matched member
+genes in each cell. Coverage is reported for the selected expression matrix. For
+preranked gene set enrichment analysis on participant-level trial contrasts use
+sctrial.run_gsea_did or sctrial.run_gsea_prerank in Python. The GSEA method is
+described in Subramanian et al. (2005), PNAS. https://doi.org/10.1073/pnas.0506580102
