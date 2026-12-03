@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Statistical Methods &#8212; sctrial 2.0.0 documentation</title>
+    <title>Statistical Methods &#8212; sctrial 2.1.0 documentation</title>
   
   
   
@@ -41,17 +41,35 @@
   <link rel="preload" as="script" href="../_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
 <link rel="preload" as="script" href="../_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
 
-    <script src="../_static/documentation_options.js?v=79f5c508"></script>
+    <script src="../_static/documentation_options.js?v=1d3a154c"></script>
     <script src="../_static/doctools.js?v=9bcbadda"></script>
     <script src="../_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="../_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="../_static/copybutton.js?v=f281be69"></script>
     <script src="../_static/design-tabs.js?v=f930bc37"></script>
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){ dataLayer.push(arguments); }
+                gtag('consent', 'default', {
+                    'ad_storage': 'denied',
+                    'ad_user_data': 'denied',
+                    'ad_personalization': 'denied',
+                    'analytics_storage': 'denied'
+                });
+            </script>
+    <script async="async" src="https://www.googletagmanager.com/gtag/js?id=G-MEXWXLL7GV"></script>
+    <script>
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
+                gtag('config', 'G-MEXWXLL7GV');
+            </script>
     <script>window.MathJax = {"tex": {"inlineMath": [["$", "$"], ["\\(", "\\)"]], "processEscapes": true}, "options": {"ignoreHtmlClass": "tex2jax_ignore|mathjax_ignore|document", "processHtmlClass": "tex2jax_process|mathjax_process|math|output_area"}}</script>
     <script defer="defer" src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'api/statistics';</script>
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <script data-do-not-track="true" data-domains="www.omar-lab.com" data-exclude-search="true" data-website-id="de8aa470-fd28-451e-a955-748a7112b2f4" defer="defer" src="https://cloud.umami.is/script.js"></script>
     <link rel="canonical" href="https://www.omar-lab.com/sctrial/api/statistics.html" />
     <link rel="icon" href="../_static/logo_icon.svg"/>
     <link rel="index" title="Index" href="../genindex.html" />
@@ -128,8 +146,8 @@
       
     
     
-    <img src="../_static/logo.svg" class="logo__image only-light" alt="sctrial 2.0.0 documentation - Home"/>
-    <img src="../_static/logo_dark.svg" class="logo__image only-dark pst-js-only" alt="sctrial 2.0.0 documentation - Home"/>
+    <img src="../_static/logo.svg" class="logo__image only-light" alt="sctrial 2.1.0 documentation - Home"/>
+    <img src="../_static/logo_dark.svg" class="logo__image only-dark pst-js-only" alt="sctrial 2.1.0 documentation - Home"/>
   
   
 </a></div>
@@ -288,6 +306,7 @@
 <li class="toctree-l1"><a class="reference internal" href="../study_designs.html">Study Designs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../installation.html">Installation</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../interactive_atlas.html">Interactive cell atlas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../concepts.html">Concepts and Methods</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Tutorials</span></p>
@@ -556,15 +575,16 @@ silently falling back to OLS.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Dictionary with keys <code class="docutils literal notranslate"><span class="pre">beta_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">se_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">p_DiD</span></code>,
+<dd class="field-even"><p>Dictionary with keys <code class="docutils literal notranslate"><span class="pre">beta_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">se_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_lo_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">p_DiD</span></code>,
 <code class="docutils literal notranslate"><span class="pre">beta_time</span></code>, <code class="docutils literal notranslate"><span class="pre">p_time</span></code>, <code class="docutils literal notranslate"><span class="pre">n_units</span></code>, <code class="docutils literal notranslate"><span class="pre">resid_sd</span></code>, <code class="docutils literal notranslate"><span class="pre">cov_type_used</span></code>.
-A result without an estimate (see Assumptions) holds the first six keys only,
-with NaN for the estimates.
+The nominal 95% confidence limits use the covariance reported in <code class="docutils literal notranslate"><span class="pre">cov_type_used</span></code>.
+If the interaction cannot be estimated, its estimate, standard error, interval and
+p-value are NaN. The participant count is retained.
 When <code class="docutils literal notranslate"><span class="pre">use_bootstrap=True</span></code>, also includes <code class="docutils literal notranslate"><span class="pre">p_DiD_boot</span></code>,
 <code class="docutils literal notranslate"><span class="pre">se_DiD_boot</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_lo_boot</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_boot</span></code>.
 When the model fits the outcome exactly (for example when no participant
-changes), the estimates are returned and the standard error and the
-p-values are NaN: they would be computed from rounding error.</p>
+changes), the estimates are returned. The standard error, interval and p-values
+are NaN because their calculation would depend on rounding error.</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p><a class="reference internal" href="#sctrial.stats.did.DidFitResult" title="sctrial.stats.did.DidFitResult">DidFitResult</a></p>
@@ -636,8 +656,9 @@ two-sample t-test on the within-participant changes). The column
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>
-<dd class="field-even"><p>Table with one row per feature containing beta_DiD, p_DiD, and the Benjamini-Hochberg false discovery
-rate (FDR)-adjusted p-value (column <code class="docutils literal notranslate"><span class="pre">FDR_DiD</span></code>).</p>
+<dd class="field-even"><p>One row per feature with the interaction estimate (<code class="docutils literal notranslate"><span class="pre">beta_DiD</span></code>), analytical
+95% confidence interval (<code class="docutils literal notranslate"><span class="pre">ci_lo_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_DiD</span></code>), p-value (<code class="docutils literal notranslate"><span class="pre">p_DiD</span></code>),
+and Benjamini-Hochberg FDR-adjusted p-value (<code class="docutils literal notranslate"><span class="pre">FDR_DiD</span></code>).</p>
 </dd>
 <dt class="field-odd">Return type<span class="colon">:</span></dt>
 <dd class="field-odd"><p>pd.DataFrame</p>

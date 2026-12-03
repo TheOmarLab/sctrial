@@ -8,7 +8,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 
-    <title>Changelog &#8212; sctrial 2.0.0 documentation</title>
+    <title>Changelog &#8212; sctrial 2.1.0 documentation</title>
   
   
   
@@ -41,15 +41,33 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
 
-    <script src="_static/documentation_options.js?v=79f5c508"></script>
+    <script src="_static/documentation_options.js?v=1d3a154c"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
     <script src="_static/copybutton.js?v=f281be69"></script>
     <script src="_static/design-tabs.js?v=f930bc37"></script>
     <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){ dataLayer.push(arguments); }
+                gtag('consent', 'default', {
+                    'ad_storage': 'denied',
+                    'ad_user_data': 'denied',
+                    'ad_personalization': 'denied',
+                    'analytics_storage': 'denied'
+                });
+            </script>
+    <script async="async" src="https://www.googletagmanager.com/gtag/js?id=G-MEXWXLL7GV"></script>
+    <script>
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
+                gtag('config', 'G-MEXWXLL7GV');
+            </script>
     <script>DOCUMENTATION_OPTIONS.pagename = 'changelog';</script>
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <script data-do-not-track="true" data-domains="www.omar-lab.com" data-exclude-search="true" data-website-id="de8aa470-fd28-451e-a955-748a7112b2f4" defer="defer" src="https://cloud.umami.is/script.js"></script>
     <link rel="canonical" href="https://www.omar-lab.com/sctrial/changelog.html" />
     <link rel="icon" href="_static/logo_icon.svg"/>
     <link rel="index" title="Index" href="genindex.html" />
@@ -125,8 +143,8 @@
       
     
     
-    <img src="_static/logo.svg" class="logo__image only-light" alt="sctrial 2.0.0 documentation - Home"/>
-    <img src="_static/logo_dark.svg" class="logo__image only-dark pst-js-only" alt="sctrial 2.0.0 documentation - Home"/>
+    <img src="_static/logo.svg" class="logo__image only-light" alt="sctrial 2.1.0 documentation - Home"/>
+    <img src="_static/logo_dark.svg" class="logo__image only-dark pst-js-only" alt="sctrial 2.1.0 documentation - Home"/>
   
   
 </a></div>
@@ -285,6 +303,7 @@
 <li class="toctree-l1"><a class="reference internal" href="study_designs.html">Study Designs</a></li>
 <li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
 <li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="interactive_atlas.html">Interactive cell atlas</a></li>
 <li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts and Methods</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Tutorials</span></p>
@@ -380,7 +399,31 @@ and this project adheres to <a class="reference external" href="https://semver.o
 <h2>[Unreleased]<a class="headerlink" href="#unreleased" title="Link to this heading">#</a></h2>
 </section>
 <section id="id1">
-<h2>[2.0.0] - 2026-11-25<a class="headerlink" href="#id1" title="Link to this heading">#</a></h2>
+<h2>[2.1.0] - 2026-12-03<a class="headerlink" href="#id1" title="Link to this heading">#</a></h2>
+<p>This release adds an interactive cell atlas for single-cell studies with two visits, and analytical confidence limits for the difference-in-differences (DiD) estimate. Estimates, p-values and confidence intervals obtained with version 2.0.0 are unchanged.</p>
+<section id="added">
+<h3>Added<a class="headerlink" href="#added" title="Link to this heading">#</a></h3>
+<section id="interactive-cell-atlas">
+<h4>Interactive cell atlas<a class="headerlink" href="#interactive-cell-atlas" title="Link to this heading">#</a></h4>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">python</span> <span class="pre">-m</span> <span class="pre">sctrial.interactive</span> <span class="pre">study.h5ad</span></code> opens an AnnData (H5AD) file in a browser atlas. The same atlas is available as a single HTML file (<code class="docutils literal notranslate"><span class="pre">design/interactive-mode/sctrial-interactive-preview.html</span></code>) and at <a class="reference external" href="https://www.omar-lab.com/sctrial/atlas/">https://www.omar-lab.com/sctrial/atlas/</a>. In each form the file is read on the user’s device; expression values and study fields are not uploaded.</p></li>
+<li><p>Study mapping. The atlas proposes the observation columns for cell type, participant, visit and arm, the expression matrix and the embedding, and presents them for review before the study opens. <strong>Study settings</strong> reopens these choices. <strong>Study overview</strong> reports the dimensions of the file, the cells at each visit, the mapped fields and the measurement settings.</p></li>
+<li><p>Cell maps. Cells are shown on the embedding at one visit, at the two visits side by side, split by participant, arm or another categorical study field, or as the change in cell density between the visits (cells per 100 captured cells in each embedding bin). For a selected cell type the atlas reports its fraction of the captured cells at each visit, pooled over cells and separately for each participant observed at both visits.</p></li>
+<li><p>Gene expression and gene sets. Any measured gene can be shown on the cells. Gene-set scores use an MSigDB collection or a local GMT file, with the expression of the member genes as a heat map, a paired-visit dot plot or a radial profile.</p></li>
+<li><p>Paired gene set enrichment analysis (GSEA). Genes are ranked by the equally weighted mean of the within-participant differences between the two visits, for all cells or separately for selected cell types, and the null distribution is obtained by exchanging the visit labels within participants. Each run reports the normalized enrichment score (NES), the nominal permutation p-value, the false discovery rate (FDR) across the gene sets tested in that run, and the leading-edge genes. Results are shown as NES bars, a dot plot, a heat map across cell types or runs, and the running enrichment score. Enrichment tables already stored in the file are read and shown. A run can be exported as a table or saved in a copy of the H5AD under <code class="docutils literal notranslate"><span class="pre">adata.uns[&quot;sctrial_atlas_gsea&quot;]</span></code>.</p></li>
+<li><p>Participant analyses. The <strong>Participants</strong> section summarizes the open study by participant and fits a paired change, a comparison between arms or a DiD, with the estimate, its 95% confidence interval and the participant-level measurements. Estimates, comparison settings and participant summaries can be exported, and participant-summary CSV files can be opened directly.</p></li>
+</ul>
+</section>
+<section id="estimation">
+<h4>Estimation<a class="headerlink" href="#estimation" title="Link to this heading">#</a></h4>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">did_fit()</span></code> and <code class="docutils literal notranslate"><span class="pre">did_table()</span></code> return nominal 95% confidence limits of the DiD estimate (<code class="docutils literal notranslate"><span class="pre">ci_lo_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_DiD</span></code>), computed from the covariance named in <code class="docutils literal notranslate"><span class="pre">cov_type_used</span></code>. The limits are NaN whenever the standard error is NaN.</p></li>
+</ul>
+</section>
+</section>
+</section>
+<section id="id2">
+<h2>[2.0.0] - 2026-11-25<a class="headerlink" href="#id2" title="Link to this heading">#</a></h2>
 <p>This release revises the default estimator of the participant-level difference-in-differences (DiD) and the
 small-sample inference, and restricts two-arm analyses to the two arms named by the design. Estimates,
 p-values and confidence intervals obtained with version 1.0.0 can change. The first section lists every
@@ -388,8 +431,8 @@ change that can alter a result, by topic; the sections after it list additions a
 results as they were.</p>
 <section id="changes-that-affect-results">
 <h3>Changes that affect results<a class="headerlink" href="#changes-that-affect-results" title="Link to this heading">#</a></h3>
-<section id="estimation">
-<h4>Estimation<a class="headerlink" href="#estimation" title="Link to this heading">#</a></h4>
+<section id="id3">
+<h4>Estimation<a class="headerlink" href="#id3" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">did_fit()</span></code> now fits ordinary least squares (OLS) by default. It previously switched to weighted least squares whenever the input carried an <code class="docutils literal notranslate"><span class="pre">n_cells</span></code> column, so every participant-level DiD estimate from <code class="docutils literal notranslate"><span class="pre">did_table(aggregate=&quot;participant_visit&quot;)</span></code> and <code class="docutils literal notranslate"><span class="pre">did_table_parallel()</span></code> was weighted by cell count. Cell-count weights assume that all variance in a participant-visit mean is cell-sampling noise; in clinical cohorts between-participant variation dominates and cell counts span two orders of magnitude, so a few participants would determine each estimate. Under equal weighting the two-visit estimate equals the difference between arms in the mean within-participant change, which is the estimand the simulation benchmark evaluates. Weighted fitting remains available through the new <code class="docutils literal notranslate"><span class="pre">weight_col</span></code> argument of <code class="docutils literal notranslate"><span class="pre">did_fit()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_parallel()</span></code> and <code class="docutils literal notranslate"><span class="pre">DiDConfig</span></code>. Participant-level DiD estimates change; cell-level estimates do not.</p></li>
 <li><p>Two-arm analyses now use only the two arms named by the design. The treated indicator was defined as equality to <code class="docutils literal notranslate"><span class="pre">arm_treated</span></code> and <code class="docutils literal notranslate"><span class="pre">arm_control</span></code> was never read, so a participant in a third arm was analyzed as a control, and a design whose control label was absent from the data ran with every other participant as control. This affected <code class="docutils literal notranslate"><span class="pre">did_table()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_parallel()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_by_celltype()</span></code>, <code class="docutils literal notranslate"><span class="pre">get_did_aggregated_df()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_bayes()</span></code>, <code class="docutils literal notranslate"><span class="pre">between_arm_comparison()</span></code>, <code class="docutils literal notranslate"><span class="pre">get_between_arm_aggregated_df()</span></code>, <code class="docutils literal notranslate"><span class="pre">abundance_did()</span></code>, <code class="docutils literal notranslate"><span class="pre">pseudobulk_did()</span></code>, <code class="docutils literal notranslate"><span class="pre">test_treatment_heterogeneity()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_mixed()</span></code>, <code class="docutils literal notranslate"><span class="pre">compare_fixed_vs_mixed()</span></code>, <code class="docutils literal notranslate"><span class="pre">trend_interaction()</span></code>, <code class="docutils literal notranslate"><span class="pre">test_parallel_trends()</span></code>, <code class="docutils literal notranslate"><span class="pre">polynomial_trend()</span></code>, <code class="docutils literal notranslate"><span class="pre">event_study_did()</span></code>, <code class="docutils literal notranslate"><span class="pre">loo_cv_did()</span></code>, and <code class="docutils literal notranslate"><span class="pre">kfold_cv_did()</span></code>. These functions now build their model frame through <code class="docutils literal notranslate"><span class="pre">subset_arms()</span></code>: rows outside the two named arms are excluded with one warning per call. Data that contain such rows but no row of one named arm raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>, as does a design with <code class="docutils literal notranslate"><span class="pre">arm_treated</span> <span class="pre">==</span> <span class="pre">arm_control</span></code> (for a single arm, use <code class="docutils literal notranslate"><span class="pre">within_arm_comparison()</span></code> or a design with <code class="docutils literal notranslate"><span class="pre">arm_col=None</span></code>). Results change only for data that contain rows outside the two named arms.</p></li>
@@ -461,36 +504,36 @@ results as they were.</p>
 </ul>
 </section>
 </section>
-<section id="added">
-<h3>Added<a class="headerlink" href="#added" title="Link to this heading">#</a></h3>
-<section id="id2">
-<h4>Estimation<a class="headerlink" href="#id2" title="Link to this heading">#</a></h4>
+<section id="id4">
+<h3>Added<a class="headerlink" href="#id4" title="Link to this heading">#</a></h3>
+<section id="id5">
+<h4>Estimation<a class="headerlink" href="#id5" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">within_arm_comparison()</span></code> now returns <code class="docutils literal notranslate"><span class="pre">resid_sd</span></code>, the residual standard deviation of the fitted model, as <code class="docutils literal notranslate"><span class="pre">did_table()</span></code> does. With two visits per participant, <code class="docutils literal notranslate"><span class="pre">sqrt(2)</span> <span class="pre">*</span> <span class="pre">resid_sd</span></code> estimates the standard deviation of the participant changes.</p></li>
 </ul>
 </section>
-<section id="id3">
-<h4>Inference<a class="headerlink" href="#id3" title="Link to this heading">#</a></h4>
+<section id="id6">
+<h4>Inference<a class="headerlink" href="#id6" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">get_between_arm_aggregated_df()</span></code> returns the participant-level model frame fitted by <code class="docutils literal notranslate"><span class="pre">between_arm_comparison()</span></code>, and <code class="docutils literal notranslate"><span class="pre">between_arm_fit_beta()</span></code> returns the between-group coefficient from that frame. Exposing the two steps separately supports permutation tests, in which the group labels are permuted across participants and the coefficient refit to build a null distribution. They mirror the existing <code class="docutils literal notranslate"><span class="pre">get_within_arm_aggregated_df()</span></code> and <code class="docutils literal notranslate"><span class="pre">within_arm_fit_beta()</span></code>.</p></li>
 <li><p>A <code class="docutils literal notranslate"><span class="pre">cov_type</span></code> argument on <code class="docutils literal notranslate"><span class="pre">did_table()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_parallel()</span></code>, <code class="docutils literal notranslate"><span class="pre">DiDConfig</span></code> and <code class="docutils literal notranslate"><span class="pre">run_gsea_did()</span></code> selects the covariance estimator for the analytical test: <code class="docutils literal notranslate"><span class="pre">&quot;cluster&quot;</span></code>, cluster-robust by participant (the default, unchanged), or <code class="docutils literal notranslate"><span class="pre">&quot;nonrobust&quot;</span></code>, the homoskedastic estimator. With two visits and participant fixed effects the homoskedastic estimator is the pooled two-sample t-test on the within-participant changes. The cluster-robust variance of the group-by-time coefficient is estimated separately within each arm and is therefore unstable when an arm holds very few participants; the homoskedastic estimator uses the participants of both arms and assumes equal variance of the changes across arms. The existing <code class="docutils literal notranslate"><span class="pre">cov_type_used</span></code> column records the estimator applied to each row.</p></li>
 </ul>
 </section>
-<section id="id4">
-<h4>Enrichment analysis<a class="headerlink" href="#id4" title="Link to this heading">#</a></h4>
+<section id="id7">
+<h4>Enrichment analysis<a class="headerlink" href="#id7" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">rank_genes_did()</span></code>, <code class="docutils literal notranslate"><span class="pre">rank_genes_within_arm()</span></code>, <code class="docutils literal notranslate"><span class="pre">rank_genes_cross_sectional()</span></code> and <code class="docutils literal notranslate"><span class="pre">run_gsea_prerank()</span></code> expose the two steps of the gene-set enrichment functions separately. Ranking fits one model per gene and is the costly step; a ranking is computed once, and <code class="docutils literal notranslate"><span class="pre">run_gsea_prerank()</span></code> then tests it against one gene-set collection per call, each with its own permutations and its own false discovery rate (FDR) control. <code class="docutils literal notranslate"><span class="pre">run_gsea_did()</span></code>, <code class="docutils literal notranslate"><span class="pre">run_gsea_within_arm()</span></code> and <code class="docutils literal notranslate"><span class="pre">run_gsea_cross_sectional()</span></code> run the two steps in sequence and return the same output as before.</p></li>
 </ul>
 </section>
-<section id="id5">
-<h4>Power and sample size<a class="headerlink" href="#id5" title="Link to this heading">#</a></h4>
+<section id="id8">
+<h4>Power and sample size<a class="headerlink" href="#id8" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">power_two_group()</span></code>, <code class="docutils literal notranslate"><span class="pre">sample_size_two_group()</span></code> and <code class="docutils literal notranslate"><span class="pre">sensitivity_two_group()</span></code> give the power, the required group sizes, and the minimum detectable difference for a comparison of two groups of unequal size, such as a cross-sectional comparison between groups or a difference-in-differences (DiD) analysis whose arms differ in size. <code class="docutils literal notranslate"><span class="pre">sample_size_two_group()</span></code> takes the planned allocation ratio and returns both group sizes. With equal groups the three functions reduce to <code class="docutils literal notranslate"><span class="pre">power_did()</span></code>, <code class="docutils literal notranslate"><span class="pre">sample_size_did()</span></code> and <code class="docutils literal notranslate"><span class="pre">sensitivity_analysis()</span></code>.</p></li>
 <li><p>A <code class="docutils literal notranslate"><span class="pre">reference</span></code> argument on <code class="docutils literal notranslate"><span class="pre">power_two_group()</span></code>, <code class="docutils literal notranslate"><span class="pre">sample_size_two_group()</span></code>, <code class="docutils literal notranslate"><span class="pre">sensitivity_two_group()</span></code>, <code class="docutils literal notranslate"><span class="pre">power_paired()</span></code>, <code class="docutils literal notranslate"><span class="pre">sample_size_paired()</span></code> and <code class="docutils literal notranslate"><span class="pre">sensitivity_paired()</span></code> selects the reference distribution: <code class="docutils literal notranslate"><span class="pre">&quot;normal&quot;</span></code> (the default, unchanged) or <code class="docutils literal notranslate"><span class="pre">&quot;t&quot;</span></code>, which uses the exact power of the two-sample or paired t-test from the noncentral t distribution. The normal approximation overstates power in small samples. For six paired participants and an effect of 1.2 standard deviations of the change, it gives a power of 0.836, against 0.655 from the t distribution.</p></li>
 </ul>
 </section>
-<section id="id6">
-<h4>Data handling and validation<a class="headerlink" href="#id6" title="Link to this heading">#</a></h4>
+<section id="id9">
+<h4>Data handling and validation<a class="headerlink" href="#id9" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">is_ribosomal_gene()</span></code> identifies cytosolic ribosomal protein genes: the <code class="docutils literal notranslate"><span class="pre">RPS</span></code>, <code class="docutils literal notranslate"><span class="pre">RPL</span></code> and <code class="docutils literal notranslate"><span class="pre">RPLP</span></code> families together with <code class="docutils literal notranslate"><span class="pre">RPSA</span></code>, <code class="docutils literal notranslate"><span class="pre">FAU</span></code> and <code class="docutils literal notranslate"><span class="pre">UBA52</span></code>. The test matches the full gene symbol, so genes that only share a prefix are not matched, including the ribosomal protein S6 kinases (<code class="docutils literal notranslate"><span class="pre">RPS6KA1</span></code> and relatives), read-through transcripts, antisense RNAs and processed pseudogenes. This is the same test already applied by <code class="docutils literal notranslate"><span class="pre">flag_artifact_genes()</span></code>, now available to callers that need to identify these genes directly rather than matching the prefix themselves.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">subset_arms()</span></code> restricts an AnnData object, or a table that holds the arm column, to the two arms named by a <code class="docutils literal notranslate"><span class="pre">TrialDesign</span></code>. Rows belonging to any other arm, and rows with a missing arm label, are removed, with a single warning that names the removed labels and the number of participants carrying them. Data that hold such rows but contain no row of one of the two named arms do not match the design and raise <code class="docutils literal notranslate"><span class="pre">ValueError</span></code>.</p></li>
@@ -511,27 +554,27 @@ results as they were.</p>
 </section>
 <section id="changed">
 <h3>Changed<a class="headerlink" href="#changed" title="Link to this heading">#</a></h3>
-<section id="id7">
-<h4>Estimation<a class="headerlink" href="#id7" title="Link to this heading">#</a></h4>
+<section id="id10">
+<h4>Estimation<a class="headerlink" href="#id10" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">did_table()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_parallel()</span></code> and <code class="docutils literal notranslate"><span class="pre">get_did_aggregated_df()</span></code> now carry a weight column of <code class="docutils literal notranslate"><span class="pre">adata.obs</span></code>, named by <code class="docutils literal notranslate"><span class="pre">weight_col</span></code>, through to the fit. Under aggregation the column must be constant within each aggregated unit; <code class="docutils literal notranslate"><span class="pre">&quot;n_cells&quot;</span></code> remains the cell count of the aggregate. Before this change a weight column other than <code class="docutils literal notranslate"><span class="pre">n_cells</span></code> raised <code class="docutils literal notranslate"><span class="pre">KeyError</span></code> in these functions.</p></li>
 </ul>
 </section>
-<section id="id8">
-<h4>Enrichment analysis<a class="headerlink" href="#id8" title="Link to this heading">#</a></h4>
+<section id="id11">
+<h4>Enrichment analysis<a class="headerlink" href="#id11" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p>The gene-set enrichment functions now return gene sets with an equal normalized enrichment score (NES) in a fixed order. Gene sets that contain the same ranked genes receive the same NES, and the underlying gseapy routine returned them in an order that varied between runs, so two runs on the same data could list such sets differently. Every enrichment function, <code class="docutils literal notranslate"><span class="pre">run_gsea_pseudobulk()</span></code> (enrichment on pseudobulk profiles, formed by summing counts across the cells of each participant at each visit) included, now passes through <code class="docutils literal notranslate"><span class="pre">run_gsea_prerank()</span></code>, which orders results by decreasing absolute NES and breaks ties by gene-set name. No enrichment values change.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_gsea_did_multi()</span></code> now ranks the genes once and tests the same ranking against every gene-set collection; it previously recomputed the gene-level table for each collection. The ranking arguments (<code class="docutils literal notranslate"><span class="pre">layer</span></code>, <code class="docutils literal notranslate"><span class="pre">rank_by</span></code>, <code class="docutils literal notranslate"><span class="pre">cov_type</span></code> and the others of <code class="docutils literal notranslate"><span class="pre">run_gsea_did()</span></code>) are now named explicitly in its signature. Results are unchanged.</p></li>
 </ul>
 </section>
-<section id="id9">
-<h4>Multi-visit and mixed models<a class="headerlink" href="#id9" title="Link to this heading">#</a></h4>
+<section id="id12">
+<h4>Multi-visit and mixed models<a class="headerlink" href="#id12" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">within_arm_comparison()</span></code>, <code class="docutils literal notranslate"><span class="pre">between_arm_comparison()</span></code>, <code class="docutils literal notranslate"><span class="pre">test_treatment_heterogeneity()</span></code>, <code class="docutils literal notranslate"><span class="pre">did_table_mixed()</span></code> and <code class="docutils literal notranslate"><span class="pre">trend_interaction()</span></code> now fit each feature on a frame holding only the columns of that feature’s own model. Each feature previously received a frame holding the columns of all features, copied once per feature, so the time per feature grew with the number of features requested in a single call. Results are unchanged.</p></li>
 </ul>
 </section>
-<section id="id10">
-<h4>Data handling and validation<a class="headerlink" href="#id10" title="Link to this heading">#</a></h4>
+<section id="id13">
+<h4>Data handling and validation<a class="headerlink" href="#id13" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">drop_artifact_genes()</span></code> now records, before removing the genes, each dropped class’s share of every cell’s total counts in <code class="docutils literal notranslate"><span class="pre">counts_layer</span></code> (<code class="docutils literal notranslate"><span class="pre">obs['pct_counts_ribo']</span></code>, <code class="docutils literal notranslate"><span class="pre">obs['pct_counts_hb']</span></code>, <code class="docutils literal notranslate"><span class="pre">obs['pct_counts_histone']</span></code>; new <code class="docutils literal notranslate"><span class="pre">counts_layer</span></code> argument, default <code class="docutils literal notranslate"><span class="pre">&quot;counts&quot;</span></code>). Once the genes are removed these fractions can no longer be computed, so quality-control plots of ribosomal or hemoglobin content had no valid input. Existing processed objects are unchanged; the columns are added the next time a dataset is processed.</p></li>
 </ul>
@@ -539,21 +582,21 @@ results as they were.</p>
 </section>
 <section id="fixed">
 <h3>Fixed<a class="headerlink" href="#fixed" title="Link to this heading">#</a></h3>
-<section id="id11">
-<h4>Inference<a class="headerlink" href="#id11" title="Link to this heading">#</a></h4>
+<section id="id14">
+<h4>Inference<a class="headerlink" href="#id14" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p>The wild cluster bootstrap is computed in closed form and no longer refits a regression for each replicate, which reduces its runtime. <code class="docutils literal notranslate"><span class="pre">cov_type</span></code> accepts <code class="docutils literal notranslate"><span class="pre">&quot;cluster&quot;</span></code> and <code class="docutils literal notranslate"><span class="pre">&quot;nonrobust&quot;</span></code>.</p></li>
 </ul>
 </section>
-<section id="id12">
-<h4>Multi-visit and mixed models<a class="headerlink" href="#id12" title="Link to this heading">#</a></h4>
+<section id="id15">
+<h4>Multi-visit and mixed models<a class="headerlink" href="#id15" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">did_mixed()</span></code> now returns a missing estimate, with the reason recorded in the <code class="docutils literal notranslate"><span class="pre">error</span></code> field, when the data contain visit labels other than the two named in <code class="docutils literal notranslate"><span class="pre">visits</span></code>, instead of raising <code class="docutils literal notranslate"><span class="pre">IndexError</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">trend_interaction()</span></code> now returns its estimate columns even when no feature yields an estimate, so <code class="docutils literal notranslate"><span class="pre">test_parallel_trends()</span></code>, which reads those columns, no longer raises <code class="docutils literal notranslate"><span class="pre">KeyError</span></code> on such input. The <code class="docutils literal notranslate"><span class="pre">test_parallel_trends()</span></code> docstring was corrected to name the label the function actually returns, <code class="docutils literal notranslate"><span class="pre">&quot;Potential</span> <span class="pre">violation&quot;</span></code>.</p></li>
 </ul>
 </section>
-<section id="id13">
-<h4>Data handling and validation<a class="headerlink" href="#id13" title="Link to this heading">#</a></h4>
+<section id="id16">
+<h4>Data handling and validation<a class="headerlink" href="#id16" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p>Gene filtering now recognizes replication-dependent histone genes under their current HGNC symbols as well as the pre-2020 <code class="docutils literal notranslate"><span class="pre">HIST*</span></code> symbols. <code class="docutils literal notranslate"><span class="pre">drop_artifact_genes()</span></code> previously matched only the <code class="docutils literal notranslate"><span class="pre">HIST*</span></code> symbols, so data aligned to GENCODE v35 or later references (for example the Cell Ranger 2024-A reference, which uses symbols such as H4C3, H1-2, and H2AW) retained these highly expressed housekeeping genes, which can dominate variable-gene selection and enrichment rankings. Both conventions are now recognized. Replication-independent variant histones (H2AZ1, H2AX, H3-3A, H1-0) are kept. Bundled datasets use the older symbols and are unchanged.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">TrialDesign.arm_bin()</span></code> now raises on rows whose arm is neither <code class="docutils literal notranslate"><span class="pre">arm_treated</span></code> nor <code class="docutils literal notranslate"><span class="pre">arm_control</span></code>, instead of coding them as control (0). <code class="docutils literal notranslate"><span class="pre">TrialDesign.validate()</span></code> now reports arms other than the two named ones, and missing arm labels, as excluded from two-arm analyses.</p></li>
@@ -561,14 +604,14 @@ results as they were.</p>
 <li><p><code class="docutils literal notranslate"><span class="pre">pseudobulk_export()</span></code> now gives the exported pseudobulk table a string index, so anndata no longer emits a warning that it is converting the index.</p></li>
 </ul>
 </section>
-<section id="id14">
-<h4>Compatibility<a class="headerlink" href="#id14" title="Link to this heading">#</a></h4>
+<section id="id17">
+<h4>Compatibility<a class="headerlink" href="#id17" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">subset_primary()</span></code> works under pandas 3, where an <code class="docutils literal notranslate"><span class="pre">obs</span></code> column’s backing array can be a read-only view. The function updated its mask in place, so any analysis of a design with a crossover column raised <code class="docutils literal notranslate"><span class="pre">ValueError:</span> <span class="pre">output</span> <span class="pre">array</span> <span class="pre">is</span> <span class="pre">read-only</span></code>; it now operates on a copy. Separately, the error message for a missing counts layer in benchmark input preparation now lists the available layer names correctly under anndata 0.13, which adds a <code class="docutils literal notranslate"><span class="pre">None</span></code> key for <code class="docutils literal notranslate"><span class="pre">X</span></code>.</p></li>
 </ul>
 </section>
-<section id="id15">
-<h4>Documentation<a class="headerlink" href="#id15" title="Link to this heading">#</a></h4>
+<section id="id18">
+<h4>Documentation<a class="headerlink" href="#id18" title="Link to this heading">#</a></h4>
 <ul class="simple">
 <li><p>The worked example in the <code class="docutils literal notranslate"><span class="pre">power_did()</span></code> docstring now shows the value the function returns (35.3%).</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">bootstrap_effect_size_ci()</span></code> is now listed in <code class="docutils literal notranslate"><span class="pre">sctrial.stats.effect_size.__all__</span></code> and appears in the API reference; it was already importable from <code class="docutils literal notranslate"><span class="pre">sctrial</span></code> and <code class="docutils literal notranslate"><span class="pre">sctrial.stats</span></code> but was missing from the documentation. <code class="docutils literal notranslate"><span class="pre">extract_gene_vector()</span></code> and <code class="docutils literal notranslate"><span class="pre">sctrial.benchmark.runners.finalize_results()</span></code> were likewise added to the API reference.</p></li>
@@ -596,45 +639,9 @@ results as they were.</p>
 </ul>
 </section>
 </section>
-<section id="id16">
-<h2>[1.0.0] - 2026-10-05<a class="headerlink" href="#id16" title="Link to this heading">#</a></h2>
-<p>Version bump to stable release. No functional changes from 0.3.4.</p>
-<section id="id17">
-<h3>Added<a class="headerlink" href="#id17" title="Link to this heading">#</a></h3>
-<ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">simulate_trial_v2()</span></code> and <code class="docutils literal notranslate"><span class="pre">TranscriptomeSimConfig</span></code>: transcriptome-scale hierarchical gamma-Poisson simulator calibrated from real single-cell data, superseding the original <code class="docutils literal notranslate"><span class="pre">SimulationConfig</span></code> API</p></li>
-<li><p>TNBC (triple-negative breast cancer) dataset support and accompanying tutorial</p></li>
-<li><p>Second-order DiD analysis demonstrated in tutorials</p></li>
-<li><p>Signal-fraction sensitivity benchmark (gene panel × signal percentage grid)</p></li>
-</ul>
-</section>
-<section id="id18">
-<h3>Fixed<a class="headerlink" href="#id18" title="Link to this heading">#</a></h3>
-<ul class="simple">
-<li><p>Double log bug in benchmark orchestrator and permutation modules (<code class="docutils literal notranslate"><span class="pre">orchestrator.py</span></code>, <code class="docutils literal notranslate"><span class="pre">permutation.py</span></code>)</p></li>
-<li><p>GSEA ranking coerced to finite, unique values before <code class="docutils literal notranslate"><span class="pre">gseapy.prerank</span></code>: infinite betas from degenerate OLS and duplicate gene symbols caused “float division by zero” across all five AML gene-set libraries</p></li>
-<li><p>Cluster-robust fit falls back to non-robust fit when within-arm degrees of freedom are exhausted, fixing silent failure of AML GSEA</p></li>
-<li><p>NEBULA runner: filter zero-count cells before computing log library-size offset; set <code class="docutils literal notranslate"><span class="pre">ncore=1</span></code> to prevent PSOCK port conflicts; robust R error capture and crash detection</p></li>
-<li><p>COVID loader: CITE-seq antibody-capture features (~49% of aggregate counts) were sitting in the gene matrix, confounding library-size normalisation; split to <code class="docutils literal notranslate"><span class="pre">obsm[&quot;protein&quot;]</span></code></p></li>
-<li><p>Melanoma: sample filter silently dropped 19% of QC-passing cells (3,108 of 16,291) and 7 of 32 patients; per-cell annotations now sourced from the published labels; RECIST arm normalised to leading code</p></li>
-<li><p>Vaccine loader: 45 CITE-seq antibody-capture features moved from the gene matrix to <code class="docutils literal notranslate"><span class="pre">obsm[&quot;protein&quot;]</span></code>, so they no longer enter the library-size denominator</p></li>
-<li><p>AML loader: hemoglobin genes kept in bone marrow, where they define the erythroid populations; the deposited MUTZ-3 and OCI-AML3 cell lines excluded from the healthy-donor reference</p></li>
-<li><p>Benchmark: signal-count truncation, frozen design leaking into scenarios, split jobs overwriting combined results</p></li>
-</ul>
-</section>
-<section id="improved">
-<h3>Improved<a class="headerlink" href="#improved" title="Link to this heading">#</a></h3>
-<ul class="simple">
-<li><p>QC: ambient and housekeeping gene classes excluded upstream in all loaders, so GSEA rankings inherit a clean gene set</p></li>
-<li><p>Vaccine loader (GSE171964): raw UMI counts now normalized with 10x QC, matching other loaders</p></li>
-<li><p>Benchmark simulator calibrated from real TNBC data: within-cell-type coherent, mean-dependent dispersion, arm-stratified bootstrap gate</p></li>
-<li><p>27 mypy type errors fixed across benchmark and dataset modules</p></li>
-<li><p>Tutorials re-executed against <code class="docutils literal notranslate"><span class="pre">v1.0.0</span></code></p></li>
-</ul>
-</section>
-</section>
 <section id="id19">
-<h2>[0.3.4] - 2026-09-22<a class="headerlink" href="#id19" title="Link to this heading">#</a></h2>
+<h2>[1.0.0] - 2026-10-05<a class="headerlink" href="#id19" title="Link to this heading">#</a></h2>
+<p>Version bump to stable release. No functional changes from 0.3.4.</p>
 <section id="id20">
 <h3>Added<a class="headerlink" href="#id20" title="Link to this heading">#</a></h3>
 <ul class="simple">
@@ -658,8 +665,44 @@ results as they were.</p>
 <li><p>Benchmark: signal-count truncation, frozen design leaking into scenarios, split jobs overwriting combined results</p></li>
 </ul>
 </section>
+<section id="improved">
+<h3>Improved<a class="headerlink" href="#improved" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>QC: ambient and housekeeping gene classes excluded upstream in all loaders, so GSEA rankings inherit a clean gene set</p></li>
+<li><p>Vaccine loader (GSE171964): raw UMI counts now normalized with 10x QC, matching other loaders</p></li>
+<li><p>Benchmark simulator calibrated from real TNBC data: within-cell-type coherent, mean-dependent dispersion, arm-stratified bootstrap gate</p></li>
+<li><p>27 mypy type errors fixed across benchmark and dataset modules</p></li>
+<li><p>Tutorials re-executed against <code class="docutils literal notranslate"><span class="pre">v1.0.0</span></code></p></li>
+</ul>
+</section>
+</section>
 <section id="id22">
-<h3>Improved<a class="headerlink" href="#id22" title="Link to this heading">#</a></h3>
+<h2>[0.3.4] - 2026-09-22<a class="headerlink" href="#id22" title="Link to this heading">#</a></h2>
+<section id="id23">
+<h3>Added<a class="headerlink" href="#id23" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">simulate_trial_v2()</span></code> and <code class="docutils literal notranslate"><span class="pre">TranscriptomeSimConfig</span></code>: transcriptome-scale hierarchical gamma-Poisson simulator calibrated from real single-cell data, superseding the original <code class="docutils literal notranslate"><span class="pre">SimulationConfig</span></code> API</p></li>
+<li><p>TNBC (triple-negative breast cancer) dataset support and accompanying tutorial</p></li>
+<li><p>Second-order DiD analysis demonstrated in tutorials</p></li>
+<li><p>Signal-fraction sensitivity benchmark (gene panel × signal percentage grid)</p></li>
+</ul>
+</section>
+<section id="id24">
+<h3>Fixed<a class="headerlink" href="#id24" title="Link to this heading">#</a></h3>
+<ul class="simple">
+<li><p>Double log bug in benchmark orchestrator and permutation modules (<code class="docutils literal notranslate"><span class="pre">orchestrator.py</span></code>, <code class="docutils literal notranslate"><span class="pre">permutation.py</span></code>)</p></li>
+<li><p>GSEA ranking coerced to finite, unique values before <code class="docutils literal notranslate"><span class="pre">gseapy.prerank</span></code>: infinite betas from degenerate OLS and duplicate gene symbols caused “float division by zero” across all five AML gene-set libraries</p></li>
+<li><p>Cluster-robust fit falls back to non-robust fit when within-arm degrees of freedom are exhausted, fixing silent failure of AML GSEA</p></li>
+<li><p>NEBULA runner: filter zero-count cells before computing log library-size offset; set <code class="docutils literal notranslate"><span class="pre">ncore=1</span></code> to prevent PSOCK port conflicts; robust R error capture and crash detection</p></li>
+<li><p>COVID loader: CITE-seq antibody-capture features (~49% of aggregate counts) were sitting in the gene matrix, confounding library-size normalisation; split to <code class="docutils literal notranslate"><span class="pre">obsm[&quot;protein&quot;]</span></code></p></li>
+<li><p>Melanoma: sample filter silently dropped 19% of QC-passing cells (3,108 of 16,291) and 7 of 32 patients; per-cell annotations now sourced from the published labels; RECIST arm normalised to leading code</p></li>
+<li><p>Vaccine loader: 45 CITE-seq antibody-capture features moved from the gene matrix to <code class="docutils literal notranslate"><span class="pre">obsm[&quot;protein&quot;]</span></code>, so they no longer enter the library-size denominator</p></li>
+<li><p>AML loader: hemoglobin genes kept in bone marrow, where they define the erythroid populations; the deposited MUTZ-3 and OCI-AML3 cell lines excluded from the healthy-donor reference</p></li>
+<li><p>Benchmark: signal-count truncation, frozen design leaking into scenarios, split jobs overwriting combined results</p></li>
+</ul>
+</section>
+<section id="id25">
+<h3>Improved<a class="headerlink" href="#id25" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>QC: ambient and housekeeping gene classes excluded upstream in all loaders, so GSEA rankings inherit a clean gene set</p></li>
 <li><p>Vaccine loader (GSE171964): raw UMI counts now normalized with 10x QC, matching other loaders</p></li>
@@ -669,10 +712,10 @@ results as they were.</p>
 </ul>
 </section>
 </section>
-<section id="id23">
-<h2>[0.3.3] - 2026-04-05<a class="headerlink" href="#id23" title="Link to this heading">#</a></h2>
-<section id="id24">
-<h3>Added<a class="headerlink" href="#id24" title="Link to this heading">#</a></h3>
+<section id="id26">
+<h2>[0.3.3] - 2026-04-05<a class="headerlink" href="#id26" title="Link to this heading">#</a></h2>
+<section id="id27">
+<h3>Added<a class="headerlink" href="#id27" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">sctrial.benchmark</span></code> subpackage: hierarchical gamma-Poisson simulator and benchmark orchestrator for controlled method comparisons. (Superseded in a later release by the transcriptome-scale <code class="docutils literal notranslate"><span class="pre">TranscriptomeSimConfig</span></code> / <code class="docutils literal notranslate"><span class="pre">simulate_trial_v2</span></code>; the original <code class="docutils literal notranslate"><span class="pre">SimulationConfig</span></code> API described here no longer exists.)</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">run_gsea_cross_sectional()</span></code> and <code class="docutils literal notranslate"><span class="pre">run_gsea_within_arm()</span></code> now exported from <code class="docutils literal notranslate"><span class="pre">sctrial.stats</span></code></p></li>
@@ -682,15 +725,15 @@ results as they were.</p>
 <li><p>API reference split into navigable sections (Design, Statistics, Scoring, Plotting, Datasets, Workflow, Utilities, Benchmark)</p></li>
 </ul>
 </section>
-<section id="id25">
-<h3>Fixed<a class="headerlink" href="#id25" title="Link to this heading">#</a></h3>
+<section id="id28">
+<h3>Fixed<a class="headerlink" href="#id28" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">stats/__init__.py</span></code>: missing exports for <code class="docutils literal notranslate"><span class="pre">run_gsea_cross_sectional</span></code>, <code class="docutils literal notranslate"><span class="pre">run_gsea_within_arm</span></code>, and <code class="docutils literal notranslate"><span class="pre">sensitivity_analysis</span></code></p></li>
 <li><p>Documentation URLs standardized to Read the Docs</p></li>
 </ul>
 </section>
-<section id="id26">
-<h3>Improved<a class="headerlink" href="#id26" title="Link to this heading">#</a></h3>
+<section id="id29">
+<h3>Improved<a class="headerlink" href="#id29" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>CITATION.cff updated to v0.3.0 with full author list matching the preprint</p></li>
 <li><p>README updated with preprint citation, PyPI badge, and corrected API links</p></li>
@@ -699,10 +742,10 @@ results as they were.</p>
 </ul>
 </section>
 </section>
-<section id="id27">
-<h2>[0.3.0] - 2026-03-18<a class="headerlink" href="#id27" title="Link to this heading">#</a></h2>
-<section id="id28">
-<h3>Added<a class="headerlink" href="#id28" title="Link to this heading">#</a></h3>
+<section id="id30">
+<h2>[0.3.0] - 2026-03-18<a class="headerlink" href="#id30" title="Link to this heading">#</a></h2>
+<section id="id31">
+<h3>Added<a class="headerlink" href="#id31" title="Link to this heading">#</a></h3>
 <section id="single-arm-power-analysis-sctrial-stats-power">
 <h4>Single-Arm Power Analysis (<code class="docutils literal notranslate"><span class="pre">sctrial.stats.power</span></code>)<a class="headerlink" href="#single-arm-power-analysis-sctrial-stats-power" title="Link to this heading">#</a></h4>
 <ul class="simple">
@@ -727,8 +770,8 @@ results as they were.</p>
 </ul>
 </section>
 </section>
-<section id="id29">
-<h3>Fixed<a class="headerlink" href="#id29" title="Link to this heading">#</a></h3>
+<section id="id32">
+<h3>Fixed<a class="headerlink" href="#id32" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">n_boot</span></code> default: 1000 → 999 in <code class="docutils literal notranslate"><span class="pre">bootstrap_effect_size_ci()</span></code></p></li>
 <li><p>Zero-SE paired delta returns <code class="docutils literal notranslate"><span class="pre">NaN</span></code> instead of <code class="docutils literal notranslate"><span class="pre">t=0,</span> <span class="pre">p=1</span></code></p></li>
@@ -791,8 +834,8 @@ results as they were.</p>
 </ul>
 </section>
 </section>
-<section id="id30">
-<h3>Improved<a class="headerlink" href="#id30" title="Link to this heading">#</a></h3>
+<section id="id33">
+<h3>Improved<a class="headerlink" href="#id33" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><code class="docutils literal notranslate"><span class="pre">add_effect_sizes_to_did()</span></code> now uses residual SD directly from the OLS/WLS fit when available, instead of back-calculating from standard errors with a balanced-design assumption.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">module_score_did_by_pool()</span></code> now accepts <code class="docutils literal notranslate"><span class="pre">fdr_global</span></code> parameter; emits a global FDR column (<code class="docutils literal notranslate"><span class="pre">FDR_DiD_global</span></code>) and a warning when per-group FDR is used.</p></li>
@@ -812,8 +855,8 @@ results as they were.</p>
 <li><p>Reorganized API documentation by statistical method category</p></li>
 </ul>
 </section>
-<section id="id31">
-<h3>Fixed<a class="headerlink" href="#id31" title="Link to this heading">#</a></h3>
+<section id="id34">
+<h3>Fixed<a class="headerlink" href="#id34" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p><strong>Statistical</strong>: Fixed WLS weighting in <code class="docutils literal notranslate"><span class="pre">did_fit()</span></code>: it now uses <code class="docutils literal notranslate"><span class="pre">n_cells</span></code> (correct inverse-variance weights) instead of <code class="docutils literal notranslate"><span class="pre">sqrt(n_cells)</span></code> for pre-aggregated participant-level means.</p></li>
 <li><p><strong>Statistical</strong>: Fixed <code class="docutils literal notranslate"><span class="pre">pseudobulk_expression()</span></code> to drop groups with zero total counts before CPM normalization instead of adding a <code class="docutils literal notranslate"><span class="pre">1e-12</span></code> epsilon.</p></li>
@@ -828,18 +871,18 @@ results as they were.</p>
 <li><p>Fixed <code class="docutils literal notranslate"><span class="pre">test_plot_gsea_heatmap</span></code> test to skip when matplotlib is not installed.</p></li>
 </ul>
 </section>
-<section id="id32">
-<h3>Internal<a class="headerlink" href="#id32" title="Link to this heading">#</a></h3>
+<section id="id35">
+<h3>Internal<a class="headerlink" href="#id35" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>Added <code class="docutils literal notranslate"><span class="pre">__all__</span></code> exports to all modules for better API clarity: <code class="docutils literal notranslate"><span class="pre">design</span></code>, <code class="docutils literal notranslate"><span class="pre">preprocessing</span></code>, <code class="docutils literal notranslate"><span class="pre">scoring</span></code>, <code class="docutils literal notranslate"><span class="pre">adata_tools</span></code>, <code class="docutils literal notranslate"><span class="pre">utils</span></code>, <code class="docutils literal notranslate"><span class="pre">plotting</span></code>.</p></li>
 <li><p>Added <code class="docutils literal notranslate"><span class="pre">validation</span></code> and <code class="docutils literal notranslate"><span class="pre">convenience</span></code> modules to API documentation.</p></li>
 </ul>
 </section>
 </section>
-<section id="id33">
-<h2>[0.2.0] - 2026-01-01<a class="headerlink" href="#id33" title="Link to this heading">#</a></h2>
-<section id="id34">
-<h3>Added<a class="headerlink" href="#id34" title="Link to this heading">#</a></h3>
+<section id="id36">
+<h2>[0.2.0] - 2026-01-01<a class="headerlink" href="#id36" title="Link to this heading">#</a></h2>
+<section id="id37">
+<h3>Added<a class="headerlink" href="#id37" title="Link to this heading">#</a></h3>
 <ul class="simple">
 <li><p>Core trial-aware inference engine: Difference-in-Differences (DiD) with participant fixed effects and covariate support.</p></li>
 <li><p>Robust statistical methods: Wild Cluster Bootstrap (Rademacher) and Permutation tests.</p></li>
@@ -892,9 +935,17 @@ results as they were.</p>
   <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
     <ul class="pst-show_toc_level nav section-nav flex-column">
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#unreleased">[Unreleased]</a></li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">[2.0.0] - 2026-11-25</a><ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#changes-that-affect-results">Changes that affect results</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id1">[2.1.0] - 2026-12-03</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#interactive-cell-atlas">Interactive cell atlas</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#estimation">Estimation</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">[2.0.0] - 2026-11-25</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#changes-that-affect-results">Changes that affect results</a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">Estimation</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#inference">Inference</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#enrichment-analysis">Enrichment analysis</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#multi-visit-and-mixed-models">Multi-visit and mixed models</a></li>
@@ -903,61 +954,61 @@ results as they were.</p>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#compatibility">Compatibility</a></li>
 </ul>
 </li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id2">Estimation</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id3">Inference</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">Enrichment analysis</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">Power and sample size</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">Data handling and validation</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id4">Added</a><ul class="nav section-nav flex-column">
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id5">Estimation</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id6">Inference</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">Enrichment analysis</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">Power and sample size</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id9">Data handling and validation</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#plotting">Plotting</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#documentation">Documentation</a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#changed">Changed</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id7">Estimation</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id8">Enrichment analysis</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id9">Multi-visit and mixed models</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id10">Data handling and validation</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id10">Estimation</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id11">Enrichment analysis</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id12">Multi-visit and mixed models</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id13">Data handling and validation</a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#fixed">Fixed</a><ul class="nav section-nav flex-column">
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id11">Inference</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id12">Multi-visit and mixed models</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id13">Data handling and validation</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id14">Compatibility</a></li>
-<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id15">Documentation</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id14">Inference</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id15">Multi-visit and mixed models</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id16">Data handling and validation</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id17">Compatibility</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#id18">Documentation</a></li>
 </ul>
 </li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#simulation-benchmark">Simulation benchmark</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#internal">Internal</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id16">[1.0.0] - 2026-10-05</a><ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id17">Added</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id18">Fixed</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id19">[1.0.0] - 2026-10-05</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id20">Added</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id21">Fixed</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#improved">Improved</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id19">[0.3.4] - 2026-09-22</a><ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id20">Added</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id21">Fixed</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id22">Improved</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id22">[0.3.4] - 2026-09-22</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id23">Added</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id24">Fixed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id25">Improved</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id23">[0.3.3] - 2026-04-05</a><ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id24">Added</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id25">Fixed</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id26">Improved</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id26">[0.3.3] - 2026-04-05</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id27">Added</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id28">Fixed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id29">Improved</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id27">[0.3.0] - 2026-03-18</a><ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id28">Added</a><ul class="nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id30">[0.3.0] - 2026-03-18</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id31">Added</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#single-arm-power-analysis-sctrial-stats-power">Single-Arm Power Analysis (<code class="docutils literal notranslate"><span class="pre">sctrial.stats.power</span></code>)</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#single-arm-design-support-sctrial-design">Single-Arm Design Support (<code class="docutils literal notranslate"><span class="pre">sctrial.design</span></code>)</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#monte-carlo-simulation-sctrial-stats-simulation">Monte Carlo Simulation (<code class="docutils literal notranslate"><span class="pre">sctrial.stats.simulation</span></code>)</a></li>
 </ul>
 </li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id29">Fixed</a><ul class="nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id32">Fixed</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#bayesian-did-sctrial-stats-bayes">Bayesian DiD (<code class="docutils literal notranslate"><span class="pre">sctrial.stats.bayes</span></code>)</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#effect-size-module-sctrial-stats-effect-size">Effect Size Module (<code class="docutils literal notranslate"><span class="pre">sctrial.stats.effect_size</span></code>)</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#power-analysis-module-sctrial-stats-power">Power Analysis Module (<code class="docutils literal notranslate"><span class="pre">sctrial.stats.power</span></code>)</a></li>
@@ -966,13 +1017,13 @@ results as they were.</p>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#cross-validation-sctrial-stats-cv">Cross-Validation (<code class="docutils literal notranslate"><span class="pre">sctrial.stats.cv</span></code>)</a></li>
 </ul>
 </li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id30">Improved</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id31">Fixed</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id32">Internal</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id33">Improved</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id34">Fixed</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id35">Internal</a></li>
 </ul>
 </li>
-<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id33">[0.2.0] - 2026-01-01</a><ul class="pst-show_toc_level nav section-nav flex-column">
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id34">Added</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#id36">[0.2.0] - 2026-01-01</a><ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#id37">Added</a></li>
 </ul>
 </li>
 </ul>
