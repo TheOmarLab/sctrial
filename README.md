@@ -129,6 +129,26 @@ results = st.quick_did(
 )
 ```
 
+## Interactive cell atlas
+
+Open an H5AD in the cell atlas to compare two observed visits. Review the detected study fields and select an embedding or two measured genes. Browse the top 4,000 genes by variance or mean expression, or use **Find any gene** to inspect a uniquely identified gene anywhere in the matrix. **Change collection** switches between MSigDB collections and local GMT files. **Study settings** reopens the visit, matrix, gene and metadata options for the loaded H5AD. **Study overview** reports the active file dimensions, visit counts, mapped fields and measurement settings. **Map views** filters cell types and splits the embedding by visit, participant, arm or another categorical study field. Select a panel to inspect its counts and molecular measurements. **Visit change** maps the comparison visit minus the reference visit for the inspected cell type, expressed as cells per 100 captured cells in each embedding bin. The visit lens displays the other visit at the same coordinates, and **Swap visits** reverses the comparison in place. Map participant IDs to inspect paired cell fractions and an arm column to explore treatment groups.
+
+The public example contains the observed cell positions and population counts. Its molecular tabs explain how to open a study with an expression matrix. For an open H5AD, choose a measured gene or gene-set collection directly in the atlas. The Gene and Pathway menus retain your selections. Use **Browse by** to drag or select labeled visits and arms. Browsing a participant or annotation filters the current plot. The single UMAP keeps its full width, zoom and visit lens. Explicitly split maps keep their layout and display mode. **Clear grouping** restores the unfiltered view. Pathway member expression can be shown as a heatmap, a paired-visit dot plot or a radial profile.
+
+The **Pathway** menu and gene-set browser include the selected gene-set collection, terms from recognized enrichment tables in the H5AD, and every tested term from each completed **Paired GSEA** run. Results are grouped by their source table or run. You can close the analysis dialog immediately or choose **View in Pathways** to inspect its selected term. Completed runs stay available when you change collections or study settings for the same open file. Choose NES bars, a dot plot, a heatmap across recorded contrasts, or the running enrichment curve for a pathway. Switch between **Overall** and **By cell type** in the plot. Selecting a cell type in the plot or the population inspector keeps the pathway and contrast in view. If that cell type has no matching result, the atlas clears the previous statistics and offers to run the missing analysis. Running curves use the original ranked genes and gene-set membership or a running score trace stored in the file. **Redo GSEA** restores the expression matrix, visit contrast, study group and parameters of an atlas run. For imported results, you can run a new analysis using the current study design.
+
+In **Pathways → Paired GSEA**, choose an overall analysis, separate analyses for selected cell types, or both. **Select all cell types** tests the whole collection separately in every mapped population. The overall analysis includes all eligible cells within each participant and visit. Each cell-type analysis uses participants with cells of that type at both visits. The atlas ranks genes by the equally weighted mean of the within-participant differences. By default, it swaps visit labels within participants. It estimates FDR across the tested pathways separately for each run and reports any cell type with too few pairs. Results include signed normalized enrichment scores (NES), nominal permutation P values, empirical FDR and leading-edge genes. You can change the collection and permutation settings inside the atlas and export all tested pathways.
+
+Choose **Download updated H5AD** in Pathways or the completed analysis dialog to save a copy of the open study. Reopening the copy restores the runs directly in the Pathway menu. New runs are stored under `adata.uns["sctrial_atlas_gsea"]["runs"]` with their complete collection definitions, cell type, ordered visit contrast, ranking, analysis settings, NES, FDR, and leading-edge genes. Existing enrichment tables remain in their original locations.
+
+With this branch installed, open a file directly or launch without a filename to choose one in the browser.
+
+```bash
+python -m sctrial.interactive study.h5ad
+```
+
+The [downloadable atlas](design/interactive-mode/sctrial-interactive-preview.html?raw=true) also reads H5AD files locally. Open **Participants** in the atlas to fit paired changes and between-arm contrasts, including difference-in-differences, or to open participant-summary CSVs. [Atlas guide](design/interactive-mode/sctrial-interactive-plan.md)
+
 ## Supported Study Designs & Datasets
 
 sctrial includes loaders (`st.load_*()`) for six real datasets from clinical trials and translational studies. They cover the supported study designs:

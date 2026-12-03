@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a1016">
+<meta name="description" content="Interactive cell atlas for longitudinal single-cell studies: cell populations, gene expression, paired gene set enrichment analysis and participant-level contrasts between two visits. Your H5AD file stays on your device.">
+<title>sctrial · Cell atlas</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%23111b23'/%3E%3Cpath d='m4 16 5-9h8l-5 9h7' stroke='%2362edca' fill='none' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./atlas.css">
+<link rel="stylesheet" href="./evidence.css">
+<link rel="stylesheet" href="./pathway-scene.css">
+<link rel="stylesheet" href="./importer.css">
+<link rel="stylesheet" href="./gsea-view.css">
+<link rel="stylesheet" href="./map-view.css">
+<link rel="stylesheet" href="./panel-evidence.css">
+<link rel="stylesheet" href="./pathway-results.css">
+<link rel="stylesheet" href="./enrichment-plots.css">
+<link rel="stylesheet" href="./study-overview.css">
+<link rel="stylesheet" href="./plot-keys.css">
+<link rel="stylesheet" href="./participants.css">
+</head>
+<body class="atlas-loading">
+<a class="skip" href="#instrument">Skip to atlas</a>
+<header class="mast">
+  <a class="brand" href="#instrument" aria-label="sctrial atlas home"><svg width="31" height="30" viewBox="0 0 32 30" fill="none" aria-hidden="true"><path d="m2 21 7.5-13H20l-7.5 13H23l7-12" stroke="currentColor" stroke-width="3.1" stroke-linejoin="bevel"/><path d="m5.5 24 2-3.3m17-13 2-3.3" stroke="currentColor" stroke-width="2"/></svg><span>sctrial</span></a>
+  <span class="mast-div"></span><span class="mast-app">Cell atlas</span>
+  <nav aria-label="Study tools">
+    <button class="nav-action" id="openNotes" title="Study overview" aria-label="Study overview" disabled><span data-icon="book"></span>Study overview</button>
+    <button class="nav-action" id="mapFields" title="Study settings" aria-label="Study settings" hidden><span data-icon="settings"></span>Study settings</button>
+    <button type="button" class="workspace-link" id="openH5ad" disabled><span data-icon="folder"></span>Open H5AD</button>
+  </nav>
+</header>
+<main id="instrument" aria-busy="true">
+  <p id="sessionNotice" class="session-notice" role="status" hidden></p>
+  <section class="intro" aria-labelledby="atlasTitle">
+    <div>
+      <div class="kicker"><span class="status-square"></span> <span id="exampleTag" class="example-tag" hidden>Example study</span> <span id="sourceLabel">sctrial</span></div>
+      <h1 id="atlasTitle">Cell atlas</h1>
+      <p class="subtitle" id="studySubtitle"></p>
+      <button id="resumeStoredResults" type="button" class="ref-button" hidden>Open saved GSEA results</button>
+    </div>
+    <div class="current-view" id="studyStats" aria-label="Selected map summary" hidden>
+      <p id="viewScope" class="view-scope"></p>
+      <div class="study-stats">
+      <div><strong id="cohortCells">…</strong><span id="cohortCellsLabel">Cells in selection</span></div>
+      <div id="participantStat"><strong id="cohortPeople">…</strong><span id="cohortPeopleLabel">participants</span></div>
+      <div><strong id="cohortVisits">…</strong><span>selected visit</span></div>
+      </div>
+    </div>
+    <div id="resultStats" class="current-view" aria-label="Enrichment contrast summary" hidden>
+      <p id="resultHeaderScope" class="view-scope"></p><div class="study-stats">
+        <div><strong id="resultHeaderTerms"></strong><span id="resultHeaderTermsLabel">tested pathways</span></div>
+        <div id="resultHeaderPeopleWrap"><strong id="resultHeaderPeople"></strong><span id="resultHeaderPeopleLabel">paired participants</span></div>
+        <div><strong id="resultHeaderVisits"></strong><span>contrast</span></div>
+      </div>
+    </div>
+  </section>
+
+  <div id="stageLoading" class="stage-loading" role="status">
+    <div>
+      <span class="stage-loading-mark" aria-hidden="true"></span>
+      <strong id="stageLoadingTitle">Loading the atlas</strong>
+      <span id="stageLoadingDetail">Preparing the cell map…</span>
+    </div>
+  </div>
+  <section class="instrument" id="atlasControls" inert aria-label="Interactive single-cell atlas">
+    <div class="toolbar">
+      <div class="layers" role="group" aria-label="Atlas sections">
+        <button data-layer="composition" aria-pressed="true"><span data-icon="dots"></span>Populations</button>
+        <button data-layer="expression" aria-pressed="false"><span data-icon="wave"></span>Gene expression</button>
+        <button data-layer="pathway" aria-pressed="false"><span data-icon="molecule"></span>Pathways</button>
+        <button type="button" id="openParticipants" aria-controls="participantWorkspace" aria-pressed="false"><span data-icon="participants"></span>Participants</button>
+      </div>
+      <div class="filters"><button id="mapViews" class="mv-trigger" aria-haspopup="dialog" type="button"><span data-icon="layers"></span><span>Map views</span></button><label id="quickFeatureWrap" class="mobile-feature" hidden><span class="sr">Map feature</span><select aria-label="Map feature" id="quickFeature"></select></label>
+      <label class="arm-picker" id="armPicker"><span data-icon="branch"></span><span class="sr">Study arm</span><select id="arm" aria-label="Study arm"></select><span data-icon="chevron"></span></label></div>
+    </div>
+    <section id="participantWorkspace" data-workspace-url="./workspace.html" aria-labelledby="participantHeading" hidden>
+      <header class="participant-head"><h2 id="participantHeading">Participant analyses</h2>
+        <details id="participantOutcomes" hidden><summary>Add outcome</summary>
+          <form id="participantFeatureForm">
+            <label>Measurement<select id="participantKind"><option value="gene">Gene expression</option><option value="pathway">Gene set</option><option value="score">Observation score</option></select></label>
+            <label id="participantScoreTypeWrap" hidden>Score type<select id="participantScoreType"><option value="">Use column name</option><option value="score">Recorded score</option><option value="module">Module score</option><option value="pathway">Pathway score</option><option value="gene">Recorded expression</option></select></label>
+            <label>Find an outcome<input id="participantSearch" type="search" autocomplete="off"></label>
+            <label>Matching outcomes<select id="participantFeature"></select></label>
+            <button type="submit">Add to analyses</button>
+          </form>
+        </details>
+      </header>
+      <p id="participantStatus" role="status"></p>
+      <button type="button" id="participantRetry" hidden>Retry participant analyses</button>
+      <div id="participantContent"></div>
+    </section>
+    <div class="console">
+      <div class="projection">
+        <span id="mapKeyboardReturn" hidden>Press Escape to return to the comparison controls.</span>
+        <div class="contrast-nav" role="group" aria-label="Browse study contrasts">
+          <div class="contrast-layout">
+            <div class="contrast-layout-switch" role="group" aria-label="Plot layout">
+              <button id="contrastSingle" type="button" aria-pressed="true">Single</button>
+              <button id="contrastSide" type="button" aria-pressed="false">Side by side</button>
+            </div>
+            <label id="contrastSplitWrap" hidden>Split by<select id="contrastSplit"></select></label>
+            <label id="contrastFieldWrap" hidden>Study field<select id="contrastField"></select></label>
+            <label id="contrastArmWrap" hidden>Arm filter<select id="contrastArmFilter"></select></label>
+            <div id="mapDisplayChoices" role="group" aria-label="Map display" hidden><button type="button" data-mv-display="cells">Cells</button><button type="button" data-mv-display="density">Population density</button><button type="button" data-mv-display="change">Visit change</button></div>
+            <button type="button" id="contrastMembers" class="ref-button" hidden>Gene profile</button>
+          </div>
+          <div class="contrast-summary">
+            <div class="contrast-context"><span id="contrastContextTitle"></span><strong id="contrastContext"></strong></div>
+            <div id="contrastVisits" class="contrast-visits" role="group" aria-label="Visits in this contrast" hidden></div>
+            <button type="button" id="mapVisitChange" class="ref-button" hidden>Visit change</button>
+          </div>
+          <div class="contrast-bar">
+            <label class="contrast-axis">Browse by <select id="contrastAxis"></select></label>
+            <button type="button" id="changeVisitPair" hidden>Change visit pair</button>
+            <button type="button" id="clearContrastGroup" hidden>Clear grouping</button>
+            <span id="contrastStatus" role="status"></span>
+          </div>
+          <div class="contrast-controls">
+            <div class="contrast-picker">
+              <div id="contrastStops" class="contrast-stops" role="group" aria-label="Available values"></div>
+              <div class="contrast-jump" id="contrastJump" hidden>
+                <button type="button" id="contrastPrev" aria-label="Previous value">‹</button>
+                <select id="contrastValue" aria-label="Choose value"></select>
+                <span id="contrastPosition"></span>
+                <button type="button" id="contrastNext" aria-label="Next value">›</button>
+              </div>
+              <input id="timeTrack" aria-label="Visit" type="range" min="0" max="1" step="1" value="0">
+            </div>
+            <div class="contrast-lens">
+          <button type="button" id="swapLens" class="mv-swap" title="Swap the visits inside and outside the lens" hidden>Swap visits</button>
+          <button id="reference" class="ref-button" aria-pressed="false" title="Compare the two selected visits with a movable lens" aria-label="Visit lens" aria-describedby="visitLensHelp"><span data-icon="lens"></span><span>Visit lens</span></button>
+          <span id="visitLensHelp" class="sr">Shows one visit inside a movable circle and the other visit outside it.</span>
+            </div>
+          </div>
+        </div>
+        <div id="mapSelection" class="map-selection" hidden>
+          <div><strong id="mapSelectionValue"></strong><span id="mapSelectionScope"></span></div>
+          <button type="button" id="inspectMapSelection" aria-controls="populationInspector">View evidence</button>
+        </div>
+        <section id="resultsControls" class="results-controls" aria-label="Pathway results" hidden>
+          <h2 id="savedContrastHeading"></h2>
+          <div class="result-pickers">
+            <label>Saved contrast<select id="resultContrast"></select></label>
+            <label id="resultSourceWrap">Result table<select id="resultSet"></select></label>
+            <label id="resultTermWrap" hidden>Pathway<select id="resultTerm"></select></label>
+          </div>
+          <div class="rp-actions" id="archiveActions" hidden><button type="button" id="archiveNewAnalysis">New analysis</button><button type="button" id="archiveExpression">Gene set expression</button><button type="button" id="archiveOpenStudy" hidden>Open another study</button></div>
+        </section>
+        <div id="field" class="field">
+          <canvas id="map" tabindex="0" aria-label="Study cell coordinates. Drag to pan, or use the zoom, fit and population controls."></canvas>
+          <div id="pathwayStage" hidden></div>
+          <div id="pathwaySwitch" class="pathway-switch" hidden role="group" aria-label="Pathway display"><button type="button" data-projection="members">Gene profile</button><button type="button" data-projection="map">Cell map</button></div>
+          <div class="field-label"><span class="live-mark"></span><span id="projectionType">Cells</span><span class="field-slash">/</span><span id="visitBadge">Loading study</span><span class="field-n" id="captureCount"></span></div>
+          <div class="camera-tools" aria-label="Map camera">
+            <button type="button" data-camera="in" title="Zoom in" aria-label="Zoom in"><span data-icon="plus"></span></button>
+            <button type="button" data-camera="out" title="Zoom out" aria-label="Zoom out"><span data-icon="minus"></span></button>
+            <button type="button" data-camera="reset" title="Fit map" aria-label="Fit map"><span data-icon="fit"></span></button>
+          </div>
+          <div id="busy" role="status" class="busy">Loading measured cells…</div>
+          <div id="cellTip" class="cell-tip" hidden></div>
+          <div class="map-axis-readout" id="coordinateReadout"></div>
+          <button id="focus" class="focus-tool" aria-pressed="false" title="Expand map" aria-label="Expand map"><span data-icon="expand"></span></button>
+        </div>
+        <div id="fieldLegend" class="map-color-key" role="group" aria-label="Map color legend"></div>
+        <section id="pathwayEmpty" hidden class="pathway-empty"><h2 id="featurePromptTitle"></h2><p id="pathwayPrompt"></p><button id="chooseFeatureSource" type="button" class="browse-features" hidden></button></section>
+        <section id="resultProjection" class="result-projection" aria-label="Gene set enrichment plot" hidden>
+          <div class="rp-head"><div><p id="resultSource"></p><h2 id="resultPlotTitle">Gene set enrichment</h2></div><div class="rp-scale-name">NES</div></div>
+          <p id="resultScope"></p>
+          <div id="resultBars" role="group" aria-label="Normalized enrichment scores"></div>
+          <div class="rp-bottom"><span id="resultRange"></span><button type="button" id="resultPrev">Previous</button><button type="button" id="resultNext">Next</button></div>
+        </section>
+        <section id="facetMaps" aria-label="Faceted cell maps" hidden></section>
+      </div>
+      <aside id="populationInspector" class="inspector" aria-label="Selected population and evidence" tabindex="-1">
+        <div class="inspector-top"><span class="section-caption"><span data-icon="target"></span><span id="inspectorTitle">Population inspector</span></span><button id="openPop" aria-haspopup="dialog" title="Browse populations"><span data-icon="list"></span><span class="sr">Browse populations</span></button></div>
+        <button class="population-identity" id="choosePop" aria-haspopup="dialog"><i id="popSwatch"></i><span id="popName">No study open</span><span data-icon="chevron"></span></button>
+        <div class="selection-summary"><div class="selected-count" id="popMeta"></div><button id="fly" type="button" aria-label="Zoom to selected population" title="Zoom to selected population"><span data-icon="locate"></span></button></div>
+        <nav class="study-edit-tools" id="studyEditTools" aria-label="Edit loaded study" hidden>
+          <button type="button" id="findMeasuredGene">Find any gene</button>
+          <button type="button" id="editCollection">Change collection</button>
+          <button type="button" id="editStudyFields">Study settings</button>
+        </nav>
+        <button type="button" id="browseFeatures" class="browse-features" aria-haspopup="dialog" hidden></button>
+        <label id="firstGeneWrap" class="ev-select" hidden><span>Ranked genes</span><select id="firstGene"></select></label>
+        <button type="button" id="openGsea" class="gsea-entry" aria-haspopup="dialog" hidden><span data-icon="wave"></span><span>Run GSEA</span><span aria-hidden="true">↗</span></button>
+        <div class="h5ad-export" id="h5adExport" hidden>
+          <button type="button" id="downloadH5ad">Download updated H5AD</button>
+          <button type="button" id="cancelH5adExport" hidden>Cancel download</button>
+          <p id="h5adExportStatus" role="status"></p>
+        </div>
+        <label id="firstPathwayWrap" class="ev-select" hidden><span>Pathway</span><select id="firstPathway" aria-label="Pathway"></select></label>
+        <div id="resultList" hidden>
+          <label id="resultSearchWrap">Filter plotted terms<input type="search" id="resultSearch" autocomplete="off" placeholder="Find a gene set"></label>
+          <div id="resultNumbers" class="result-numbers"></div>
+          <p id="resultRecordScope"></p>
+          <div class="rp-actions"><button type="button" id="plotEnrichment">Enrichment plot</button><button type="button" id="plotContrastCells" aria-haspopup="dialog" hidden>Map analyzed cells</button><button type="button" id="plotCellScore">Map current atlas selection</button><button type="button" id="redoEnrichment">Redo GSEA</button></div>
+          <p id="resultFeedback" role="status"></p>
+        </div>
+        <div id="noPanel" hidden><p>No selected panel matches this study group.</p><button type="button" id="chooseMapGroup" class="browse-features">Choose map groups</button></div>
+        <div id="evidence"></div>
+        <p id="measurementStatus" role="status"></p>
+        <div id="panelEvidence" hidden></div>
+      </aside>
+    </div>
+  </section>
+  <footer class="study-footer"><span id="footerScene"><span class="mini-point"></span> Each point is one captured cell</span><button id="footerNotes">About this study <span data-icon="upRight"></span></button></footer>
+</main>
+<footer class="site-footer">
+  <div class="site-footer-row">
+    <nav aria-label="sctrial resources">
+      <a href="https://www.omar-lab.com/sctrial/" target="_blank" rel="noopener">Documentation<span class="sr"> (opens in a new tab)</span> <span data-icon="upRight"></span></a>
+      <a href="https://github.com/TheOmarLab/sctrial" target="_blank" rel="noopener">GitHub<span class="sr"> (opens in a new tab)</span> <span data-icon="upRight"></span></a>
+      <a href="https://doi.org/10.64898/2026.04.02.716219" target="_blank" rel="noopener">Preprint<span class="sr"> (opens in a new tab)</span> <span data-icon="upRight"></span></a>
+      <a href="https://github.com/TheOmarLab/sctrial/issues" target="_blank" rel="noopener">Report an issue<span class="sr"> (opens in a new tab)</span> <span data-icon="upRight"></span></a>
+    </nav>
+    <small>© 2026 Omar Lab, Cedars-Sinai Medical Center</small>
+  </div>
+</footer>
+
+<dialog id="notes" class="so-dialog" aria-labelledby="notesTitle">
+  <div class="so-header"><h2 id="notesTitle">Study overview</h2><button type="button" data-close aria-label="Close study overview"><span data-icon="close"></span></button></div>
+  <div id="studyOverviewContent"></div>
+  <section id="sessionStorageTools" class="so-worksheet" aria-labelledby="sessionStorageTitle" hidden>
+    <div><h3 id="sessionStorageTitle">Saved on this device</h3><p id="sessionSaveStatus" role="status"></p></div>
+    <button id="forgetSession" type="button" class="ref-button">Clear saved session</button>
+  </section>
+</dialog>
+<dialog id="populationDialog" aria-labelledby="populationTitle"><div class="dialog-top"><div class="kicker">Observed cell populations</div><button data-close aria-label="Close population browser"><span data-icon="close"></span></button></div><h2 id="populationTitle">Select a population</h2><div class="pop-list" id="popList"></div></dialog>
+<div id="announcer" class="sr" role="status" aria-live="polite"></div>
+<script type="module" src="./app.js"></script>
+<aside id="gseaJob" class="gs-job" aria-label="Background GSEA" hidden>
+  <div class="gs-job-info"><strong data-job="scope"></strong><span data-job="stage"></span></div>
+  <progress data-job="progress" aria-label="Current GSEA stage" max="100"></progress>
+  <span class="sr" data-job="announcement" role="status"></span>
+  <button type="button" data-job="details">Run details</button>
+  <button type="button" data-job="dismiss" aria-label="Dismiss GSEA notification" hidden>×</button>
+</aside>
+</body></html>

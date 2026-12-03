@@ -1,0 +1,153 @@
+/* The participant worksheet shares the atlas surface when mounted in its tab. */
+:root[data-embedded-worksheet] {
+  color-scheme: dark;
+  --ink: #ebf1f2;
+  --muted: #b3c5c9;
+  --line: #374b54;
+  --control-stroke: #637a86;
+  --base: #0c1920;
+  --surface: #13242c;
+  --violet: #83e4c9;
+  --focus: #8beacf;
+  --pine: #88e4d0;
+  --teal: #76d9cd;
+  background: var(--base);
+  color: var(--ink);
+}
+[data-embedded-worksheet] body { margin: 0; background: var(--base); }
+[data-embedded-worksheet] .application { display: flex; min-height: 100svh; flex-direction: column; }
+[data-embedded-worksheet] .app-menubar {
+  position: static; min-height: 37px; justify-content: flex-start; padding: 2px 12px;
+  background: var(--surface); color: var(--ink); border-color: var(--line);
+}
+[data-embedded-worksheet] :is(.app-brand,.app-file-actions,.app-status) { display: none; }
+[data-embedded-worksheet] .file-title {
+  position: static; display: flex; transform: none; max-width: none; margin-left: auto;
+  min-width: 0; color: var(--ink);
+}
+[data-embedded-worksheet] .file-title:hover { background: #234039; }
+[data-embedded-worksheet] [data-worksheet-ready=false] :is(.workspace-tools,.app-menubar) { display: none; }
+[data-embedded-worksheet] :is(.workspace-tools,.am-popup,.sheet-menu,.sheet-tab) {
+  background: var(--surface); color: var(--ink); border-color: var(--line);
+}
+[data-embedded-worksheet] .workspace-tools { position: static; padding-inline: 12px; min-height: 42px; }
+[data-embedded-worksheet] main { padding: 0; min-height: 0; flex: 1; }
+[data-embedded-worksheet] #page { width: 100%; max-width: none; padding: 0; margin: 0; }
+[data-embedded-worksheet] :is(.worksheet-controls,.worksheet-empty) {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px;
+  padding: 12px clamp(12px, 2vw, 24px); border-bottom: 1px solid var(--line);
+}
+[data-embedded-worksheet] .worksheet-empty { align-items: center; min-height: 80px; }
+[data-embedded-worksheet] .worksheet-empty p { flex-basis: 100%; }
+[data-embedded-worksheet] .worksheet-controls label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+[data-embedded-worksheet] :is(.worksheet-controls,.worksheet-empty) :is(button,select),
+[data-embedded-worksheet] :is(input,select,.pe-control select,.btn,.text-btn,.am-trigger,.tool-icon,.modal,.am-popup,.field-input,.result-tools,.sheet-item,.result-type select) {
+  background-color: #152932; color: var(--ink); border-color: var(--control-stroke);
+}
+[data-embedded-worksheet] :is(.worksheet-controls,.worksheet-empty) :is(button,select) {
+  min-height: 36px; padding: 6px 12px; border: 1px solid var(--control-stroke); border-radius: 5px;
+}
+[data-embedded-worksheet] :is(.am-trigger,.tool-icon,.am-item) { color: var(--ink); }
+[data-embedded-worksheet] :is(.am-item,.tool-icon,.sheet-item,.text-btn,.btn):is(:hover,:focus-visible),
+[data-embedded-worksheet] .sheet-item[aria-selected=true] { background: #234039; color: #aff2df; }
+[data-embedded-worksheet] :is(.pe.card,.ed-document,.results-layout,.cbench,.scl-matrix,.cc-surface,.sce,.pe-detail,.modal-head,.pe-foot,.pe-dialog-panel,.ed-record) {
+  background: var(--base); color: var(--ink); border-color: var(--line);
+}
+[data-embedded-worksheet] .ed-document { --ed-accent: #89ead0; }
+[data-embedded-worksheet] :is(.ed-title,.ed-outcome,.ed-choice,.ed-edit,.pe-head h2,.ed-name,.result-type,.results-layout h2,.sheet-title,.am-category) { color: var(--ink); }
+[data-embedded-worksheet] :is(.pe-label,.pe-sub,.pe-dialog-sub,.pe-dialog-label,.ed-context,.ed-separator,.ed-direction,.ed-method-line,.ed-record-footer,.ed-setting,.pe-notes,.pe-key,.pe-count,.fit-warnings,.results-layout small) { color: var(--muted); }
+[data-embedded-worksheet] :is(.pe-table,.results-table,.mx-table,.cc-counts,.ed-record) :is(th,td,caption) {
+  color: var(--ink); border-color: var(--line);
+}
+[data-embedded-worksheet] :is(.pe-table,.results-layout .results-table,.mx-table) thead th,
+[data-embedded-worksheet] :is(.pe-table,.results-layout .results-table,.mx-table) tbody tr:hover > * {
+  color: var(--ink); background: var(--surface);
+}
+[data-embedded-worksheet] .results-layout .card,
+[data-embedded-worksheet] #atlasResultMount :is(.pending,.fit-warnings) {
+  color: var(--ink); background: var(--surface); border-color: var(--line);
+}
+[data-embedded-worksheet] .results-layout .results-table tbody tr > * {
+  background: var(--base); color: var(--ink);
+}
+[data-embedded-worksheet] .results-layout .results-table tbody tr:hover > * { background: #1f3640; }
+[data-embedded-worksheet] .results-layout .results-table tbody tr.chosen-feature > * { background: #23453f; }
+[data-embedded-worksheet] .results-layout .results-table tbody tr.chosen-feature:hover > * { background: #2b514b; }
+[data-embedded-worksheet] .results-layout :is(.detail-kicker,.fact dt,.sort-arrow) { color: var(--muted); }
+[data-embedded-worksheet] .results-layout :is(.chosen-feature .feature-link,.feature-estimate dd) { color: var(--focus); }
+[data-embedded-worksheet] .pe-table { white-space: normal; }
+[data-embedded-worksheet] :is(.pe-filter,.pe-search,.pe-input,.cc-readout,.ed-playback,.sce .sce-summary,.cc-counts,.result-tools,.pe-footer,.pe-notes) {
+  background: var(--surface); color: var(--ink); border-color: var(--line);
+}
+[data-embedded-worksheet] .cc-surface {
+  --cc-base: var(--base); --cc-ink: var(--ink); --cc-secondary: var(--muted);
+}
+[data-embedded-worksheet] .scl-matrix {
+  --mx-paper: var(--base); --mx-ink: var(--ink); --mx-muted: var(--muted);
+  --mx-faint: #aec1c6; --mx-line: var(--line); --mx-accent: var(--violet);
+}
+[data-embedded-worksheet] :is(.scl-matrix .mx-table-wrap,.scl-matrix .mx-head,.scl-matrix button,.scl-matrix .mx-filter,.scl-matrix .mx-scroll,.scl-matrix .mx-foot) { background: var(--surface); color: var(--ink); border-color: var(--line); }
+[data-embedded-worksheet] :is(.cc-surface,.sce) svg text { fill: var(--ink); }
+[data-embedded-worksheet] .sce .sce-arm-label { fill: var(--arm); }
+[data-embedded-worksheet] :is(.sce .sce-grid,.sce .sce-divider,.sce .sce-arm-divider) { stroke: var(--line); }
+[data-embedded-worksheet] .sce .sce-open { fill: var(--base); }
+[data-embedded-worksheet] :is(.sce .sce-whisker,.sce .sce-summary-track) { stroke: #b3d9d1; }
+[data-embedded-worksheet] .sce .sce-estimate { fill: var(--focus); stroke: var(--base); }
+[data-embedded-worksheet] .sce .sce-direct-effect { stroke: var(--base); }
+[data-embedded-worksheet] :is(.sce .sce-summary h3,.sce-summary-value,.sce-summary-detail,.cc-readout-main strong,.cc-readout-main span) { color: var(--ink); }
+[data-embedded-worksheet] :is(.pe-legend,.cc-legend,.sce .sce-caption) {
+  color: var(--ink); font-size: 13px; line-height: 1.4; font-weight: 520;
+  padding: 5px 8px; border-radius: 4px; background: #172d35;
+}
+[data-embedded-worksheet] .cc-legend { display: flex; flex-wrap: wrap; gap: 5px 12px; }
+[data-embedded-worksheet] .pe-legend { column-gap: 12px; row-gap: 5px; }
+[data-embedded-worksheet] :is(.cc-legend .cc-key,.pe-key .pe-mark) { flex-shrink: 0; }
+[data-embedded-worksheet] .sce :is(.sce-arm-label,.sce-arm-n,.sce-visit,.sce-ci-label) { font-size: 13px; }
+[data-embedded-worksheet] .sce .sce-point-tip { background: var(--surface); color: var(--ink); border-color: #526d76; }
+
+[data-embedded-worksheet] #dialog {
+  max-height: calc(100dvh - 20px); overflow: auto; overscroll-behavior: contain;
+}
+[data-embedded-worksheet] #dialog .ed-setting :is(span,select),
+[data-embedded-worksheet] #atlasResultMount :is(.result-tools,.result-type,.result-type select,.result-tools button) {
+  color: var(--ink); background: var(--surface); border-color: var(--line);
+}
+[data-embedded-worksheet] #atlasResultMount .ed-document { color-scheme: dark; background: var(--base); }
+[data-embedded-worksheet] #dialog :is(.choice,.drop-zone,.contrast-note) { background: var(--surface); color: var(--ink); }
+[data-embedded-worksheet] .scl-matrix :is(.mx-empty,.mx-footer,.mx-search,.mx-table .mx-group,.mx-segments,.mx-table thead th) {
+  background: var(--surface); color: var(--mx-ink); border-color: var(--line);
+}
+[data-embedded-worksheet] .scl-matrix .mx-table .mx-row > :is(td,th) { background: var(--base); color: var(--ink); }
+[data-embedded-worksheet] .scl-matrix .mx-table .mx-row:is(:hover,.mx-active) > :is(td,th) { background: #223e42; }
+[data-embedded-worksheet] .scl-matrix :is(.mx-count,.mx-person-btn,.mx-group-line,.mx-status,.mx-segment) { color: var(--mx-ink); }
+[data-embedded-worksheet] .scl-matrix .mx-segment[aria-pressed=true] { background: #22423e; color: var(--focus); border-color: #518c7f; }
+@media (max-width: 600px) {
+  [data-embedded-worksheet] #dialogBody { padding: 12px; }
+  [data-embedded-worksheet] #dialog .modal-head { padding: 10px 12px; }
+  [data-embedded-worksheet] #dialog .ed-settings-grid { gap: 8px; }
+  [data-embedded-worksheet] .worksheet-controls { align-items: center; }
+}
+
+[data-embedded-worksheet] .cc-legend span { white-space: normal; }
+[data-embedded-worksheet] .cc-legend :is(.cc-key,.cc-key-mean) { border-color: #d3e8e5; }
+[data-embedded-worksheet] .cc-legend :is(.cc-key-dot,.cc-key-diamond) { background-color: #d3e8e5; }
+
+[data-embedded-worksheet] .cc-surface :is(.cc-chip,.cc-chip-active) { fill: #203944; stroke: #5c7886; }
+[data-embedded-worksheet] .cc-surface .cc-chip-active { fill: #225246; stroke: #70cfb2; }
+[data-embedded-worksheet] #appMenus .am-popup { background: var(--surface); border-color: var(--line); }
+[data-embedded-worksheet] #appMenus .am-popup :is(.am-item,.am-category) { color: var(--ink); }
+[data-embedded-worksheet] #appMenus .am-item:is(:hover,:focus) { background: #234039; }
+[data-embedded-worksheet] #appMenus .am-popup .am-item[aria-disabled=true] { color: #8fa3a8; }
+[data-embedded-worksheet] #appMenus .am-popup .am-item[aria-disabled=true]:is(:hover,:focus) { background: #1b313a; }
+[data-embedded-worksheet] #appMenus .am-item:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+[data-embedded-worksheet] .sheet-menu-item:is(:enabled:hover,:focus) { background: #234039; color: var(--ink); }
+[data-embedded-worksheet] .sheet-menu-item:focus-visible { outline-color: var(--focus); }
+@media (max-width: 680px) {
+  [data-embedded-worksheet] .workspace-tools .tool-icon[data-action="export"] { display: inline-flex; }
+}
+
+[data-embedded-worksheet] .pe-person { color: #acecdd; }
+
+[data-embedded-worksheet] :is(.pe-input,.scl-matrix .mx-search,.scl-matrix .mx-segments),
+[data-embedded-worksheet] #dialog .ed-setting select,
+[data-embedded-worksheet] #atlasResultMount :is(.result-type select,.result-tools button) { border-color: var(--control-stroke); }

@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-03
+
+This release adds an interactive cell atlas for single-cell studies with two visits, and analytical confidence limits for the difference-in-differences (DiD) estimate. Estimates, p-values and confidence intervals obtained with version 2.0.0 are unchanged.
+
+### Added
+
+#### Interactive cell atlas
+- `python -m sctrial.interactive study.h5ad` opens an AnnData (H5AD) file in a browser atlas. The same atlas is available as a single HTML file (`design/interactive-mode/sctrial-interactive-preview.html`) and at <https://www.omar-lab.com/sctrial/atlas/>. In each form the file is read on the user's device; expression values and study fields are not uploaded.
+- Study mapping. The atlas proposes the observation columns for cell type, participant, visit and arm, the expression matrix and the embedding, and presents them for review before the study opens. **Study settings** reopens these choices. **Study overview** reports the dimensions of the file, the cells at each visit, the mapped fields and the measurement settings.
+- Cell maps. Cells are shown on the embedding at one visit, at the two visits side by side, split by participant, arm or another categorical study field, or as the change in cell density between the visits (cells per 100 captured cells in each embedding bin). For a selected cell type the atlas reports its fraction of the captured cells at each visit, pooled over cells and separately for each participant observed at both visits.
+- Gene expression and gene sets. Any measured gene can be shown on the cells. Gene-set scores use an MSigDB collection or a local GMT file, with the expression of the member genes as a heat map, a paired-visit dot plot or a radial profile.
+- Paired gene set enrichment analysis (GSEA). Genes are ranked by the equally weighted mean of the within-participant differences between the two visits, for all cells or separately for selected cell types, and the null distribution is obtained by exchanging the visit labels within participants. Each run reports the normalized enrichment score (NES), the nominal permutation p-value, the false discovery rate (FDR) across the gene sets tested in that run, and the leading-edge genes. Results are shown as NES bars, a dot plot, a heat map across cell types or runs, and the running enrichment score. Enrichment tables already stored in the file are read and shown. A run can be exported as a table or saved in a copy of the H5AD under `adata.uns["sctrial_atlas_gsea"]`.
+- Participant analyses. The **Participants** section summarizes the open study by participant and fits a paired change, a comparison between arms or a DiD, with the estimate, its 95% confidence interval and the participant-level measurements. Estimates, comparison settings and participant summaries can be exported, and participant-summary CSV files can be opened directly.
+
+#### Estimation
+- `did_fit()` and `did_table()` return nominal 95% confidence limits of the DiD estimate (`ci_lo_DiD`, `ci_hi_DiD`), computed from the covariance named in `cov_type_used`. The limits are NaN whenever the standard error is NaN.
+
 ## [2.0.0] - 2026-11-25
 
 This release revises the default estimator of the participant-level difference-in-differences (DiD) and the
