@@ -82,7 +82,7 @@ class WorkspaceServer(ThreadingHTTPServer):
 class WorkspaceHandler(BaseHTTPRequestHandler):
     server: WorkspaceServer
 
-    def log_request(self, code="-", size="-"):
+    def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
         pass  # Local use should not leave request paths in the terminal.
 
     def _send(self, status: int, data: bytes, content_type: str, *, atlas: bool = False) -> None:
