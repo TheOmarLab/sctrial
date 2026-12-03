@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [2.1.0] - 2026-12-02
+## [2.1.0] - 2026-12-03
 
 This release adds an interactive cell atlas for single-cell studies with two visits, and analytical confidence limits for the difference-in-differences (DiD) estimate. Estimates, p-values and confidence intervals obtained with version 2.0.0 are unchanged.
 

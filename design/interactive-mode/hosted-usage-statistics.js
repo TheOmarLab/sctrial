@@ -28,9 +28,6 @@
     'gsea-run',
     'export'
   ]);
-  const notice =
-    'This page records anonymous visit and feature-use counts with Umami, without cookies. ' +
-    'No study data, file name or result is transmitted.';
   const minuteLimit = 180;
 
   // A visitor who has asked not to be tracked, and the owner who has excluded a browser in the way
@@ -44,20 +41,13 @@
       return false;
     }
   };
-  const footer = document.querySelector('.site-footer');
   if (
     location.protocol !== 'https:' ||
     location.hostname !== host ||
     !location.pathname.startsWith(address) ||
-    !footer ||
     declined()
   )
     return;
-
-  const stated = document.createElement('small');
-  stated.textContent = notice;
-  stated.style.cssText = 'display:block;margin:7px 2px 0;font-size:11px;color:#97a8ae';
-  footer.append(stated);
 
   // The site a visitor came from, without its path. A page of this site is named by its path.
   const referrer = (() => {

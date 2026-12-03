@@ -26,10 +26,6 @@ PACKAGE = ROOT / "src" / "sctrial" / "interactive"
 HOSTED = "https://www.omar-lab.com/sctrial/atlas/"
 SERVICE = "https://gateway.umami.is/api/send"
 WEBSITE = "de8aa470-fd28-451e-a955-748a7112b2f4"
-NOTICE = (
-    "This page records anonymous visit and feature-use counts with Umami, without cookies. "
-    "No study data, file name or result is transmitted."
-)
 FRAME = 'iframe[title="Participant analyses"]'
 NO_MINUTES = "document.hasFocus = () => false"
 LISTEN = (
@@ -47,12 +43,12 @@ def hosted_builder():
     return module
 
 
-def statistics_page(footer=True):
+def statistics_page():
     """A page that holds only the usage statistics script, under a title that must never be sent."""
     script = (DESIGN / "hosted-usage-statistics.js").read_text(encoding="utf-8")
     return (
         "<!doctype html><title>GSE169246 trial of a named sponsor</title>"
-        + ('<footer class="site-footer"></footer>' if footer else "")
+        + '<footer class="site-footer"><small>Lab</small></footer>'
         + "<script>"
         + script
         + "</script>"
@@ -201,7 +197,6 @@ def test_every_download_and_completed_gsea_run_is_announced_in_the_source():
 
 
 def test_usage_statistics_send_fixed_values_and_return_the_token_of_the_visit(chromium_browser):
-    from playwright.sync_api import expect
 
     with chromium_browser.new_context() as context:
         sent, elsewhere = host(context, statistics_page())
@@ -213,7 +208,8 @@ def test_usage_statistics_send_fixed_values_and_return_the_token_of_the_visit(ch
         until(page, lambda: len(sent) == 1)
         visit = visit_of(page)
         assert sent[0]["body"] == {"type": "event", "payload": visit}
-        expect(page.locator(".site-footer small")).to_have_text(NOTICE)
+        # The script adds nothing to the page.
+        assert page.locator("body *").count() == 3
         announce(page, "h5ad-opened", "h5ad-opened", "GSE169246", "export", "active", "export")
         page.evaluate(
             "document.dispatchEvent(new CustomEvent('sctrial:activity')); document.title = 'Another study'"
@@ -310,7 +306,6 @@ def test_usage_statistics_do_not_count_a_gap_between_two_checks(chromium_browser
         "another host",
         "another page of the host",
         "without encryption",
-        "without the footer",
         "do not track",
         "do not track, earlier form",
         "global privacy control",
@@ -330,7 +325,7 @@ def test_usage_statistics_send_nothing_elsewhere_or_when_declined(chromium_brows
         "global privacy control": "Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true })",
         "excluded browser": "localStorage.setItem('umami.disabled', '1')",
     }.get(case)
-    body = statistics_page(footer=case != "without the footer")
+    body = statistics_page()
     with chromium_browser.new_context() as context:
         sent, elsewhere = host(context, body, address)
         page = context.new_page()
@@ -344,7 +339,6 @@ def test_usage_statistics_send_nothing_elsewhere_or_when_declined(chromium_brows
         announce(page, "h5ad-opened", "export")
         page.wait_for_timeout(700)
         assert sent == [] and elsewhere == []
-        assert page.locator("small").count() == 0
 
 
 def test_usage_statistics_continue_after_a_single_failed_request(chromium_browser):
@@ -388,7 +382,10 @@ def test_hosted_atlas_reports_use_without_study_content(chromium_browser, public
         page.goto(HOSTED)
         expect(page.locator("#atlasTitle")).to_have_text("Tumor immune atlas", timeout=60_000)
         expect(page.locator('link[rel="canonical"]')).to_have_attribute("href", HOSTED)
-        expect(page.locator(".site-footer")).to_contain_text(NOTICE)
+        # The hosted page shows the same footer as every other copy.
+        expect(page.locator(".site-footer small")).to_have_text(
+            ["© 2026 Omar Lab, Cedars-Sinai Medical Center"]
+        )
         open_h5ad(page, path)
         page.get_by_role("button", name="Gene expression", exact=True).click()
         page.get_by_role("button", name="Pathways", exact=True).click()
