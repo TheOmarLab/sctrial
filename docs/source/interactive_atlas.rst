@@ -40,10 +40,3 @@ Data handling
 
 In each form the file is read on the user's device; expression values and study fields are not
 uploaded.
-
-The hosted page counts visits, the functions used and the minutes of use with
-`Umami <https://umami.is>`_, without cookies. Each report contains the fixed address and title of the
-page, the browser language, the screen size, the referring site and, for a function, its name from
-a fixed list. It transmits no file name, study field, expression value or result. A browser that
-sends Do Not Track or Global Privacy Control is not counted. The local launcher and the single HTML
-file send no usage data.
