@@ -51,6 +51,25 @@ jobs:
         cd docs && sphinx-build -b html -d build/doctrees source build/html
         touch build/html/.nojekyll
 
+  test-workspace:
+    name: Browser workspace
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.11"
+    - name: Install the workspace and browser
+      run: |
+        python -m pip install . pytest playwright pillow
+        python -m playwright install --with-deps chromium
+    - name: Test participant selection, comparisons, private imports and paired enrichment
+      run: >-
+        python -m pytest -q tests/test_interactive_browser.py tests/test_interactive_atlas.py
+        tests/test_atlas_*browser.py tests/test_stored_pathway_plots.py tests/test_stored_gsea_formats.py
+
   test-extras:
     runs-on: ubuntu-24.04
     steps:
@@ -68,7 +87,7 @@ jobs:
         pytest -v -rs tests/test_bayes.py tests/test_survival.py tests/test_two_arm_restriction.py
 
   deploy-docs:
-    needs: test
+    needs: [test, test-workspace]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
@@ -84,12 +103,14 @@ jobs:
         pip install ipykernel
         python -m ipykernel install --user --name python3
     - name: Build documentation
+      env:
+        SCTRIAL_DOCS_HOSTED: "1"
       run: |
         cd docs && sphinx-build -b html -d build/doctrees source build/html
         touch build/html/.nojekyll
-    - name: Add the standalone cell atlas
+    - name: Add the hosted cell atlas
       run: |
-        install -D -m 0644 design/interactive-mode/sctrial-interactive-preview.html docs/build/html/atlas/index.html
+        python design/interactive-mode/build_hosted_atlas.py docs/build/html/atlas/index.html
         install -m 0644 LICENSE docs/build/html/atlas/LICENSE.txt
     - name: Deploy to GitHub Pages
       uses: peaceiris/actions-gh-pages@v3
