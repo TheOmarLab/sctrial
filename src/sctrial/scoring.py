@@ -10,6 +10,8 @@ import pandas as pd
 import scipy.sparse as sp
 from anndata import AnnData
 
+from ._anndata import as_matrix, is_sparse
+
 if TYPE_CHECKING:
     from ctxcore.genesig import GeneSignature
 
@@ -104,12 +106,11 @@ def score_gene_sets(
                 f"Gene set '{name}' must be a list of gene names, got {type(gset).__name__}."
             )
 
-    X = adata.layers[layer] if layer is not None else adata.X
+    X = as_matrix(adata.layers[layer] if layer is not None else adata.X)
     var_names = adata.var_names
     idx = {g: i for i, g in enumerate(var_names)}
 
-    is_sparse = sp.issparse(X)
-    if is_sparse:
+    if is_sparse(X):
         if not isinstance(X, sp.csr_matrix):
             X = X.tocsr()
 
@@ -153,7 +154,7 @@ def score_gene_sets(
 
         gidx = np.array([idx[g] for g in use], dtype=int)
 
-        if method == "mean" and is_sparse:
+        if method == "mean" and is_sparse(X):
             sub = X[:, gidx]
             dense_sub = np.asarray(sub.todense())
             finite_mask = np.isfinite(dense_sub)
@@ -173,7 +174,7 @@ def score_gene_sets(
             continue
 
         # For zmean, or dense mean, compute dense submatrix for gene-set only
-        sub = X[:, gidx].toarray() if is_sparse else np.asarray(X[:, gidx], dtype=np.float64)
+        sub = X[:, gidx].toarray() if is_sparse(X) else np.asarray(X[:, gidx], dtype=np.float64)
 
         # Detect and mask non-finite values
         finite_mask = np.isfinite(sub)
@@ -249,7 +250,7 @@ def score_gene_sets_aucell(
             "pyscenic is required for AUCell scoring. Install with 'pip install pyscenic'."
         )
 
-    X = adata.layers[layer] if layer is not None else adata.X
+    X = as_matrix(adata.layers[layer] if layer is not None else adata.X)
     if hasattr(X, "toarray"):
         X = X.toarray()
     df = pd.DataFrame(X, columns=adata.var_names, index=adata.obs_names)

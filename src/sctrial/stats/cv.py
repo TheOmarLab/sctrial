@@ -54,6 +54,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from .._anndata import obs_frame
 from ..adata_tools import subset_arms, subset_primary
 from ..design import TrialDesign
 from .did import AggregateMode, did_table
@@ -297,7 +298,7 @@ def kfold_cv_did(
 
     # Build a mapping from participant to arm for stratified assignment
     _arm_map = (
-        adata.obs[[design.participant_col, design.arm_col]]
+        obs_frame(adata)[[design.participant_col, design.arm_col]]
         .drop_duplicates(subset=[design.participant_col])
         .set_index(design.participant_col)[design.arm_col]
     )

@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from .._anndata import obs_frame
 from ..design import TrialDesign
 from ._extract import extract_gene_matrix
 from ._utils import aggregate_features, apply_fdr
@@ -71,7 +72,7 @@ def hazard_regression_with_features(
     except ImportError as exc:  # pragma: no cover
         raise ImportError("lifelines is required for survival analysis") from exc
 
-    obs = adata.obs.copy()
+    obs = obs_frame(adata).copy()
     if visit is not None:
         obs = obs[obs[design.visit_col] == visit].copy()
 

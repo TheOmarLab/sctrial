@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from ._anndata import as_matrix
 from ._env import ensure_matplotlib_config_dir, ensure_numba_cache_dir
 from .design import TrialDesign
 from .stats._extract import extract_gene_vector
@@ -990,9 +991,10 @@ def plot_trial_umap_panel(
                 raise KeyError("UMAP coordinates not found in adata.obsm['X_umap'].")
             ct = ad.obs[design.celltype_col].astype("category")
             codes = ct.cat.codes
+            coords = as_matrix(ad.obsm["X_umap"])
             ax_big.scatter(
-                ad.obsm["X_umap"][:, 0],
-                ad.obsm["X_umap"][:, 1],
+                coords[:, 0],
+                coords[:, 1],
                 c=codes,
                 s=6,
                 cmap="tab20",
@@ -1002,9 +1004,10 @@ def plot_trial_umap_panel(
     else:
         if "X_umap" not in ad.obsm:
             raise KeyError("UMAP coordinates not found in adata.obsm['X_umap'].")
+        coords = as_matrix(ad.obsm["X_umap"])
         ax_big.scatter(
-            ad.obsm["X_umap"][:, 0],
-            ad.obsm["X_umap"][:, 1],
+            coords[:, 0],
+            coords[:, 1],
             s=6,
             c="grey",
             alpha=0.3,
@@ -1137,7 +1140,7 @@ def plot_module_umap_panel(
     if celltype_col not in adata.obs.columns:
         raise KeyError(f"{celltype_col} not found in adata.obs")
 
-    coords = adata.obsm[umap_key]
+    coords = as_matrix(adata.obsm[umap_key])
     x = coords[:, 0]
     y = coords[:, 1]
 

@@ -7,6 +7,8 @@ import numpy as np
 import scipy.sparse as sp
 from anndata import AnnData
 
+from ._anndata import as_matrix, is_sparse
+
 __all__ = [
     "add_log1p_cpm_layer",
     "flag_artifact_genes",
@@ -80,7 +82,7 @@ def add_log1p_cpm_layer(
 
     # Fetch counts matrix
     if counts_layer is None:
-        X = ad.X
+        X = as_matrix(ad.X)
     else:
         if counts_layer not in ad.layers:
             raise KeyError(
@@ -89,10 +91,10 @@ def add_log1p_cpm_layer(
                 f"Either add adata.layers['{counts_layer}']=<counts> or "
                 f"pass counts_layer=None to use adata.X."
             )
-        X = ad.layers[counts_layer]
+        X = as_matrix(ad.layers[counts_layer])
 
     # --- Validate counts are non-negative and finite ---
-    if sp.issparse(X):
+    if is_sparse(X):
         vals = X.data
     else:
         vals = np.asarray(X).ravel()
@@ -111,7 +113,7 @@ def add_log1p_cpm_layer(
             )
 
     # Compute log1p(CPM)
-    if sp.issparse(X):
+    if is_sparse(X):
         if not isinstance(X, sp.csr_matrix):
             X = X.tocsr()
         libsize = np.asarray(X.sum(axis=1)).reshape(-1)
@@ -309,7 +311,7 @@ def _record_class_percentages(adata: AnnData, classes: list[str], layer: str | N
     if not layer or layer not in adata.layers:
         logger.info("No '%s' layer; artifact-class percentages not recorded.", layer)
         return
-    X = adata.layers[layer]
+    X = as_matrix(adata.layers[layer])
     total = np.asarray(X.sum(axis=1), dtype=float).ravel()
     recorded = []
     for name in classes:

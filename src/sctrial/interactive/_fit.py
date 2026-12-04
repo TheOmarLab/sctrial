@@ -102,21 +102,37 @@ def fit_scores(study: dict, summary: pd.DataFrame, request: dict) -> dict:
             celltype_col=None,
         )
         adata = AnnData(obs=data[["participant", "arm", "visit", *candidates]])
-        common = dict(
-            adata=adata,
-            features=candidates,
-            design=design,
-            standardize=False,
-            aggregate="participant_visit",
-        )
         with warnings.catch_warnings(record=True) as collected:
             warnings.simplefilter("always", UserWarning)
             if mode == "did":
-                table = did_table(**common, visits=(baseline, visit))
+                table = did_table(
+                    adata,
+                    candidates,
+                    design,
+                    visits=(baseline, visit),
+                    aggregate="participant_visit",
+                    standardize=False,
+                )
             elif mode == "paired":
-                table = within_arm_comparison(**common, arm=first, visits=(baseline, visit))
+                table = within_arm_comparison(
+                    adata,
+                    arm=first,
+                    features=candidates,
+                    design=design,
+                    visits=(baseline, visit),
+                    aggregate="participant_visit",
+                    standardize=False,
+                )
             else:
-                table = between_arm_comparison(**common, visit=visit, method="ols")
+                table = between_arm_comparison(
+                    adata,
+                    visit=visit,
+                    features=candidates,
+                    design=design,
+                    aggregate="participant_visit",
+                    standardize=False,
+                    method="ols",
+                )
         table = table.set_index("feature")
         notices = list(
             dict.fromkeys(

@@ -5,11 +5,13 @@ from __future__ import annotations
 import logging
 import warnings
 from collections.abc import Sequence
+from typing import overload
 
 import numpy as np
 import pandas as pd
 from anndata import AnnData
 
+from ._anndata import obs_frame
 from .design import TrialDesign
 
 __all__ = ["subset_primary", "subset_arms", "subset_cells", "profile_features"]
@@ -92,6 +94,18 @@ def subset_primary(
 _MAX_LABELS_IN_MESSAGE = 10
 
 
+@overload
+def subset_arms(data: AnnData, design: TrialDesign, *, stacklevel: int = 2) -> AnnData: ...
+
+
+# anndata before 0.13 has no type information, so the checker sees this overload as a
+# duplicate of the first one there.
+@overload
+def subset_arms(  # type: ignore[overload-cannot-match]
+    data: pd.DataFrame, design: TrialDesign, *, stacklevel: int = 2
+) -> pd.DataFrame: ...
+
+
 def subset_arms(
     data: AnnData | pd.DataFrame, design: TrialDesign, *, stacklevel: int = 2
 ) -> AnnData | pd.DataFrame:
@@ -148,7 +162,7 @@ def subset_arms(
             f"arm_treated == arm_control == {design.arm_treated!r}. For one arm use "
             "within_arm_comparison or a design with arm_col=None."
         )
-    obs = data.obs if isinstance(data, AnnData) else data
+    obs = obs_frame(data) if isinstance(data, AnnData) else data
     _require_cols(obs, [design.arm_col])
     if len(obs) == 0:
         return data
