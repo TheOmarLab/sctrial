@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Literal
+from typing import Any, Literal
 
 import pandas as pd
 from anndata import AnnData
@@ -35,7 +35,7 @@ def quick_did(
     counts_layer: str = "counts",
     score_method: Literal["zmean", "mean"] = "zmean",
     min_genes: int = 3,
-    **kwargs,
+    **kwargs: Any,
 ) -> pd.DataFrame:
     """One-line wrapper for the most common DiD workflow.
 

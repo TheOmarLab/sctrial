@@ -191,7 +191,7 @@ def _perm_test_diff(
     return float((count + 1) / (n_perm + 1))
 
 
-def _tested_p(fit, term: str) -> float:
+def _tested_p(fit: Any, term: str) -> float:
     """The p-value of ``term``, or NaN when the fit gives the estimate and no test.
 
     That is a fit without residual degrees of freedom (as many rows as parameters: the

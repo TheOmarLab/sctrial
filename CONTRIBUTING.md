@@ -5,6 +5,9 @@ Thank you for your interest in contributing to `sctrial`!
 ## Code Style
 We use [Ruff](https://github.com/astral-sh/ruff) for linting and formatting. Please ensure your code adheres to the project's standards by running `pre-commit`.
 Type checking is enforced with **mypy**. Use `python -m mypy src` before opening a PR.
+The package ships a `py.typed` marker, so the type checkers of its users read its annotations. Every function in
+`src/sctrial` therefore needs complete parameter and return annotations, and mypy rejects one that lacks them. The
+benchmark tooling in `sctrial.benchmark` is exempt.
 
 ## Development Setup
 1. Clone the repository.

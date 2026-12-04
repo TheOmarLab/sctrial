@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 import pandas as pd
@@ -321,7 +321,7 @@ def run_gsea_prerank(
     ranking: pd.DataFrame,
     gene_sets: str | dict[str, list[str]],
     return_obj: bool = False,
-    **kwargs,
+    **kwargs: Any,
 ) -> pd.DataFrame | gp.Prerank:
     """Run `gseapy.prerank` on a gene ranking.
 
@@ -378,7 +378,7 @@ def run_gsea_cross_sectional(
     rank_by: str = "tstat",
     min_units: int = 4,
     return_obj: bool = False,
-    **kwargs,
+    **kwargs: Any,
 ) -> pd.DataFrame | gp.Prerank:
     """Perform GSEA on cross-sectional data using between-arm comparison.
 
@@ -432,7 +432,7 @@ def run_gsea_within_arm(
     rank_by: str = "tstat",
     min_units: int = 4,
     return_obj: bool = False,
-    **kwargs,
+    **kwargs: Any,
 ) -> pd.DataFrame | gp.Prerank:
     """Perform GSEA on longitudinal data using within-arm comparison.
 
@@ -491,7 +491,7 @@ def run_gsea_did(
     min_units: int = 4,
     return_obj: bool = False,
     cov_type: str = "cluster",
-    **kwargs,
+    **kwargs: Any,
 ) -> pd.DataFrame | gp.Prerank:
     """Perform Gene Set Enrichment Analysis (GSEA) on trial-aware rankings.
 
@@ -597,7 +597,7 @@ def run_gsea_did_multi(
     min_units: int = 4,
     return_obj: bool = False,
     cov_type: str = "cluster",
-    **kwargs,
+    **kwargs: Any,
 ) -> dict[str, pd.DataFrame | gp.Prerank]:
     """Run GSEA across multiple gene-set collections.
 
@@ -654,7 +654,7 @@ def run_gsea_did_by_celltype(
     design: TrialDesign,
     visits: tuple[str, str],
     celltypes: list[str] | None = None,
-    **kwargs,
+    **kwargs: Any,
 ) -> dict[str, pd.DataFrame | gp.Prerank]:
     """Run GSEA on DiD rankings separately for each cell type.
 
@@ -742,7 +742,7 @@ def run_gsea_pseudobulk(
     rank_by: str = "signed_confidence",
     min_units: int = 4,
     return_obj: bool = False,
-    **kwargs,
+    **kwargs: Any,
 ) -> pd.DataFrame | gp.Prerank | dict[str, gp.Prerank]:
     """Run GSEA using pseudobulk DiD results.
 

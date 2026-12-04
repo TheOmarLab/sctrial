@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 import numpy as np
 import pandas as pd
@@ -16,6 +17,9 @@ from .did import (
     _prepare_did_obs,
 )
 
+if TYPE_CHECKING:
+    from pymc import Model
+
 __all__ = ["did_table_bayes", "prior_predictive_check"]
 
 
@@ -28,7 +32,7 @@ def _build_did_model(
     prior_scale: float = 1.0,
     sigma_scale: float = 1.0,
     covariate_matrix: np.ndarray | None = None,
-):
+) -> Model:
     """Build the Bayesian DiD PyMC model and return it as a context manager.
 
     This is a shared helper used by both ``did_table_bayes`` and

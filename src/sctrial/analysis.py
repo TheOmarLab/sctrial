@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 from anndata import AnnData
@@ -10,6 +11,9 @@ from anndata import AnnData
 from .design import TrialDesign
 from .stats.did import DiDConfig, did_table
 from .stats.summary import summarize_did_results
+
+if TYPE_CHECKING:
+    from matplotlib.axes import Axes
 
 
 @dataclass
@@ -71,7 +75,7 @@ class DiDAnalyzer:
             raise ValueError("No results available. Call fit() first.")
         return summarize_did_results(self.results_)
 
-    def plot_forest(self, **kwargs):
+    def plot_forest(self, **kwargs: Any) -> Axes:
         """Plot a forest plot of the last DiD results.
 
         Parameters

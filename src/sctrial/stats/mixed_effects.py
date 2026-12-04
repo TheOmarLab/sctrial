@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -566,7 +567,7 @@ def compare_fixed_vs_mixed(
     features: Sequence[str],
     design: TrialDesign,
     visits: tuple[str, str],
-    **kwargs,
+    **kwargs: Any,
 ) -> pd.DataFrame:
     """Compare fixed effects and mixed effects DiD results.
 

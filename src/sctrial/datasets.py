@@ -13,6 +13,7 @@ import warnings
 from collections.abc import Callable, Mapping, Sequence
 from io import StringIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import anndata as ad
 import numpy as np
@@ -24,6 +25,9 @@ from statsmodels.stats.multitest import multipletests
 from ._anndata import as_matrix, is_sparse, obs_frame
 from .preprocessing import add_log1p_cpm_layer, drop_artifact_genes
 from .utils import get_counts_matrix
+
+if TYPE_CHECKING:
+    from ._anndata import Matrix
 
 logger = logging.getLogger(__name__)
 
@@ -743,11 +747,11 @@ def _params_match(prev: dict, current: dict) -> bool:
     return True
 
 
-def _looks_log1p(X, sample: int = 10000, seed: int = 0) -> bool:
+def _looks_log1p(X: object, sample: int = 10000, seed: int = 0) -> bool:
     """Check if a matrix looks like log-transformed counts."""
     if X is None:
         return False
-    if sp.issparse(X):
+    if is_sparse(X):
         data = X.data
     else:
         data = np.asarray(X).ravel()
@@ -804,7 +808,7 @@ def _download_file(url: str, dest: Path, label: str = "file", retries: int = 5) 
     ) from last_exc
 
 
-def _get_counts_matrix(adata: ad.AnnData) -> tuple[np.ndarray | None, str | None]:
+def _get_counts_matrix(adata: ad.AnnData) -> tuple[Matrix | None, str | None]:
     """Get the counts matrix from the AnnData object."""
     return get_counts_matrix(adata)
 

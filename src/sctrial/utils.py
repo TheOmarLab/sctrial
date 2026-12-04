@@ -16,6 +16,8 @@ from ._anndata import as_matrix
 if TYPE_CHECKING:
     from anndata import AnnData
 
+    from ._anndata import Matrix
+
 __all__ = [
     "BootstrapResult",
     "safe_filename",
@@ -120,7 +122,7 @@ def ensure_unique_index(df: pd.DataFrame, *, agg: str = "mean") -> pd.DataFrame:
     raise ValueError(f"Unsupported agg='{agg}'. Use 'mean' or 'sum'.")
 
 
-def looks_like_counts(X, sample: int = 10000, seed: int = 0) -> bool:
+def looks_like_counts(X: object, sample: int = 10000, seed: int = 0) -> bool:
     """Check if matrix appears to be raw counts.
 
     Parameters
@@ -154,7 +156,7 @@ def looks_like_counts(X, sample: int = 10000, seed: int = 0) -> bool:
     return bool(np.all(data >= 0) and np.allclose(data, np.round(data), atol=1e-6))
 
 
-def get_counts_matrix(adata: AnnData) -> tuple[np.ndarray | None, str | None]:
+def get_counts_matrix(adata: AnnData) -> tuple[Matrix | None, str | None]:
     """Return a raw-counts matrix and its source label, if available.
 
     Parameters
@@ -164,10 +166,10 @@ def get_counts_matrix(adata: AnnData) -> tuple[np.ndarray | None, str | None]:
 
     Returns
     -------
-    tuple[np.ndarray | None, str | None]
+    tuple[np.ndarray or scipy sparse matrix or None, str | None]
         A tuple containing the counts matrix and its source label.
 
-        - The counts matrix is the raw counts matrix.
+        - The counts matrix is the raw counts matrix, dense or sparse as stored.
         - The source label is the layer name where the counts matrix is stored.
         - If no counts matrix is found, returns (None, None).
     """

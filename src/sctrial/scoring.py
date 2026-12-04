@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
@@ -217,7 +218,7 @@ def score_gene_sets(
 
 def score_gene_sets_aucell(
     adata: AnnData,
-    gene_sets: dict[str, list[str]] | dict[str, GeneSignature],
+    gene_sets: Mapping[str, list[str] | GeneSignature],
     *,
     layer: str | None = None,
     prefix: str = "aucell_",
