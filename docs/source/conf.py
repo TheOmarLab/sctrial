@@ -89,9 +89,10 @@ if os.environ.get("SCTRIAL_DOCS_HOSTED") == "1":
         )
     ]
 
-# Ensure left sidebar appears on ALL pages including the landing page
+# The left sidebar shows the full toctree on every page, the landing page included
+# (see _templates/sidebar-full-toctree.html).
 html_sidebars = {
-    "**": ["sidebar-nav-bs.html"],
+    "**": ["sidebar-full-toctree.html"],
 }
 
 html_context = {
@@ -99,6 +100,7 @@ html_context = {
     "github_repo": "sctrial",
     "github_version": "main",
     "doc_path": "docs/source",
+    "default_mode": "auto",
 }
 
 # -- Intersphinx ---------------------------------------------------------------
