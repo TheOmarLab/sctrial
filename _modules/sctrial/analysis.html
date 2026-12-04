@@ -393,6 +393,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">__future__</span><span class="w"> </span><span class="kn">import</span> <span class="n">annotations</span>
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">dataclasses</span><span class="w"> </span><span class="kn">import</span> <span class="n">dataclass</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">TYPE_CHECKING</span><span class="p">,</span> <span class="n">Any</span>
 
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnnData</span>
@@ -400,6 +401,9 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">.design</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrialDesign</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.stats.did</span><span class="w"> </span><span class="kn">import</span> <span class="n">DiDConfig</span><span class="p">,</span> <span class="n">did_table</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.stats.summary</span><span class="w"> </span><span class="kn">import</span> <span class="n">summarize_did_results</span>
+
+<span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">matplotlib.axes</span><span class="w"> </span><span class="kn">import</span> <span class="n">Axes</span>
 
 
 <div class="viewcode-block" id="DiDAnalyzer">
@@ -471,7 +475,7 @@
 
 <div class="viewcode-block" id="DiDAnalyzer.plot_forest">
 <a class="viewcode-back" href="../../api/workflow.html#sctrial.analysis.DiDAnalyzer.plot_forest">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">plot_forest</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">plot_forest</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">:</span> <span class="n">Any</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Axes</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Plot a forest plot of the last DiD results.</span>
 
 <span class="sd">        Parameters</span>

@@ -401,8 +401,12 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">statsmodels.regression.linear_model</span><span class="w"> </span><span class="kn">import</span> <span class="n">RegressionResultsWrapper</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">._anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_matrix</span>
+
 <span class="k">if</span> <span class="n">TYPE_CHECKING</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnnData</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">._anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">Matrix</span>
 
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
     <span class="s2">"BootstrapResult"</span><span class="p">,</span>
@@ -522,7 +526,7 @@
 
 <div class="viewcode-block" id="looks_like_counts">
 <a class="viewcode-back" href="../../api/utilities.html#sctrial.utils.looks_like_counts">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">looks_like_counts</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">sample</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10000</span><span class="p">,</span> <span class="n">seed</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">looks_like_counts</span><span class="p">(</span><span class="n">X</span><span class="p">:</span> <span class="nb">object</span><span class="p">,</span> <span class="n">sample</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">10000</span><span class="p">,</span> <span class="n">seed</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">0</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Check if matrix appears to be raw counts.</span>
 
 <span class="sd">    Parameters</span>
@@ -559,7 +563,7 @@
 
 <div class="viewcode-block" id="get_counts_matrix">
 <a class="viewcode-back" href="../../api/utilities.html#sctrial.utils.get_counts_matrix">[docs]</a>
-<span class="k">def</span><span class="w"> </span><span class="nf">get_counts_matrix</span><span class="p">(</span><span class="n">adata</span><span class="p">:</span> <span class="n">AnnData</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">np</span><span class="o">.</span><span class="n">ndarray</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">get_counts_matrix</span><span class="p">(</span><span class="n">adata</span><span class="p">:</span> <span class="n">AnnData</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="n">Matrix</span> <span class="o">|</span> <span class="kc">None</span><span class="p">,</span> <span class="nb">str</span> <span class="o">|</span> <span class="kc">None</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Return a raw-counts matrix and its source label, if available.</span>
 
 <span class="sd">    Parameters</span>
@@ -569,23 +573,23 @@
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>
-<span class="sd">    tuple[np.ndarray | None, str | None]</span>
+<span class="sd">    tuple[np.ndarray or scipy sparse matrix or None, str | None]</span>
 <span class="sd">        A tuple containing the counts matrix and its source label.</span>
 
-<span class="sd">        - The counts matrix is the raw counts matrix.</span>
+<span class="sd">        - The counts matrix is the raw counts matrix, dense or sparse as stored.</span>
 <span class="sd">        - The source label is the layer name where the counts matrix is stored.</span>
 <span class="sd">        - If no counts matrix is found, returns (None, None).</span>
 <span class="sd">    """</span>
 
     <span class="k">if</span> <span class="s2">"counts"</span> <span class="ow">in</span> <span class="n">adata</span><span class="o">.</span><span class="n">layers</span> <span class="ow">and</span> <span class="n">looks_like_counts</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"counts"</span><span class="p">]):</span>
-        <span class="k">return</span> <span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"counts"</span><span class="p">],</span> <span class="s2">"layers['counts']"</span>
+        <span class="k">return</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"counts"</span><span class="p">]),</span> <span class="s2">"layers['counts']"</span>
     <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="s2">"raw"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
         <span class="k">if</span> <span class="nb">list</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">var_names</span><span class="p">)</span> <span class="o">==</span> <span class="nb">list</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">var_names</span><span class="p">)</span> <span class="ow">and</span> <span class="n">looks_like_counts</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">X</span><span class="p">):</span>
-            <span class="k">return</span> <span class="n">adata</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="s2">"adata.raw.X"</span>
+            <span class="k">return</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">raw</span><span class="o">.</span><span class="n">X</span><span class="p">),</span> <span class="s2">"adata.raw.X"</span>
     <span class="k">if</span> <span class="s2">"raw"</span> <span class="ow">in</span> <span class="n">adata</span><span class="o">.</span><span class="n">layers</span> <span class="ow">and</span> <span class="n">looks_like_counts</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"raw"</span><span class="p">]):</span>
-        <span class="k">return</span> <span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"raw"</span><span class="p">],</span> <span class="s2">"layers['raw']"</span>
+        <span class="k">return</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="s2">"raw"</span><span class="p">]),</span> <span class="s2">"layers['raw']"</span>
     <span class="k">if</span> <span class="n">looks_like_counts</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">X</span><span class="p">):</span>
-        <span class="k">return</span> <span class="n">adata</span><span class="o">.</span><span class="n">X</span><span class="p">,</span> <span class="s2">"adata.X"</span>
+        <span class="k">return</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">X</span><span class="p">),</span> <span class="s2">"adata.X"</span>
     <span class="k">return</span> <span class="kc">None</span><span class="p">,</span> <span class="kc">None</span></div>
 
 

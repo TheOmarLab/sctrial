@@ -400,6 +400,7 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnnData</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">._anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">obs_frame</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.adata_tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">subset_arms</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.datasets</span><span class="w"> </span><span class="kn">import</span> <span class="n">count_paired</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">.design</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrialDesign</span>
@@ -715,7 +716,7 @@
     <span class="c1"># Check cell counts per participant</span>
     <span class="k">if</span> <span class="n">design</span><span class="o">.</span><span class="n">participant_col</span> <span class="ow">in</span> <span class="n">adata</span><span class="o">.</span><span class="n">obs</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">design</span><span class="o">.</span><span class="n">visit_col</span> <span class="ow">in</span> <span class="n">adata</span><span class="o">.</span><span class="n">obs</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
-            <span class="n">cells_per_pv</span> <span class="o">=</span> <span class="n">adata</span><span class="o">.</span><span class="n">obs</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
+            <span class="n">cells_per_pv</span> <span class="o">=</span> <span class="n">obs_frame</span><span class="p">(</span><span class="n">adata</span><span class="p">)</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span>
                 <span class="p">[</span><span class="n">design</span><span class="o">.</span><span class="n">participant_col</span><span class="p">,</span> <span class="n">design</span><span class="o">.</span><span class="n">visit_col</span><span class="p">],</span> <span class="n">observed</span><span class="o">=</span><span class="kc">True</span>
             <span class="p">)</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
             <span class="n">report</span><span class="p">[</span><span class="s2">"cells_per_participant_visit_mean"</span><span class="p">]</span> <span class="o">=</span> <span class="n">cells_per_pv</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
@@ -728,7 +729,7 @@
                 <span class="p">)</span>
                 <span class="n">recommendations</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="s2">"Consider QC filtering to remove low-quality samples"</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
-            <span class="n">cells_per_p</span> <span class="o">=</span> <span class="n">adata</span><span class="o">.</span><span class="n">obs</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="n">design</span><span class="o">.</span><span class="n">participant_col</span><span class="p">,</span> <span class="n">observed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
+            <span class="n">cells_per_p</span> <span class="o">=</span> <span class="n">obs_frame</span><span class="p">(</span><span class="n">adata</span><span class="p">)</span><span class="o">.</span><span class="n">groupby</span><span class="p">(</span><span class="n">design</span><span class="o">.</span><span class="n">participant_col</span><span class="p">,</span> <span class="n">observed</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span><span class="o">.</span><span class="n">size</span><span class="p">()</span>
             <span class="n">report</span><span class="p">[</span><span class="s2">"cells_per_participant_mean"</span><span class="p">]</span> <span class="o">=</span> <span class="n">cells_per_p</span><span class="o">.</span><span class="n">mean</span><span class="p">()</span>
 
     <span class="c1"># Check cell type distribution if available</span>
@@ -802,7 +803,7 @@
             <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"visit must be provided or design.baseline_visit must be set."</span><span class="p">)</span>
         <span class="n">visit</span> <span class="o">=</span> <span class="n">design</span><span class="o">.</span><span class="n">baseline_visit</span>
 
-    <span class="n">obs</span> <span class="o">=</span> <span class="n">adata</span><span class="o">.</span><span class="n">obs</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
+    <span class="n">obs</span> <span class="o">=</span> <span class="n">obs_frame</span><span class="p">(</span><span class="n">adata</span><span class="p">)</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
     <span class="n">obs</span> <span class="o">=</span> <span class="n">obs</span><span class="p">[</span><span class="n">obs</span><span class="p">[</span><span class="n">design</span><span class="o">.</span><span class="n">visit_col</span><span class="p">]</span> <span class="o">==</span> <span class="n">visit</span><span class="p">]</span><span class="o">.</span><span class="n">copy</span><span class="p">()</span>
     <span class="k">if</span> <span class="n">obs</span><span class="o">.</span><span class="n">empty</span><span class="p">:</span>
         <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"No observations found for visit '</span><span class="si">{</span><span class="n">visit</span><span class="si">}</span><span class="s2">'."</span><span class="p">)</span>

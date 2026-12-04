@@ -24,6 +24,9 @@ This release adds an interactive cell atlas for single-cell studies with two vis
 #### Estimation
 - `did_fit()` and `did_table()` return nominal 95% confidence limits of the DiD estimate (`ci_lo_DiD`, `ci_hi_DiD`), computed from the covariance named in `cov_type_used`. The limits are NaN whenever the standard error is NaN.
 
+#### Typing
+- The package ships a `py.typed` marker (PEP 561), so type checkers read its annotations. The annotations of the public functions were completed and three were corrected: `get_counts_matrix()` can return a sparse matrix, `score_gene_sets_aucell()` accepts a mapping whose values are gene lists or gene signatures, and `effect_size_ci()` accepts `method="nct"` only. Runtime behavior is unchanged.
+
 ## [2.0.0] - 2026-11-25
 
 This release revises the default estimator of the participant-level difference-in-differences (DiD) and the

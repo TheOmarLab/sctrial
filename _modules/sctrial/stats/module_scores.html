@@ -584,7 +584,7 @@
     <span class="k">return</span> <span class="nb">float</span><span class="p">((</span><span class="n">count</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">n_perm</span> <span class="o">+</span> <span class="mi">1</span><span class="p">))</span>
 
 
-<span class="k">def</span><span class="w"> </span><span class="nf">_tested_p</span><span class="p">(</span><span class="n">fit</span><span class="p">,</span> <span class="n">term</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">_tested_p</span><span class="p">(</span><span class="n">fit</span><span class="p">:</span> <span class="n">Any</span><span class="p">,</span> <span class="n">term</span><span class="p">:</span> <span class="nb">str</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">float</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""The p-value of ``term``, or NaN when the fit gives the estimate and no test.</span>
 
 <span class="sd">    That is a fit without residual degrees of freedom (as many rows as parameters: the</span>

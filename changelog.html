@@ -420,6 +420,12 @@ and this project adheres to <a class="reference external" href="https://semver.o
 <li><p><code class="docutils literal notranslate"><span class="pre">did_fit()</span></code> and <code class="docutils literal notranslate"><span class="pre">did_table()</span></code> return nominal 95% confidence limits of the DiD estimate (<code class="docutils literal notranslate"><span class="pre">ci_lo_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_DiD</span></code>), computed from the covariance named in <code class="docutils literal notranslate"><span class="pre">cov_type_used</span></code>. The limits are NaN whenever the standard error is NaN.</p></li>
 </ul>
 </section>
+<section id="typing">
+<h4>Typing<a class="headerlink" href="#typing" title="Link to this heading">#</a></h4>
+<ul class="simple">
+<li><p>The package ships a <code class="docutils literal notranslate"><span class="pre">py.typed</span></code> marker (PEP 561), so type checkers read its annotations. The annotations of the public functions were completed and three were corrected: <code class="docutils literal notranslate"><span class="pre">get_counts_matrix()</span></code> can return a sparse matrix, <code class="docutils literal notranslate"><span class="pre">score_gene_sets_aucell()</span></code> accepts a mapping whose values are gene lists or gene signatures, and <code class="docutils literal notranslate"><span class="pre">effect_size_ci()</span></code> accepts <code class="docutils literal notranslate"><span class="pre">method=&quot;nct&quot;</span></code> only. Runtime behavior is unchanged.</p></li>
+</ul>
+</section>
 </section>
 </section>
 <section id="id2">
@@ -939,6 +945,7 @@ results as they were.</p>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#added">Added</a><ul class="nav section-nav flex-column">
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#interactive-cell-atlas">Interactive cell atlas</a></li>
 <li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#estimation">Estimation</a></li>
+<li class="toc-h4 nav-item toc-entry"><a class="reference internal nav-link" href="#typing">Typing</a></li>
 </ul>
 </li>
 </ul>

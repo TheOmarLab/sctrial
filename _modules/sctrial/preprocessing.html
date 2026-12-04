@@ -397,6 +397,8 @@
 <span class="kn">import</span><span class="w"> </span><span class="nn">scipy.sparse</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">sp</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">AnnData</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">._anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_matrix</span><span class="p">,</span> <span class="n">is_sparse</span>
+
 <span class="n">__all__</span> <span class="o">=</span> <span class="p">[</span>
     <span class="s2">"add_log1p_cpm_layer"</span><span class="p">,</span>
     <span class="s2">"flag_artifact_genes"</span><span class="p">,</span>
@@ -472,7 +474,7 @@
 
     <span class="c1"># Fetch counts matrix</span>
     <span class="k">if</span> <span class="n">counts_layer</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">X</span> <span class="o">=</span> <span class="n">ad</span><span class="o">.</span><span class="n">X</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">ad</span><span class="o">.</span><span class="n">X</span><span class="p">)</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">counts_layer</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ad</span><span class="o">.</span><span class="n">layers</span><span class="p">:</span>
             <span class="k">raise</span> <span class="ne">KeyError</span><span class="p">(</span>
@@ -481,10 +483,10 @@
                 <span class="sa">f</span><span class="s2">"Either add adata.layers['</span><span class="si">{</span><span class="n">counts_layer</span><span class="si">}</span><span class="s2">']=&lt;counts&gt; or "</span>
                 <span class="sa">f</span><span class="s2">"pass counts_layer=None to use adata.X."</span>
             <span class="p">)</span>
-        <span class="n">X</span> <span class="o">=</span> <span class="n">ad</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="n">counts_layer</span><span class="p">]</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">ad</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="n">counts_layer</span><span class="p">])</span>
 
     <span class="c1"># --- Validate counts are non-negative and finite ---</span>
-    <span class="k">if</span> <span class="n">sp</span><span class="o">.</span><span class="n">issparse</span><span class="p">(</span><span class="n">X</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">is_sparse</span><span class="p">(</span><span class="n">X</span><span class="p">):</span>
         <span class="n">vals</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">data</span>
     <span class="k">else</span><span class="p">:</span>
         <span class="n">vals</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">X</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
@@ -503,7 +505,7 @@
             <span class="p">)</span>
 
     <span class="c1"># Compute log1p(CPM)</span>
-    <span class="k">if</span> <span class="n">sp</span><span class="o">.</span><span class="n">issparse</span><span class="p">(</span><span class="n">X</span><span class="p">):</span>
+    <span class="k">if</span> <span class="n">is_sparse</span><span class="p">(</span><span class="n">X</span><span class="p">):</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">sp</span><span class="o">.</span><span class="n">csr_matrix</span><span class="p">):</span>
             <span class="n">X</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">tocsr</span><span class="p">()</span>
         <span class="n">libsize</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">))</span><span class="o">.</span><span class="n">reshape</span><span class="p">(</span><span class="o">-</span><span class="mi">1</span><span class="p">)</span>
@@ -717,7 +719,7 @@
     <span class="k">if</span> <span class="ow">not</span> <span class="n">layer</span> <span class="ow">or</span> <span class="n">layer</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">:</span>
         <span class="n">logger</span><span class="o">.</span><span class="n">info</span><span class="p">(</span><span class="s2">"No '</span><span class="si">%s</span><span class="s2">' layer; artifact-class percentages not recorded."</span><span class="p">,</span> <span class="n">layer</span><span class="p">)</span>
         <span class="k">return</span>
-    <span class="n">X</span> <span class="o">=</span> <span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="n">layer</span><span class="p">]</span>
+    <span class="n">X</span> <span class="o">=</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">adata</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="n">layer</span><span class="p">])</span>
     <span class="n">total</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">asarray</span><span class="p">(</span><span class="n">X</span><span class="o">.</span><span class="n">sum</span><span class="p">(</span><span class="n">axis</span><span class="o">=</span><span class="mi">1</span><span class="p">),</span> <span class="n">dtype</span><span class="o">=</span><span class="nb">float</span><span class="p">)</span><span class="o">.</span><span class="n">ravel</span><span class="p">()</span>
     <span class="n">recorded</span> <span class="o">=</span> <span class="p">[]</span>
     <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">classes</span><span class="p">:</span>

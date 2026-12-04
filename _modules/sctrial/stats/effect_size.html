@@ -593,7 +593,7 @@
     <span class="n">n1</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">n2</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span>
     <span class="n">alpha</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">0.05</span><span class="p">,</span>
-    <span class="n">method</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"nct"</span><span class="p">,</span> <span class="s2">"bootstrap"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"nct"</span><span class="p">,</span>
+    <span class="n">method</span><span class="p">:</span> <span class="n">Literal</span><span class="p">[</span><span class="s2">"nct"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"nct"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">float</span><span class="p">,</span> <span class="nb">float</span><span class="p">]:</span>
 <span class="w">    </span><span class="sd">"""Calculate confidence interval for an effect size.</span>
 
@@ -611,7 +611,8 @@
 <span class="sd">        - "nct": Wald-type CI using the Hedges &amp; Olkin (1985) large-sample</span>
 <span class="sd">          variance approximation with t critical values. Fast and adequate for</span>
 <span class="sd">          most sample sizes.</span>
-<span class="sd">        - "bootstrap": Not implemented here; use bootstrap_effect_size_ci</span>
+
+<span class="sd">        For a bootstrap interval use ``bootstrap_effect_size_ci``.</span>
 
 <span class="sd">    Returns</span>
 <span class="sd">    -------</span>

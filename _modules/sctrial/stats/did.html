@@ -407,6 +407,7 @@
 <span class="k">else</span><span class="p">:</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">typing_extensions</span><span class="w"> </span><span class="kn">import</span> <span class="n">NotRequired</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">.._anndata</span><span class="w"> </span><span class="kn">import</span> <span class="n">as_matrix</span><span class="p">,</span> <span class="n">is_sparse</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..adata_tools</span><span class="w"> </span><span class="kn">import</span> <span class="n">subset_arms</span><span class="p">,</span> <span class="n">subset_primary</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..design</span><span class="w"> </span><span class="kn">import</span> <span class="n">TrialDesign</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">..utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">warn_unbounded_bootstrap_intervals</span><span class="p">,</span> <span class="n">wild_cluster_bootstrap_t</span>
@@ -535,8 +536,8 @@
 
     <span class="k">if</span> <span class="n">genes_to_extract</span><span class="p">:</span>
         <span class="n">ad_sub</span> <span class="o">=</span> <span class="n">ad</span><span class="p">[:,</span> <span class="n">genes_to_extract</span><span class="p">]</span>
-        <span class="n">X</span> <span class="o">=</span> <span class="n">ad_sub</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="n">layer</span><span class="p">]</span> <span class="k">if</span> <span class="n">layer</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">ad_sub</span><span class="o">.</span><span class="n">X</span>
-        <span class="k">if</span> <span class="n">sp</span><span class="o">.</span><span class="n">issparse</span><span class="p">(</span><span class="n">X</span><span class="p">):</span>
+        <span class="n">X</span> <span class="o">=</span> <span class="n">as_matrix</span><span class="p">(</span><span class="n">ad_sub</span><span class="o">.</span><span class="n">layers</span><span class="p">[</span><span class="n">layer</span><span class="p">]</span> <span class="k">if</span> <span class="n">layer</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">ad_sub</span><span class="o">.</span><span class="n">X</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">is_sparse</span><span class="p">(</span><span class="n">X</span><span class="p">):</span>
             <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">X</span><span class="p">,</span> <span class="n">sp</span><span class="o">.</span><span class="n">coo_matrix</span><span class="p">):</span>
                 <span class="n">X</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">tocsr</span><span class="p">()</span>
             <span class="n">X</span> <span class="o">=</span> <span class="n">X</span><span class="o">.</span><span class="n">toarray</span><span class="p">()</span>
