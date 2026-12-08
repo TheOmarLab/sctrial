@@ -17,6 +17,14 @@ date-released: 2026-12-08
 url: "https://github.com/TheOmarLab/sctrial"
 repository-code: "https://github.com/TheOmarLab/sctrial"
 license: MIT
+type: software
+abstract: "sctrial is a Python package for participant-level differential analysis of longitudinal single-cell RNA-seq data from clinical trials and translational studies."
+keywords:
+  - single-cell RNA-seq
+  - clinical trials
+  - longitudinal data
+  - difference-in-differences
+  - AnnData
 preferred-citation:
   type: article
   title: "sctrial: Participant-Level Differential Analysis for Longitudinal Single-Cell Experiments"
