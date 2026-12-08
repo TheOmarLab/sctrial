@@ -25,10 +25,6 @@ keywords:
   - longitudinal data
   - difference-in-differences
   - AnnData
-identifiers:
-  - type: doi
-    value: 10.5281/zenodo.24985627
-    description: "Archive of all versions on Zenodo"
 preferred-citation:
   type: article
   title: "sctrial: Participant-Level Differential Analysis for Longitudinal Single-Cell Experiments"

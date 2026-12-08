@@ -83,8 +83,6 @@ If you use **sctrial** in your research, please cite:
      url = {https://www.biorxiv.org/content/10.64898/2026.04.02.716219v1}
    }
 
-Each release is archived on Zenodo: `doi:10.5281/zenodo.24985627 <https://doi.org/10.5281/zenodo.24985627>`_.
-
 .. toctree::
    :maxdepth: 2
    :hidden:
