@@ -13,7 +13,7 @@ authors:
     given-names: "Mohamed"
 title: "sctrial: Participant-Level Differential Analysis for Longitudinal Single-Cell Experiments"
 version: 2.1.0
-date-released: 2026-12-03
+date-released: 2026-12-08
 url: "https://github.com/TheOmarLab/sctrial"
 repository-code: "https://github.com/TheOmarLab/sctrial"
 license: MIT
