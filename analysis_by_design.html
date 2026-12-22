@@ -1,0 +1,752 @@
+
+<!DOCTYPE html>
+
+
+<html lang="en" data-content_root="./" data-theme="auto">
+
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="The sctrial function for each study design: difference-in-differences for two arms and two visits, paired samples before and after treatment, two groups at one visit, cell-type proportions, and more than two visits." />
+<meta property="og:title" content="Choosing the analysis for a study design" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="https://www.omar-lab.com/sctrial/analysis_by_design.html" />
+<meta property="og:site_name" content="sctrial" />
+<meta property="og:description" content="The sctrial function for each study design: difference-in-differences for two arms and two visits, paired samples before and after treatment, two groups at one visit, cell-type proportions, and more than two visits." />
+<meta property="og:image" content="https://www.omar-lab.com/sctrial/_static/overview_figurev2.png" />
+<meta property="og:image:alt" content="sctrial" />
+
+    <title>Choosing the analysis for a study design &#8212; sctrial 2.1.0 documentation</title>
+  
+  
+  
+  <script data-cfasync="false">
+    document.documentElement.dataset.mode = localStorage.getItem("mode") || "auto";
+    document.documentElement.dataset.theme = localStorage.getItem("theme") || "auto";
+  </script>
+  <!--
+    this give us a css class that will be invisible only if js is disabled
+  -->
+  <noscript>
+    <style>
+      .pst-js-only { display: none !important; }
+
+    </style>
+  </noscript>
+  
+  <!-- Loaded before other Sphinx assets -->
+  <link href="_static/styles/theme.css?digest=a95f357e85573c9b56d5" rel="stylesheet" />
+<link href="_static/styles/pydata-sphinx-theme.css?digest=a95f357e85573c9b56d5" rel="stylesheet" />
+
+    <link rel="stylesheet" type="text/css" href="_static/pygments.css?v=8f2a1f02" />
+    <link rel="stylesheet" type="text/css" href="_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="_static/custom.css?v=44e57e90" />
+  
+  <!-- So that users can add custom icons -->
+  <script defer src="_static/scripts/fontawesome.js?digest=a95f357e85573c9b56d5"></script>
+  <!-- Pre-loaded scripts that we'll load fully later -->
+  <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
+<link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
+
+    <script src="_static/documentation_options.js?v=1d3a154c"></script>
+    <script src="_static/doctools.js?v=9bcbadda"></script>
+    <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
+    <script src="_static/clipboard.min.js?v=a7894cd8"></script>
+    <script src="_static/copybutton.js?v=f281be69"></script>
+    <script src="_static/design-tabs.js?v=f930bc37"></script>
+    <script crossorigin="anonymous" integrity="sha256-Ae2Vz/4ePdIu6ZyI/5ZGsYnb+m0JlOmKPjt6XZ9JJkA=" src="https://cdnjs.cloudflare.com/ajax/libs/require.js/2.3.4/require.min.js"></script>
+    <script>
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){ dataLayer.push(arguments); }
+                gtag('consent', 'default', {
+                    'ad_storage': 'denied',
+                    'ad_user_data': 'denied',
+                    'ad_personalization': 'denied',
+                    'analytics_storage': 'denied'
+                });
+            </script>
+    <script async="async" src="https://www.googletagmanager.com/gtag/js?id=G-MEXWXLL7GV"></script>
+    <script>
+                window.dataLayer = window.dataLayer || [];
+                function gtag(){dataLayer.push(arguments);}
+                gtag('js', new Date());
+                gtag('config', 'G-MEXWXLL7GV');
+            </script>
+    <script>DOCUMENTATION_OPTIONS.pagename = 'analysis_by_design';</script>
+    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <script data-do-not-track="true" data-domains="www.omar-lab.com" data-exclude-search="true" data-website-id="de8aa470-fd28-451e-a955-748a7112b2f4" defer="defer" src="https://cloud.umami.is/script.js"></script>
+    <link rel="canonical" href="https://www.omar-lab.com/sctrial/analysis_by_design.html" />
+    <link rel="icon" href="_static/logo_icon.svg"/>
+    <link rel="index" title="Index" href="genindex.html" />
+    <link rel="search" title="Search" href="search.html" />
+    <link rel="next" title="Installation" href="installation.html" />
+    <link rel="prev" title="Study Designs" href="study_designs.html" />
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <meta name="docsearch:language" content="en"/>
+  <meta name="docsearch:version" content="" />
+  
+    
+    <script src="_static/searchtools.js"></script>
+    <script src="_static/language_data.js"></script>
+    <script src="searchindex.js"></script>
+  
+  </head>
+  <body data-default-mode="auto">
+  
+  
+  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
+
+  
+  <div id="pst-scroll-pixel-helper"></div>
+  
+  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
+    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
+  
+  
+  
+  
+  <dialog id="pst-search-dialog">
+    
+<form class="bd-search d-flex align-items-center"
+      action="search.html"
+      method="get">
+  <i class="fa-solid fa-magnifying-glass"></i>
+  <input type="search"
+         class="form-control"
+         name="q"
+         placeholder="Search the docs ..."
+         aria-label="Search the docs ..."
+         autocomplete="off"
+         autocorrect="off"
+         autocapitalize="off"
+         spellcheck="false"/>
+  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
+</form>
+  </dialog>
+
+  <div class="pst-async-banner-revealer d-none">
+  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
+</div>
+
+  
+    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
+<div class="bd-header__inner bd-page-width">
+  <button class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
+    <span class="fa-solid fa-bars"></span>
+  </button>
+  
+  
+  <div class="col-lg-3 navbar-header-items__start">
+    
+      <div class="navbar-item">
+
+  
+    
+  
+
+<a class="navbar-brand logo" href="index.html">
+  
+  
+  
+  
+  
+    
+    
+      
+    
+    
+    <img src="_static/logo.svg" class="logo__image only-light" alt="sctrial 2.1.0 documentation - Home"/>
+    <img src="_static/logo_dark.svg" class="logo__image only-dark pst-js-only" alt="sctrial 2.1.0 documentation - Home"/>
+  
+  
+</a></div>
+    
+  </div>
+  
+  <div class="col-lg-9 navbar-header-items">
+    
+    
+    <div class="navbar-header-items__end">
+      
+        <div class="navbar-item navbar-persistent--container">
+          
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+        </div>
+      
+      
+        <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+      
+        <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/TheOmarLab/sctrial" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/sctrial/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+      
+    </div>
+    
+  </div>
+  
+  
+    <div class="navbar-persistent--mobile">
+
+<button class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
+ <i class="fa-solid fa-magnifying-glass"></i>
+ <span class="search-button__default-text">Search</span>
+ <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
+</button>
+    </div>
+  
+
+  
+    <button class="pst-navbar-icon sidebar-toggle secondary-toggle" aria-label="On this page">
+      <span class="fa-solid fa-outdent"></span>
+    </button>
+  
+</div>
+
+    </header>
+  
+
+  <div class="bd-container">
+    <div class="bd-container__inner bd-page-width">
+      
+      
+      
+      <dialog id="pst-primary-sidebar-modal"></dialog>
+      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
+        
+
+  
+  <div class="sidebar-header-items sidebar-primary__section">
+    
+    
+    
+    
+      <div class="sidebar-header-items__end">
+        
+          <div class="navbar-item">
+
+<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
+  <button class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
+    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
+    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
+    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
+    <li><button class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
+  </ul>
+</div></div>
+        
+          <div class="navbar-item"><ul class="navbar-icon-links"
+    aria-label="Icon Links">
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://github.com/TheOmarLab/sctrial" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/sctrial/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-box fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
+        </li>
+</ul></div>
+        
+      </div>
+    
+  </div>
+  
+    <div class="sidebar-primary-items__start sidebar-primary__section">
+        <div class="sidebar-primary-item">
+<nav class="bd-docs-nav bd-links"
+     aria-label="Section Navigation">
+  <p class="bd-links__title" role="heading" aria-level="1">Section Navigation</p>
+  <div class="bd-toc-item navbar-nav"><p aria-level="2" class="caption" role="heading"><span class="caption-text">Getting Started</span></p>
+<ul class="current nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="interactive_atlas.html">Interactive cell atlas</a></li>
+<li class="toctree-l1"><a class="reference internal" href="study_designs.html">Study Designs</a></li>
+<li class="toctree-l1 current active"><a class="current reference internal" href="#">Choosing the analysis for a study design</a></li>
+<li class="toctree-l1"><a class="reference internal" href="installation.html">Installation</a></li>
+<li class="toctree-l1"><a class="reference internal" href="quickstart.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="preparing_data.html">Preparing data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="concepts.html">Concepts and Methods</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Tutorials</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="tutorials/index.html">Tutorials</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/example_covid19_stephenson.html">Immune Profiling of COVID-19 Severity: A Cross-Sectional Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/example_immunotherapy_sade_feldman.html">Immunotherapy Response in Melanoma: Longitudinal Single-Cell Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/example_tnbc_zhang.html">Immunotherapy Response in TNBC: Longitudinal Single-Cell Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/example_vaccine_immport.html">Vaccine Response Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="tutorials/stress_test_real_scale.html">Scalability Analysis</a></li>
+</ul>
+</details></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">API Reference</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1 has-children"><a class="reference internal" href="api/index.html">API Reference</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l2"><a class="reference internal" href="api/design.html">Trial Design</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/statistics.html">Statistical Methods</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/scoring.html">Scoring and Preprocessing</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/plotting.html">Plotting</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/datasets.html">Datasets</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/workflow.html">Workflow and Analysis</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/benchmark.html">Benchmark Simulation</a></li>
+<li class="toctree-l2"><a class="reference internal" href="api/utilities.html">Utilities and Validation</a></li>
+</ul>
+</details></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="best_practices.html">Best Practices Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="troubleshooting.html">Troubleshooting Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="faq.html">Frequently Asked Questions</a></li>
+<li class="toctree-l1"><a class="reference internal" href="performance.html">Performance Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="changelog.html">Changelog</a></li>
+</ul>
+</div>
+</nav></div>
+    </div>
+  
+  
+  <div class="sidebar-primary-items__end sidebar-primary__section">
+      <div class="sidebar-primary-item">
+<div id="ethical-ad-placement"
+      class="flat"
+      data-ea-publisher="readthedocs"
+      data-ea-type="readthedocs-sidebar"
+      data-ea-manual="true">
+</div></div>
+  </div>
+
+
+      </div>
+      
+      <main id="main-content" class="bd-main" role="main">
+        
+        
+          <div class="bd-content">
+            <div class="bd-article-container">
+              
+              <div class="bd-header-article d-print-none">
+<div class="header-article-items header-article__inner">
+  
+    <div class="header-article-items__start">
+      
+        <div class="header-article-item">
+
+<nav aria-label="Breadcrumb" class="d-print-none">
+  <ul class="bd-breadcrumbs">
+    
+    <li class="breadcrumb-item breadcrumb-home">
+      <a href="index.html" class="nav-link" aria-label="Home">
+        <i class="fa-solid fa-home"></i>
+      </a>
+    </li>
+    <li class="breadcrumb-item active" aria-current="page"><span class="ellipsis">Choosing the analysis for a study design</span></li>
+  </ul>
+</nav>
+</div>
+      
+    </div>
+  
+  
+</div>
+</div>
+              
+              
+              
+                
+<div id="searchbox"></div>
+                <article class="bd-article">
+                  
+  <section id="choosing-the-analysis-for-a-study-design">
+<h1>Choosing the analysis for a study design<a class="headerlink" href="#choosing-the-analysis-for-a-study-design" title="Link to this heading">#</a></h1>
+<p>sctrial matches the analysis to the design of the study. In every design the unit of inference is
+the participant: the cells of a participant at a visit are summarized to one value before a model
+is fitted. The table gives the estimand and the function for each design, and the sections that
+follow show the call.</p>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 30.0%" />
+<col style="width: 38.0%" />
+<col style="width: 32.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Study design</p></th>
+<th class="head"><p>Estimand</p></th>
+<th class="head"><p>Function</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Two arms, two visits</p></td>
+<td><p>Difference-in-differences (DiD): the additional change in the treated arm relative to
+control</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.did.did_table" title="sctrial.stats.did.did_table"><code class="xref py py-func docutils literal notranslate"><span class="pre">did_table()</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>One arm, paired samples before and after treatment</p></td>
+<td><p>Average within-participant change</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.comparisons.within_arm_comparison" title="sctrial.stats.comparisons.within_arm_comparison"><code class="xref py py-func docutils literal notranslate"><span class="pre">within_arm_comparison()</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p>Two groups at one visit</p></td>
+<td><p>Between-group difference in participant-level means</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.comparisons.between_arm_comparison" title="sctrial.stats.comparisons.between_arm_comparison"><code class="xref py py-func docutils literal notranslate"><span class="pre">between_arm_comparison()</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>Responders and non-responders, two visits</p></td>
+<td><p>DiD with the response group in place of the arm</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.did.did_table" title="sctrial.stats.did.did_table"><code class="xref py py-func docutils literal notranslate"><span class="pre">did_table()</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p>Cell-type proportions, two arms and two visits</p></td>
+<td><p>DiD of the proportion of each cell type</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.abundance.abundance_did" title="sctrial.stats.abundance.abundance_did"><code class="xref py py-func docutils literal notranslate"><span class="pre">abundance_did()</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>More than two visits</p></td>
+<td><p>Difference between the arms in the trend over time, or a DiD at each visit against a
+reference visit</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.timeseries.trend_interaction" title="sctrial.stats.timeseries.trend_interaction"><code class="xref py py-func docutils literal notranslate"><span class="pre">trend_interaction()</span></code></a>,
+<a class="reference internal" href="api/statistics.html#sctrial.stats.timeseries.event_study_did" title="sctrial.stats.timeseries.event_study_did"><code class="xref py py-func docutils literal notranslate"><span class="pre">event_study_did()</span></code></a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>The examples use an AnnData object <code class="docutils literal notranslate"><span class="pre">adata</span></code> with one row per cell (see <a class="reference internal" href="preparing_data.html"><span class="doc">Preparing data</span></a>) and
+the definitions below. <code class="docutils literal notranslate"><span class="pre">features</span></code> holds gene names or columns of <code class="docutils literal notranslate"><span class="pre">adata.obs</span></code>, such as the
+gene-set scores added by <a class="reference internal" href="api/scoring.html#sctrial.scoring.score_gene_sets" title="sctrial.scoring.score_gene_sets"><code class="xref py py-func docutils literal notranslate"><span class="pre">score_gene_sets()</span></code></a>.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="kn">import</span><span class="w"> </span><span class="nn">sctrial</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">st</span>
+
+<span class="n">design</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">TrialDesign</span><span class="p">(</span>
+    <span class="n">participant_col</span><span class="o">=</span><span class="s2">"participant_id"</span><span class="p">,</span>
+    <span class="n">visit_col</span><span class="o">=</span><span class="s2">"visit"</span><span class="p">,</span>
+    <span class="n">arm_col</span><span class="o">=</span><span class="s2">"arm"</span><span class="p">,</span>
+    <span class="n">arm_treated</span><span class="o">=</span><span class="s2">"Treated"</span><span class="p">,</span>
+    <span class="n">arm_control</span><span class="o">=</span><span class="s2">"Control"</span><span class="p">,</span>
+    <span class="n">celltype_col</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">features</span> <span class="o">=</span> <span class="p">[</span><span class="s2">"GZMB"</span><span class="p">,</span> <span class="s2">"PRF1"</span><span class="p">,</span> <span class="s2">"MKI67"</span><span class="p">]</span>
+</pre></div>
+</div>
+<section id="two-arms-and-two-visits">
+<h2>Two arms and two visits<a class="headerlink" href="#two-arms-and-two-visits" title="Link to this heading">#</a></h2>
+<p>Participants of a treated and a control arm are measured before and after treatment. The DiD is the
+coefficient of the visit-by-arm interaction (the time-by-treatment interaction) in a model with
+participant fixed effects. It estimates the additional change in the treated arm relative to
+control.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">res</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">did_table</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">design</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="p">(</span><span class="s2">"Pre"</span><span class="p">,</span> <span class="s2">"Post"</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>The table has one row per feature with the estimate (<code class="docutils literal notranslate"><span class="pre">beta_DiD</span></code>), its standard error and 95%
+confidence limits (<code class="docutils literal notranslate"><span class="pre">se_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_lo_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_DiD</span></code>), the p-value (<code class="docutils literal notranslate"><span class="pre">p_DiD</span></code>) and the
+false discovery rate (FDR) across features (<code class="docutils literal notranslate"><span class="pre">FDR_DiD</span></code>). With the default <code class="docutils literal notranslate"><span class="pre">standardize=True</span></code>
+the estimate is in standard deviations of the outcome. The order of <code class="docutils literal notranslate"><span class="pre">visits</span></code> is baseline, then
+follow-up, and sets the sign of the estimate.</p>
+<p><code class="docutils literal notranslate"><span class="pre">celltype=&quot;CD8</span> <span class="pre">T</span> <span class="pre">cell&quot;</span></code> restricts the analysis to one cell type, and
+<a class="reference internal" href="api/statistics.html#sctrial.stats.did.did_table_by_celltype" title="sctrial.stats.did.did_table_by_celltype"><code class="xref py py-func docutils literal notranslate"><span class="pre">did_table_by_celltype()</span></code></a> repeats it for every cell type. Standard errors
+are cluster-robust by participant. For small cohorts, <code class="docutils literal notranslate"><span class="pre">use_bootstrap=True</span></code> reports the p-value
+and the confidence limits of a wild cluster bootstrap (<code class="docutils literal notranslate"><span class="pre">p_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_lo_boot</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_boot</span></code>);
+see <a class="reference internal" href="concepts.html"><span class="doc">Concepts and Methods</span></a>.</p>
+</section>
+<section id="paired-samples-before-and-after-treatment">
+<h2>Paired samples before and after treatment<a class="headerlink" href="#paired-samples-before-and-after-treatment" title="Link to this heading">#</a></h2>
+<p>All participants receive the same intervention and are measured before and after it. The estimand
+is the average within-participant change.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">single_arm</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">TrialDesign</span><span class="p">(</span>
+    <span class="n">participant_col</span><span class="o">=</span><span class="s2">"participant_id"</span><span class="p">,</span>
+    <span class="n">visit_col</span><span class="o">=</span><span class="s2">"visit"</span><span class="p">,</span>
+    <span class="n">arm_col</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">celltype_col</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">res</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">within_arm_comparison</span><span class="p">(</span>
+    <span class="n">adata</span><span class="p">,</span> <span class="n">arm</span><span class="o">=</span><span class="s2">"All"</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="n">features</span><span class="p">,</span> <span class="n">design</span><span class="o">=</span><span class="n">single_arm</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="p">(</span><span class="s2">"Pre"</span><span class="p">,</span> <span class="s2">"Post"</span><span class="p">)</span>
+<span class="p">)</span>
+</pre></div>
+</div>
+<p>With <code class="docutils literal notranslate"><span class="pre">arm_col=None</span></code> the value of <code class="docutils literal notranslate"><span class="pre">arm</span></code> is not used. In a two-arm study the same function gives
+the change within one arm, for example <code class="docutils literal notranslate"><span class="pre">arm=design.arm_treated</span></code>. The table reports <code class="docutils literal notranslate"><span class="pre">beta_time</span></code>,
+<code class="docutils literal notranslate"><span class="pre">se_time</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_lo_time</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_time</span></code>, <code class="docutils literal notranslate"><span class="pre">p_time</span></code> and <code class="docutils literal notranslate"><span class="pre">FDR_time</span></code>. With two visits the
+estimate is the mean of the within-participant changes, in standard deviations of the outcome with
+the default <code class="docutils literal notranslate"><span class="pre">standardize=True</span></code>. Standard errors are cluster-robust by participant, and
+<code class="docutils literal notranslate"><span class="pre">use_bootstrap=True</span></code> is available as for the DiD.</p>
+</section>
+<section id="two-groups-at-one-visit">
+<h2>Two groups at one visit<a class="headerlink" href="#two-groups-at-one-visit" title="Link to this heading">#</a></h2>
+<p>Two groups are compared at a single time point, for example two groups of disease severity, or the
+two arms at baseline. The estimand is the between-group difference in participant-level means.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">res</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">between_arm_comparison</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">visit</span><span class="o">=</span><span class="s2">"Pre"</span><span class="p">,</span> <span class="n">features</span><span class="o">=</span><span class="n">features</span><span class="p">,</span> <span class="n">design</span><span class="o">=</span><span class="n">design</span><span class="p">)</span>
+</pre></div>
+</div>
+<p>The groups are the two labels named in the design (<code class="docutils literal notranslate"><span class="pre">arm_treated</span></code> and <code class="docutils literal notranslate"><span class="pre">arm_control</span></code>).
+<code class="docutils literal notranslate"><span class="pre">method=&quot;ols&quot;</span></code> (default) fits ordinary least squares to the participant-level means, and
+<code class="docutils literal notranslate"><span class="pre">method=&quot;wilcoxon&quot;</span></code> applies the Mann-Whitney U test. The table reports <code class="docutils literal notranslate"><span class="pre">beta_arm</span></code> (treated
+minus control), <code class="docutils literal notranslate"><span class="pre">se_arm</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_lo_arm</span></code>, <code class="docutils literal notranslate"><span class="pre">ci_hi_arm</span></code>, <code class="docutils literal notranslate"><span class="pre">p_arm</span></code> and <code class="docutils literal notranslate"><span class="pre">FDR_arm</span></code>. With the
+default <code class="docutils literal notranslate"><span class="pre">standardize=True</span></code> the OLS estimate is in standard deviations of the outcome; with
+<code class="docutils literal notranslate"><span class="pre">method=&quot;wilcoxon&quot;</span></code> it is the difference in participant-level means on the scale of the feature.</p>
+</section>
+<section id="responders-and-non-responders">
+<h2>Responders and non-responders<a class="headerlink" href="#responders-and-non-responders" title="Link to this heading">#</a></h2>
+<p>A contrast that is not assigned by the investigator, such as the response to treatment, is analyzed
+with the same DiD by naming the response column as the arm.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">by_response</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">TrialDesign</span><span class="p">(</span>
+    <span class="n">participant_col</span><span class="o">=</span><span class="s2">"participant_id"</span><span class="p">,</span>
+    <span class="n">visit_col</span><span class="o">=</span><span class="s2">"visit"</span><span class="p">,</span>
+    <span class="n">arm_col</span><span class="o">=</span><span class="s2">"response"</span><span class="p">,</span>
+    <span class="n">arm_treated</span><span class="o">=</span><span class="s2">"Responder"</span><span class="p">,</span>
+    <span class="n">arm_control</span><span class="o">=</span><span class="s2">"Non-responder"</span><span class="p">,</span>
+    <span class="n">celltype_col</span><span class="o">=</span><span class="s2">"cell_type"</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">res</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">did_table</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">by_response</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="p">(</span><span class="s2">"Pre"</span><span class="p">,</span> <span class="s2">"Post"</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>The estimate is the difference between responders and non-responders in the change from baseline,
+in standard deviations of the outcome as for the two-arm DiD. Response is observed and not
+assigned, so the estimate is a descriptive association. In a two-arm
+study, <a class="reference internal" href="api/statistics.html#sctrial.stats.heterogeneity.test_treatment_heterogeneity" title="sctrial.stats.heterogeneity.test_treatment_heterogeneity"><code class="xref py py-func docutils literal notranslate"><span class="pre">test_treatment_heterogeneity()</span></code></a> tests whether the DiD
+between the arms differs between two subgroups of participants.</p>
+</section>
+<section id="cell-type-proportions">
+<h2>Cell-type proportions<a class="headerlink" href="#cell-type-proportions" title="Link to this heading">#</a></h2>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">res</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">abundance_did</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">design</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="p">(</span><span class="s2">"Pre"</span><span class="p">,</span> <span class="s2">"Post"</span><span class="p">))</span>
+</pre></div>
+</div>
+<p>For each cell type, its proportion among the cells of a participant at a visit is computed,
+transformed (arcsine square root by default) and analyzed with the DiD model. The table has one row
+per cell type with <code class="docutils literal notranslate"><span class="pre">beta_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">se_DiD</span></code>, <code class="docutils literal notranslate"><span class="pre">p_DiD</span></code> and <code class="docutils literal notranslate"><span class="pre">FDR_DiD</span></code>. The estimate is on the scale
+of the transformed proportion and is not standardized; a positive value indicates an increase of
+the proportion in the treated arm relative to control. A cell type is tested when at least
+<code class="docutils literal notranslate"><span class="pre">min_units</span></code> participants (default 5) have both visits. The function applies to two arms and two
+visits.</p>
+</section>
+<section id="more-than-two-visits">
+<h2>More than two visits<a class="headerlink" href="#more-than-two-visits" title="Link to this heading">#</a></h2>
+<p>For repeated measures at three or more visits in a two-arm study, two analyses are available.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">visits</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"Baseline"</span><span class="p">,</span> <span class="s2">"Week 3"</span><span class="p">,</span> <span class="s2">"Week 6"</span><span class="p">)</span>
+
+<span class="n">trend</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">trend_interaction</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">design</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="n">visits</span><span class="p">,</span> <span class="n">time_values</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">6</span><span class="p">])</span>
+<span class="n">by_visit</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">event_study_did</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="n">features</span><span class="p">,</span> <span class="n">design</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="n">visits</span><span class="p">)</span>
+</pre></div>
+</div>
+<p><a class="reference internal" href="api/statistics.html#sctrial.stats.timeseries.trend_interaction" title="sctrial.stats.timeseries.trend_interaction"><code class="xref py py-func docutils literal notranslate"><span class="pre">trend_interaction()</span></code></a> tests whether the slope over time differs
+between the arms (<code class="docutils literal notranslate"><span class="pre">beta_treat_trend</span></code>, <code class="docutils literal notranslate"><span class="pre">p_treat_trend</span></code>, <code class="docutils literal notranslate"><span class="pre">FDR_treat_trend</span></code>). The outcome is
+standardized, so <code class="docutils literal notranslate"><span class="pre">beta_treat_trend</span></code> is in standard deviations of the outcome per unit of
+<code class="docutils literal notranslate"><span class="pre">time_values</span></code>; <code class="docutils literal notranslate"><span class="pre">model</span></code> selects a linear, quadratic or cubic trend.
+<a class="reference internal" href="api/statistics.html#sctrial.stats.timeseries.event_study_did" title="sctrial.stats.timeseries.event_study_did"><code class="xref py py-func docutils literal notranslate"><span class="pre">event_study_did()</span></code></a> returns a DiD for each visit against the
+reference visit, by default the first, on the scale of the two-visit DiD. When two or more visits
+precede treatment, <a class="reference internal" href="api/statistics.html#sctrial.stats.timeseries.test_parallel_trends" title="sctrial.stats.timeseries.test_parallel_trends"><code class="xref py py-func docutils literal notranslate"><span class="pre">test_parallel_trends()</span></code></a> tests for a difference
+between the arms in the pre-treatment trend. In a single-arm study, each pair of visits is analyzed with
+<a class="reference internal" href="api/statistics.html#sctrial.stats.comparisons.within_arm_comparison" title="sctrial.stats.comparisons.within_arm_comparison"><code class="xref py py-func docutils literal notranslate"><span class="pre">within_arm_comparison()</span></code></a>.</p>
+</section>
+<section id="related-steps">
+<h2>Related steps<a class="headerlink" href="#related-steps" title="Link to this heading">#</a></h2>
+<div class="pst-scrollable-table-container"><table class="table">
+<colgroup>
+<col style="width: 22.0%" />
+<col style="width: 26.0%" />
+<col style="width: 26.0%" />
+<col style="width: 26.0%" />
+</colgroup>
+<thead>
+<tr class="row-odd"><th class="head"><p>Step</p></th>
+<th class="head"><p>Two arms, two visits</p></th>
+<th class="head"><p>One arm, paired</p></th>
+<th class="head"><p>Two groups, one visit</p></th>
+</tr>
+</thead>
+<tbody>
+<tr class="row-even"><td><p>Pathway enrichment</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.gsea.run_gsea_did" title="sctrial.stats.gsea.run_gsea_did"><code class="xref py py-func docutils literal notranslate"><span class="pre">run_gsea_did()</span></code></a></p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.gsea.run_gsea_within_arm" title="sctrial.stats.gsea.run_gsea_within_arm"><code class="xref py py-func docutils literal notranslate"><span class="pre">run_gsea_within_arm()</span></code></a></p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.gsea.run_gsea_cross_sectional" title="sctrial.stats.gsea.run_gsea_cross_sectional"><code class="xref py py-func docutils literal notranslate"><span class="pre">run_gsea_cross_sectional()</span></code></a></p></td>
+</tr>
+<tr class="row-odd"><td><p>Power</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.power.power_did" title="sctrial.stats.power.power_did"><code class="xref py py-func docutils literal notranslate"><span class="pre">power_did()</span></code></a></p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.power.power_paired" title="sctrial.stats.power.power_paired"><code class="xref py py-func docutils literal notranslate"><span class="pre">power_paired()</span></code></a></p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.power.power_two_group" title="sctrial.stats.power.power_two_group"><code class="xref py py-func docutils literal notranslate"><span class="pre">power_two_group()</span></code></a></p></td>
+</tr>
+<tr class="row-even"><td><p>Sample size</p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.power.sample_size_did" title="sctrial.stats.power.sample_size_did"><code class="xref py py-func docutils literal notranslate"><span class="pre">sample_size_did()</span></code></a></p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.power.sample_size_paired" title="sctrial.stats.power.sample_size_paired"><code class="xref py py-func docutils literal notranslate"><span class="pre">sample_size_paired()</span></code></a></p></td>
+<td><p><a class="reference internal" href="api/statistics.html#sctrial.stats.power.sample_size_two_group" title="sctrial.stats.power.sample_size_two_group"><code class="xref py py-func docutils literal notranslate"><span class="pre">sample_size_two_group()</span></code></a></p></td>
+</tr>
+</tbody>
+</table>
+</div>
+<p>Before an analysis, <a class="reference internal" href="api/datasets.html#sctrial.datasets.count_paired" title="sctrial.datasets.count_paired"><code class="xref py py-func docutils literal notranslate"><span class="pre">count_paired()</span></code></a> counts the participants with both visits
+and <a class="reference internal" href="api/utilities.html#sctrial.validation.diagnose_trial_data" title="sctrial.validation.diagnose_trial_data"><code class="xref py py-func docutils literal notranslate"><span class="pre">diagnose_trial_data()</span></code></a> summarizes participants, visits, arms and cells
+(see <a class="reference internal" href="preparing_data.html"><span class="doc">Preparing data</span></a>). After a DiD, <a class="reference internal" href="api/statistics.html#sctrial.stats.cv.loo_cv_did" title="sctrial.stats.cv.loo_cv_did"><code class="xref py py-func docutils literal notranslate"><span class="pre">loo_cv_did()</span></code></a> refits the model
+with each participant left out in turn, <a class="reference internal" href="api/plotting.html#sctrial.plotting.plot_trial_interaction" title="sctrial.plotting.plot_trial_interaction"><code class="xref py py-func docutils literal notranslate"><span class="pre">plot_trial_interaction()</span></code></a> shows the
+mean of a feature by arm and visit, and <a class="reference internal" href="api/plotting.html#sctrial.plotting.plot_did_forest" title="sctrial.plotting.plot_did_forest"><code class="xref py py-func docutils literal notranslate"><span class="pre">plot_did_forest()</span></code></a> shows the
+estimates with their confidence intervals.</p>
+</section>
+<section id="scope">
+<h2>Scope<a class="headerlink" href="#scope" title="Link to this heading">#</a></h2>
+<p>Two groups are compared at a time. In a study with more than two arms, the design names the two
+arms to compare, and the cells of other arms are excluded with a warning. The methods are described
+in <a class="reference internal" href="concepts.html"><span class="doc">Concepts and Methods</span></a>, and the <a class="reference internal" href="tutorials/index.html"><span class="doc">Tutorials</span></a> apply each design to a public data set.</p>
+</section>
+</section>
+
+
+                </article>
+              
+              
+              
+              
+              
+                <footer class="prev-next-footer d-print-none">
+                  
+<div class="prev-next-area">
+    <a class="left-prev"
+       href="study_designs.html"
+       title="previous page">
+      <i class="fa-solid fa-angle-left"></i>
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">previous</p>
+        <p class="prev-next-title">Study Designs</p>
+      </div>
+    </a>
+    <a class="right-next"
+       href="installation.html"
+       title="next page">
+      <div class="prev-next-info">
+        <p class="prev-next-subtitle">next</p>
+        <p class="prev-next-title">Installation</p>
+      </div>
+      <i class="fa-solid fa-angle-right"></i>
+    </a>
+</div>
+                </footer>
+              
+            </div>
+            
+            
+              
+                <dialog id="pst-secondary-sidebar-modal"></dialog>
+                <div id="pst-secondary-sidebar" class="bd-sidebar-secondary bd-toc"><div class="sidebar-secondary-items sidebar-secondary__inner">
+
+
+  <div class="sidebar-secondary-item">
+<div
+    id="pst-page-navigation-heading-2"
+    class="page-toc tocsection onthispage">
+    <i class="fa-solid fa-list"></i> On this page
+  </div>
+  <nav id="pst-page-toc-nav" class="page-toc" aria-labelledby="pst-page-navigation-heading-2">
+    <ul class="pst-show_toc_level nav section-nav flex-column">
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#two-arms-and-two-visits">Two arms and two visits</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#paired-samples-before-and-after-treatment">Paired samples before and after treatment</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#two-groups-at-one-visit">Two groups at one visit</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#responders-and-non-responders">Responders and non-responders</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#cell-type-proportions">Cell-type proportions</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#more-than-two-visits">More than two visits</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#related-steps">Related steps</a></li>
+<li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#scope">Scope</a></li>
+</ul>
+  </nav></div>
+
+  <div class="sidebar-secondary-item">
+
+  
+  <div class="tocsection editthispage">
+    <a href="https://github.com/TheOmarLab/sctrial/edit/main/docs/source/analysis_by_design.rst">
+      <i class="fa-solid fa-pencil"></i>
+      
+      
+        
+          Edit on GitHub
+        
+      
+    </a>
+  </div>
+</div>
+
+</div></div>
+              
+            
+          </div>
+          <footer class="bd-footer-content">
+            
+          </footer>
+        
+      </main>
+    </div>
+  </div>
+  
+  <!-- Scripts loaded after <body> so the DOM is not blocked -->
+  <script defer src="_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5"></script>
+<script defer src="_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5"></script>
+
+  <footer class="bd-footer">
+<div class="bd-footer__inner bd-page-width">
+  
+    <div class="footer-items__start">
+      
+        <div class="footer-item">
+
+  <p class="copyright">
+    
+      © Copyright 2026, Omar Lab, Cedars-Sinai Medical Center.
+      <br/>
+    
+  </p>
+</div>
+      
+    </div>
+  
+  
+  
+</div>
+
+  </footer>
+  </body>
+</html>

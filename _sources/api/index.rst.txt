@@ -1,3 +1,5 @@
+:og:description: Reference for the functions of sctrial: trial design, statistical methods, scoring and preprocessing, plotting, datasets, workflow, benchmark simulation and utilities.
+
 API Reference
 =============
 

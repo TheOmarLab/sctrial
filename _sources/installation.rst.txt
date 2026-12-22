@@ -1,3 +1,5 @@
+:og:description: Install sctrial with pip. Optional extras add plotting, gene set enrichment analysis, AUCell scoring, survival analysis and Bayesian difference-in-differences.
+
 Installation
 ============
 
