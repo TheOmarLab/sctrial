@@ -146,6 +146,14 @@ def signed_logp(
     return np.sign(eff) * (-np.log10(p.clip(lower=p_floor)))
 
 
+# Legend of a point plot in a figure the function creates: right of the axes, off the data.
+_LEGEND_BESIDE_AXES: dict[str, Any] = {
+    "loc": "center left",
+    "bbox_to_anchor": (1.0, 0.5),
+    "frameon": False,
+}
+
+
 def plot_trial_interaction(
     adata: AnnData,
     feature: str,
@@ -176,7 +184,9 @@ def plot_trial_interaction(
     color_palette
         Optional colour mapping for arms.
     ax
-        Optional matplotlib axes.
+        Optional matplotlib axes. Without it the function creates the figure and places the
+        legend of the arms beside the axes; on a supplied axes the legend keeps the default
+        position of matplotlib.
     seed
         Seed of the bootstrap that gives the error bars (95% confidence intervals of
         the mean over participants, drawn by seaborn). The default gives the same
@@ -220,8 +230,9 @@ def plot_trial_interaction(
         obs[design.visit_col], categories=list(visits), ordered=True
     )
 
+    own_figure = ax is None
     if ax is None:
-        fig, ax = plt.subplots(figsize=(5, 4))
+        _, ax = plt.subplots(figsize=(6, 4), layout="constrained")
 
     sns.pointplot(
         data=obs,
@@ -234,6 +245,8 @@ def plot_trial_interaction(
         seed=seed,
         ax=ax,
     )
+    if own_figure and ax.get_legend() is not None:
+        sns.move_legend(ax, **_LEGEND_BESIDE_AXES)
     ax.set_title(f"Trial interaction: {feature}")
     return ax
 
@@ -266,7 +279,9 @@ def plot_parallel_trends(
     layer
         Layer for gene expression (``None`` uses ``adata.X``).
     ax
-        Optional matplotlib axes; a new figure is created if ``None``.
+        Optional matplotlib axes. Without it the function creates the figure and places the
+        legend of the arms beside the axes; on a supplied axes the legend keeps the default
+        position of matplotlib.
     seed
         Seed of the bootstrap that gives the error bars (95% confidence intervals of
         the mean over participants, drawn by seaborn). The default gives the same
@@ -305,8 +320,9 @@ def plot_parallel_trends(
         obs[design.visit_col], categories=list(visits), ordered=True
     )
 
+    own_figure = ax is None
     if ax is None:
-        fig, ax = plt.subplots(figsize=(5, 4))
+        _, ax = plt.subplots(figsize=(6, 4), layout="constrained")
 
     sns.pointplot(
         data=obs,
@@ -318,6 +334,8 @@ def plot_parallel_trends(
         seed=seed,
         ax=ax,
     )
+    if own_figure and ax.get_legend() is not None:
+        sns.move_legend(ax, **_LEGEND_BESIDE_AXES)
     ax.set_title(f"Parallel trends (pre-treatment): {feature}")
     return ax
 
@@ -839,7 +857,9 @@ def plot_abundance_interaction(
     visits
         Tuple of (baseline, followup) visit labels.
     ax
-        Optional matplotlib axes.
+        Optional matplotlib axes. Without it the function creates the figure and places the
+        legend of the arms beside the axes; on a supplied axes the legend keeps the default
+        position of matplotlib.
     seed
         Seed of the bootstrap that gives the error bars (95% confidence intervals of
         the mean over participants, drawn by seaborn). The default gives the same
@@ -896,8 +916,9 @@ def plot_abundance_interaction(
         df_plot[design.visit_col], categories=list(visits), ordered=True
     )
 
+    own_figure = ax is None
     if ax is None:
-        fig, ax = plt.subplots(figsize=(5, 4))
+        _, ax = plt.subplots(figsize=(6, 4), layout="constrained")
 
     sns.pointplot(
         data=df_plot,
@@ -909,6 +930,8 @@ def plot_abundance_interaction(
         seed=seed,
         ax=ax,
     )
+    if own_figure and ax.get_legend() is not None:
+        sns.move_legend(ax, **_LEGEND_BESIDE_AXES)
     ax.set_title(f"Abundance: {celltype}")
     ax.set_ylabel("Proportion")
     return ax
