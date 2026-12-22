@@ -100,8 +100,9 @@ is the average within-participant change.
 With ``arm_col=None`` the value of ``arm`` is not used. In a two-arm study the same function gives
 the change within one arm, for example ``arm=design.arm_treated``. The table reports ``beta_time``,
 ``se_time``, ``ci_lo_time``, ``ci_hi_time``, ``p_time`` and ``FDR_time``. With two visits the
-estimate equals the mean of the within-participant changes. Standard errors are cluster-robust by
-participant, and ``use_bootstrap=True`` is available as for the DiD.
+estimate is the mean of the within-participant changes, in standard deviations of the outcome with
+the default ``standardize=True``. Standard errors are cluster-robust by participant, and
+``use_bootstrap=True`` is available as for the DiD.
 
 Two groups at one visit
 -----------------------
