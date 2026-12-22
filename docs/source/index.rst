@@ -89,8 +89,10 @@ If you use **sctrial** in your research, please cite:
    :caption: Getting Started
 
    study_designs
+   analysis_by_design
    installation
    quickstart
+   preparing_data
    interactive_atlas
    concepts
 
