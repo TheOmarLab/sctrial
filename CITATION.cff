@@ -9,9 +9,15 @@ authors:
     given-names: "Maryam R."
   - family-names: "Magana"
     given-names: "Bryan"
+  - family-names: "Osrodek"
+    given-names: "Marta"
+  - family-names: "Le"
+    given-names: "Anh"
+  - family-names: "Coleman"
+    given-names: "Kyle"
   - family-names: "Omar"
     given-names: "Mohamed"
-title: "sctrial: Participant-Level Differential Analysis for Longitudinal Single-Cell Experiments"
+title: "sctrial: Design-Aware Participant-Level Inference for Longitudinal Single-Cell Studies"
 version: 2.1.0
 date-released: 2026-12-08
 url: "https://github.com/TheOmarLab/sctrial"
@@ -27,7 +33,7 @@ keywords:
   - AnnData
 preferred-citation:
   type: article
-  title: "sctrial: Participant-Level Differential Analysis for Longitudinal Single-Cell Experiments"
+  title: "sctrial: Design-Aware Participant-Level Inference for Longitudinal Single-Cell Studies"
   authors:
     - family-names: "Vasanthakumari"
       given-names: "Priyanka"
@@ -37,9 +43,15 @@ preferred-citation:
       given-names: "Maryam R."
     - family-names: "Magana"
       given-names: "Bryan"
+    - family-names: "Osrodek"
+      given-names: "Marta"
+    - family-names: "Le"
+      given-names: "Anh"
+    - family-names: "Coleman"
+      given-names: "Kyle"
     - family-names: "Omar"
       given-names: "Mohamed"
   journal: "bioRxiv"
   year: 2026
   doi: "10.64898/2026.04.02.716219"
-  url: "https://www.biorxiv.org/content/10.64898/2026.04.02.716219v1"
+  url: "https://doi.org/10.64898/2026.04.02.716219"
