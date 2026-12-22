@@ -77,54 +77,47 @@ pip install -e ".[dev]"
 ## Quick Start
 
 ```bash
-pip install "sctrial[plots]"   # includes dataset loaders and visualization
+pip install sctrial
 ```
 
 ```python
+from urllib.request import urlretrieve
+
+import anndata as ad
 import sctrial as st
 
-# 1. Load a real immunotherapy trial dataset
-#    (allow_download=True fetches the GEO files on first use; the default raises
-#    FileNotFoundError with the download link when they are missing)
-adata = st.load_sade_feldman(allow_download=True)
-adata = st.harmonize_response(adata)  # majority-vote response labels
+# 1. Load an example study: 141,553 cells of 12 participants, two arms, two visits (28 MB)
+url = (
+    "https://github.com/TheOmarLab/sctrial/releases/download/v2.1.0/"
+    "tnbc_zhang_2021_signature_genes.h5ad"
+)
+urlretrieve(url, "tnbc_example.h5ad")
+adata = ad.read_h5ad("tnbc_example.h5ad")
 
 # 2. Define trial design
 design = st.TrialDesign(
     participant_col="participant_id",
     visit_col="visit",
-    arm_col="response_harmonized",
-    arm_treated="Responder",
-    arm_control="Non-responder",
+    arm_col="arm",
+    arm_treated="anti-PDL1+Chemo",
+    arm_control="Chemo",
     celltype_col="cell_type",
 )
 
-# 3. Score gene sets (dataset ships pre-normalized with log1p_tpm layer)
+# 3. Score gene sets
 gene_sets = {
     "Cytotoxicity": ["GZMA", "GZMB", "PRF1", "GNLY", "NKG7"],
     "Exhaustion":   ["PDCD1", "CTLA4", "HAVCR2", "LAG3", "TIGIT"],
 }
-adata = st.score_gene_sets(adata, gene_sets, layer="log1p_tpm", method="zmean", prefix="ms_")
+adata = st.score_gene_sets(adata, gene_sets, method="zmean", prefix="ms_")
 
-# 4. Run Difference-in-Differences on CD8 T cells
+# 4. Run Difference-in-Differences
 features = [c for c in adata.obs.columns if c.startswith("ms_")]
-results = st.did_table(adata, features, design, visits=("Pre", "Post"), celltype="CD8 T cell")
+results = st.did_table(adata, features, design, visits=("Pre", "Post"))
 print(results[["feature", "beta_DiD", "se_DiD", "p_DiD", "FDR_DiD"]])
 ```
 
-Or use the `quick_did` convenience wrapper, which combines gene-set scoring and the DiD analysis in a single call:
-
-```python
-results = st.quick_did(
-    adata,
-    module_scores=gene_sets,
-    visits=("Pre", "Post"),
-    arm_col="response_harmonized",
-    arm_treated="Responder",
-    arm_control="Non-responder",
-    celltype_col="cell_type",
-)
-```
+The example runs as pasted and takes about one second after the download. The [Quickstart](https://www.omar-lab.com/sctrial/quickstart.html) shows its output and the same steps for your own data.
 
 ## Supported Study Designs & Datasets
 
