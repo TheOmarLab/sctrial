@@ -557,6 +557,14 @@
 
 
 
+<span class="c1"># Legend of a point plot in a figure the function creates: right of the axes, off the data.</span>
+<span class="n">_LEGEND_BESIDE_AXES</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Any</span><span class="p">]</span> <span class="o">=</span> <span class="p">{</span>
+    <span class="s2">"loc"</span><span class="p">:</span> <span class="s2">"center left"</span><span class="p">,</span>
+    <span class="s2">"bbox_to_anchor"</span><span class="p">:</span> <span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">),</span>
+    <span class="s2">"frameon"</span><span class="p">:</span> <span class="kc">False</span><span class="p">,</span>
+<span class="p">}</span>
+
+
 <div class="viewcode-block" id="plot_trial_interaction">
 <a class="viewcode-back" href="../../api/plotting.html#sctrial.plotting.plot_trial_interaction">[docs]</a>
 <span class="k">def</span><span class="w"> </span><span class="nf">plot_trial_interaction</span><span class="p">(</span>
@@ -589,7 +597,9 @@
 <span class="sd">    color_palette</span>
 <span class="sd">        Optional colour mapping for arms.</span>
 <span class="sd">    ax</span>
-<span class="sd">        Optional matplotlib axes.</span>
+<span class="sd">        Optional matplotlib axes. Without it the function creates the figure and places the</span>
+<span class="sd">        legend of the arms beside the axes; on a supplied axes the legend keeps the default</span>
+<span class="sd">        position of matplotlib.</span>
 <span class="sd">    seed</span>
 <span class="sd">        Seed of the bootstrap that gives the error bars (95% confidence intervals of</span>
 <span class="sd">        the mean over participants, drawn by seaborn). The default gives the same</span>
@@ -633,8 +643,9 @@
         <span class="n">obs</span><span class="p">[</span><span class="n">design</span><span class="o">.</span><span class="n">visit_col</span><span class="p">],</span> <span class="n">categories</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">visits</span><span class="p">),</span> <span class="n">ordered</span><span class="o">=</span><span class="kc">True</span>
     <span class="p">)</span>
 
+    <span class="n">own_figure</span> <span class="o">=</span> <span class="n">ax</span> <span class="ow">is</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">ax</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
 
     <span class="n">sns</span><span class="o">.</span><span class="n">pointplot</span><span class="p">(</span>
         <span class="n">data</span><span class="o">=</span><span class="n">obs</span><span class="p">,</span>
@@ -647,6 +658,8 @@
         <span class="n">seed</span><span class="o">=</span><span class="n">seed</span><span class="p">,</span>
         <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="k">if</span> <span class="n">own_figure</span> <span class="ow">and</span> <span class="n">ax</span><span class="o">.</span><span class="n">get_legend</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">sns</span><span class="o">.</span><span class="n">move_legend</span><span class="p">(</span><span class="n">ax</span><span class="p">,</span> <span class="o">**</span><span class="n">_LEGEND_BESIDE_AXES</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Trial interaction: </span><span class="si">{</span><span class="n">feature</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">ax</span></div>
 
@@ -682,7 +695,9 @@
 <span class="sd">    layer</span>
 <span class="sd">        Layer for gene expression (``None`` uses ``adata.X``).</span>
 <span class="sd">    ax</span>
-<span class="sd">        Optional matplotlib axes; a new figure is created if ``None``.</span>
+<span class="sd">        Optional matplotlib axes. Without it the function creates the figure and places the</span>
+<span class="sd">        legend of the arms beside the axes; on a supplied axes the legend keeps the default</span>
+<span class="sd">        position of matplotlib.</span>
 <span class="sd">    seed</span>
 <span class="sd">        Seed of the bootstrap that gives the error bars (95% confidence intervals of</span>
 <span class="sd">        the mean over participants, drawn by seaborn). The default gives the same</span>
@@ -721,8 +736,9 @@
         <span class="n">obs</span><span class="p">[</span><span class="n">design</span><span class="o">.</span><span class="n">visit_col</span><span class="p">],</span> <span class="n">categories</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">visits</span><span class="p">),</span> <span class="n">ordered</span><span class="o">=</span><span class="kc">True</span>
     <span class="p">)</span>
 
+    <span class="n">own_figure</span> <span class="o">=</span> <span class="n">ax</span> <span class="ow">is</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">ax</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
 
     <span class="n">sns</span><span class="o">.</span><span class="n">pointplot</span><span class="p">(</span>
         <span class="n">data</span><span class="o">=</span><span class="n">obs</span><span class="p">,</span>
@@ -734,6 +750,8 @@
         <span class="n">seed</span><span class="o">=</span><span class="n">seed</span><span class="p">,</span>
         <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="k">if</span> <span class="n">own_figure</span> <span class="ow">and</span> <span class="n">ax</span><span class="o">.</span><span class="n">get_legend</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">sns</span><span class="o">.</span><span class="n">move_legend</span><span class="p">(</span><span class="n">ax</span><span class="p">,</span> <span class="o">**</span><span class="n">_LEGEND_BESIDE_AXES</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Parallel trends (pre-treatment): </span><span class="si">{</span><span class="n">feature</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">ax</span></div>
 
@@ -1273,7 +1291,9 @@
 <span class="sd">    visits</span>
 <span class="sd">        Tuple of (baseline, followup) visit labels.</span>
 <span class="sd">    ax</span>
-<span class="sd">        Optional matplotlib axes.</span>
+<span class="sd">        Optional matplotlib axes. Without it the function creates the figure and places the</span>
+<span class="sd">        legend of the arms beside the axes; on a supplied axes the legend keeps the default</span>
+<span class="sd">        position of matplotlib.</span>
 <span class="sd">    seed</span>
 <span class="sd">        Seed of the bootstrap that gives the error bars (95% confidence intervals of</span>
 <span class="sd">        the mean over participants, drawn by seaborn). The default gives the same</span>
@@ -1330,8 +1350,9 @@
         <span class="n">df_plot</span><span class="p">[</span><span class="n">design</span><span class="o">.</span><span class="n">visit_col</span><span class="p">],</span> <span class="n">categories</span><span class="o">=</span><span class="nb">list</span><span class="p">(</span><span class="n">visits</span><span class="p">),</span> <span class="n">ordered</span><span class="o">=</span><span class="kc">True</span>
     <span class="p">)</span>
 
+    <span class="n">own_figure</span> <span class="o">=</span> <span class="n">ax</span> <span class="ow">is</span> <span class="kc">None</span>
     <span class="k">if</span> <span class="n">ax</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
-        <span class="n">fig</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">))</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">ax</span> <span class="o">=</span> <span class="n">plt</span><span class="o">.</span><span class="n">subplots</span><span class="p">(</span><span class="n">figsize</span><span class="o">=</span><span class="p">(</span><span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="n">layout</span><span class="o">=</span><span class="s2">"constrained"</span><span class="p">)</span>
 
     <span class="n">sns</span><span class="o">.</span><span class="n">pointplot</span><span class="p">(</span>
         <span class="n">data</span><span class="o">=</span><span class="n">df_plot</span><span class="p">,</span>
@@ -1343,6 +1364,8 @@
         <span class="n">seed</span><span class="o">=</span><span class="n">seed</span><span class="p">,</span>
         <span class="n">ax</span><span class="o">=</span><span class="n">ax</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="k">if</span> <span class="n">own_figure</span> <span class="ow">and</span> <span class="n">ax</span><span class="o">.</span><span class="n">get_legend</span><span class="p">()</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">sns</span><span class="o">.</span><span class="n">move_legend</span><span class="p">(</span><span class="n">ax</span><span class="p">,</span> <span class="o">**</span><span class="n">_LEGEND_BESIDE_AXES</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">set_title</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Abundance: </span><span class="si">{</span><span class="n">celltype</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">ax</span><span class="o">.</span><span class="n">set_ylabel</span><span class="p">(</span><span class="s2">"Proportion"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">ax</span></div>

@@ -452,7 +452,9 @@
 <li><p><strong>celltype</strong> – Cell type to plot.</p></li>
 <li><p><strong>design</strong> – TrialDesign object (must have <code class="docutils literal notranslate"><span class="pre">celltype_col</span></code>).</p></li>
 <li><p><strong>visits</strong> – Tuple of (baseline, followup) visit labels.</p></li>
-<li><p><strong>ax</strong> – Optional matplotlib axes.</p></li>
+<li><p><strong>ax</strong> – Optional matplotlib axes. Without it the function creates the figure and places the
+legend of the arms beside the axes; on a supplied axes the legend keeps the default
+position of matplotlib.</p></li>
 <li><p><strong>seed</strong> – Seed of the bootstrap that gives the error bars (95% confidence intervals of
 the mean over participants, drawn by seaborn). The default gives the same
 bars on every call; <code class="docutils literal notranslate"><span class="pre">None</span></code> draws new ones each time.</p></li>
@@ -639,7 +641,9 @@ for each arm, to help evaluate the parallel-trends assumption.</p>
 <li><p><strong>design</strong> – TrialDesign object specifying arm and visit columns.</p></li>
 <li><p><strong>visits</strong> – Sequence of visit labels to include (should be pre-treatment visits).</p></li>
 <li><p><strong>layer</strong> – Layer for gene expression (<code class="docutils literal notranslate"><span class="pre">None</span></code> uses <code class="docutils literal notranslate"><span class="pre">adata.X</span></code>).</p></li>
-<li><p><strong>ax</strong> – Optional matplotlib axes; a new figure is created if <code class="docutils literal notranslate"><span class="pre">None</span></code>.</p></li>
+<li><p><strong>ax</strong> – Optional matplotlib axes. Without it the function creates the figure and places the
+legend of the arms beside the axes; on a supplied axes the legend keeps the default
+position of matplotlib.</p></li>
 <li><p><strong>seed</strong> – Seed of the bootstrap that gives the error bars (95% confidence intervals of
 the mean over participants, drawn by seaborn). The default gives the same
 bars on every call; <code class="docutils literal notranslate"><span class="pre">None</span></code> draws new ones each time.</p></li>
@@ -697,7 +701,9 @@ across treatment arms.</p>
 <li><p><strong>visits</strong> – Tuple of (baseline, followup) visit labels.</p></li>
 <li><p><strong>layer</strong> – Layer for gene expression.</p></li>
 <li><p><strong>color_palette</strong> – Optional colour mapping for arms.</p></li>
-<li><p><strong>ax</strong> – Optional matplotlib axes.</p></li>
+<li><p><strong>ax</strong> – Optional matplotlib axes. Without it the function creates the figure and places the
+legend of the arms beside the axes; on a supplied axes the legend keeps the default
+position of matplotlib.</p></li>
 <li><p><strong>seed</strong> – Seed of the bootstrap that gives the error bars (95% confidence intervals of
 the mean over participants, drawn by seaborn). The default gives the same
 bars on every call; <code class="docutils literal notranslate"><span class="pre">None</span></code> draws new ones each time.</p></li>
