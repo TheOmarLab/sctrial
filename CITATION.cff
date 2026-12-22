@@ -18,8 +18,8 @@ authors:
   - family-names: "Omar"
     given-names: "Mohamed"
 title: "sctrial: Design-Aware Participant-Level Inference for Longitudinal Single-Cell Studies"
-version: 2.1.0
-date-released: 2026-12-08
+version: 2.1.1
+date-released: 2026-12-22
 url: "https://github.com/TheOmarLab/sctrial"
 repository-code: "https://github.com/TheOmarLab/sctrial"
 license: MIT

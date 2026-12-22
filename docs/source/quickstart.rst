@@ -80,8 +80,7 @@ arm and visit. Plotting needs ``pip install "sctrial[plots]"``.
 
 .. code-block:: python
 
-   ax = st.plot_trial_interaction(adata, "ms_Cytotoxicity", design, visits=("Pre", "Post"))
-   ax.legend(title="Arm", frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
+   st.plot_trial_interaction(adata, "ms_Cytotoxicity", design, visits=("Pre", "Post"))
 
 .. image:: _static/quickstart_interaction.png
    :alt: Mean cytotoxicity score over participants by arm at the visits Pre and Post, with 95% confidence intervals. The mean increases in the Chemo arm and decreases in the anti-PDL1+Chemo arm.
