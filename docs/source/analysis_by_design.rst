@@ -139,8 +139,9 @@ with the same DiD by naming the response column as the arm.
    )
    res = st.did_table(adata, features, by_response, visits=("Pre", "Post"))
 
-The estimate is the difference between responders and non-responders in the change from baseline.
-Response is observed and not assigned, so the estimate is a descriptive association. In a two-arm
+The estimate is the difference between responders and non-responders in the change from baseline,
+in standard deviations of the outcome as for the two-arm DiD. Response is observed and not
+assigned, so the estimate is a descriptive association. In a two-arm
 study, :func:`~sctrial.stats.heterogeneity.test_treatment_heterogeneity` tests whether the DiD
 between the arms differs between two subgroups of participants.
 
@@ -153,9 +154,11 @@ Cell-type proportions
 
 For each cell type, its proportion among the cells of a participant at a visit is computed,
 transformed (arcsine square root by default) and analyzed with the DiD model. The table has one row
-per cell type with ``beta_DiD``, ``se_DiD``, ``p_DiD`` and ``FDR_DiD``. A cell type is tested when
-at least ``min_units`` participants (default 5) have both visits. The function applies to two arms
-and two visits.
+per cell type with ``beta_DiD``, ``se_DiD``, ``p_DiD`` and ``FDR_DiD``. The estimate is on the scale
+of the transformed proportion and is not standardized; a positive value indicates an increase of
+the proportion in the treated arm relative to control. A cell type is tested when at least
+``min_units`` participants (default 5) have both visits. The function applies to two arms and two
+visits.
 
 More than two visits
 --------------------
@@ -170,11 +173,13 @@ For repeated measures at three or more visits in a two-arm study, two analyses a
    by_visit = st.event_study_did(adata, features, design, visits=visits)
 
 :func:`~sctrial.stats.timeseries.trend_interaction` tests whether the slope over time differs
-between the arms (``beta_treat_trend``, ``p_treat_trend``, ``FDR_treat_trend``); ``model`` selects
-a linear, quadratic or cubic trend. :func:`~sctrial.stats.timeseries.event_study_did` returns a DiD
-for each visit against the reference visit, by default the first. When two or more visits precede
-treatment, :func:`~sctrial.stats.timeseries.test_parallel_trends` tests for a difference between
-the arms in the pre-treatment trend. In a single-arm study, each pair of visits is analyzed with
+between the arms (``beta_treat_trend``, ``p_treat_trend``, ``FDR_treat_trend``). The outcome is
+standardized, so ``beta_treat_trend`` is in standard deviations of the outcome per unit of
+``time_values``; ``model`` selects a linear, quadratic or cubic trend.
+:func:`~sctrial.stats.timeseries.event_study_did` returns a DiD for each visit against the
+reference visit, by default the first, on the scale of the two-visit DiD. When two or more visits
+precede treatment, :func:`~sctrial.stats.timeseries.test_parallel_trends` tests for a difference
+between the arms in the pre-treatment trend. In a single-arm study, each pair of visits is analyzed with
 :func:`~sctrial.stats.comparisons.within_arm_comparison`.
 
 Related steps
