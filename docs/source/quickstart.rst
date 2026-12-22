@@ -77,7 +77,8 @@ type, and ``use_bootstrap=True`` adds a wild cluster bootstrap, which is recomme
 cohorts.
 
 :func:`~sctrial.plotting.plot_trial_interaction` shows the mean of a feature over participants by
-arm and visit. Plotting needs ``pip install "sctrial[plots]"``.
+arm and visit. Plotting needs ``pip install "sctrial[plots]"``; from version 2.1.1 the legend is
+placed beside the axes.
 
 .. code-block:: python
 
