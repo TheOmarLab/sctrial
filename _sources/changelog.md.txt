@@ -7,8 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-22
+
+This release corrects the position of the legend in three plots and revises the first example of the documentation. Estimates, p-values and confidence intervals obtained with version 2.1.0 are unchanged.
+
+### Added
+
+#### Documentation
+- The README and the [quickstart](https://www.omar-lab.com/sctrial/quickstart.html) open with an example that needs the base installation only (`pip install sctrial`). It reads a 28 MB file with all 141,553 cells of a public two-arm study and 315 genes, and the quickstart shows its output.
+- Two pages were added. [Choosing the analysis for a study design](https://www.omar-lab.com/sctrial/analysis_by_design.html) gives the estimand and the function for each study design. [Preparing data](https://www.omar-lab.com/sctrial/preparing_data.html) lists what the AnnData object must contain, the checks before analysis, and the input from 10x Genomics output and from a Seurat object.
+
+### Changed
+
+#### Documentation
+- The citation in the README, the documentation and `CITATION.cff` follows version 2 of the [preprint](https://doi.org/10.64898/2026.04.02.716219).
+- The answer on Seurat objects in the FAQ writes the H5AD file with `anndataR` in place of `SeuratDisk` (see [Preparing data](https://www.omar-lab.com/sctrial/preparing_data.html)).
+
 ### Fixed
 - `plot_trial_interaction()`, `plot_parallel_trends()` and `plot_abundance_interaction()` place the legend of the arms beside the axes in a figure they create, so that it no longer covers the plotted means and their intervals. The default figure is 6 by 4 inches. On an axes passed with `ax`, the legend keeps the default position of matplotlib.
+
+### Internal
+- The documentation build writes a sitemap and adds a description and link-preview tags to every page. `sphinxext-opengraph` joins the `docs` extra.
 
 ## [2.1.0] - 2026-12-08
 

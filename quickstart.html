@@ -16,7 +16,7 @@
 <meta property="og:image" content="https://www.omar-lab.com/sctrial/_static/overview_figurev2.png" />
 <meta property="og:image:alt" content="sctrial" />
 
-    <title>Quickstart &#8212; sctrial 2.1.0 documentation</title>
+    <title>Quickstart &#8212; sctrial 2.1.1 documentation</title>
   
   
   
@@ -49,7 +49,7 @@
   <link rel="preload" as="script" href="_static/scripts/bootstrap.js?digest=a95f357e85573c9b56d5" />
 <link rel="preload" as="script" href="_static/scripts/pydata-sphinx-theme.js?digest=a95f357e85573c9b56d5" />
 
-    <script src="_static/documentation_options.js?v=1d3a154c"></script>
+    <script src="_static/documentation_options.js?v=b47a612a"></script>
     <script src="_static/doctools.js?v=9bcbadda"></script>
     <script src="_static/sphinx_highlight.js?v=dc90522c"></script>
     <script src="_static/clipboard.min.js?v=a7894cd8"></script>
@@ -156,8 +156,8 @@
       
     
     
-    <img src="_static/logo.svg" class="logo__image only-light" alt="sctrial 2.1.0 documentation - Home"/>
-    <img src="_static/logo_dark.svg" class="logo__image only-dark pst-js-only" alt="sctrial 2.1.0 documentation - Home"/>
+    <img src="_static/logo.svg" class="logo__image only-light" alt="sctrial 2.1.1 documentation - Home"/>
+    <img src="_static/logo_dark.svg" class="logo__image only-dark pst-js-only" alt="sctrial 2.1.1 documentation - Home"/>
   
   
 </a></div>
@@ -474,13 +474,14 @@ interval; <code class="docutils literal notranslate"><span class="pre">n_units</
 score is negative: from <code class="docutils literal notranslate"><span class="pre">Pre</span></code> to <code class="docutils literal notranslate"><span class="pre">Post</span></code> the mean score decreased in the <code class="docutils literal notranslate"><span class="pre">anti-PDL1+Chemo</span></code> arm
 and increased in the <code class="docutils literal notranslate"><span class="pre">Chemo</span></code> arm. Its confidence interval includes zero, so with 12 participants
 the data are compatible with no difference between the arms.</p>
-<p>Reading the file, scoring and estimation take about one second on a laptop (measured with version
-2.1.0 on an Apple M4 Max). <code class="docutils literal notranslate"><span class="pre">celltype=&quot;CD8</span> <span class="pre">T</span> <span class="pre">cell&quot;</span></code> restricts the analysis to one cell type, and
-<code class="docutils literal notranslate"><span class="pre">use_bootstrap=True</span></code> adds a wild cluster bootstrap, which is recommended for small cohorts.</p>
+<p>Reading the file, scoring and estimation take less than one second on a laptop (measured with
+version 2.1.1 on an Apple M4 Max). <code class="docutils literal notranslate"><span class="pre">celltype=&quot;CD8</span> <span class="pre">T</span> <span class="pre">cell&quot;</span></code> restricts the analysis to one cell
+type, and <code class="docutils literal notranslate"><span class="pre">use_bootstrap=True</span></code> adds a wild cluster bootstrap, which is recommended for small
+cohorts.</p>
 <p><a class="reference internal" href="api/plotting.html#sctrial.plotting.plot_trial_interaction" title="sctrial.plotting.plot_trial_interaction"><code class="xref py py-func docutils literal notranslate"><span class="pre">plot_trial_interaction()</span></code></a> shows the mean of a feature over participants by
-arm and visit. Plotting needs <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;sctrial[plots]&quot;</span></code>.</p>
-<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">ax</span> <span class="o">=</span> <span class="n">st</span><span class="o">.</span><span class="n">plot_trial_interaction</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="s2">"ms_Cytotoxicity"</span><span class="p">,</span> <span class="n">design</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="p">(</span><span class="s2">"Pre"</span><span class="p">,</span> <span class="s2">"Post"</span><span class="p">))</span>
-<span class="n">ax</span><span class="o">.</span><span class="n">legend</span><span class="p">(</span><span class="n">title</span><span class="o">=</span><span class="s2">"Arm"</span><span class="p">,</span> <span class="n">frameon</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">loc</span><span class="o">=</span><span class="s2">"center left"</span><span class="p">,</span> <span class="n">bbox_to_anchor</span><span class="o">=</span><span class="p">(</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">0.5</span><span class="p">))</span>
+arm and visit. Plotting needs <code class="docutils literal notranslate"><span class="pre">pip</span> <span class="pre">install</span> <span class="pre">&quot;sctrial[plots]&quot;</span></code>; from version 2.1.1 the legend is
+placed beside the axes.</p>
+<div class="highlight-python notranslate"><div class="highlight"><pre><span></span><span class="n">st</span><span class="o">.</span><span class="n">plot_trial_interaction</span><span class="p">(</span><span class="n">adata</span><span class="p">,</span> <span class="s2">"ms_Cytotoxicity"</span><span class="p">,</span> <span class="n">design</span><span class="p">,</span> <span class="n">visits</span><span class="o">=</span><span class="p">(</span><span class="s2">"Pre"</span><span class="p">,</span> <span class="s2">"Post"</span><span class="p">))</span>
 </pre></div>
 </div>
 <a class="reference internal image-reference" href="_images/quickstart_interaction.png"><img alt="Mean cytotoxicity score over participants by arm at the visits Pre and Post, with 95% confidence intervals. The mean increases in the Chemo arm and decreases in the anti-PDL1+Chemo arm." src="_images/quickstart_interaction.png" style="width: 70%;" />
