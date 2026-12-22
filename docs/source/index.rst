@@ -1,3 +1,5 @@
+:og:description: sctrial is a Python package for participant-level differential analysis of longitudinal single-cell RNA-seq data from clinical trials and translational studies: difference-in-differences, paired comparisons, module scoring, pseudobulk, and power analysis.
+
 sctrial: Design-Aware Participant-Level Inference for Longitudinal Single-Cell Studies
 ==============================================================================================
 

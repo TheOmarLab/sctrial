@@ -1,8 +1,10 @@
+import html
 import os
 import shutil
 import sys
 from datetime import datetime
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, os.path.abspath("../../src"))
 
@@ -22,6 +24,7 @@ extensions = [
     "nbsphinx",
     "sphinx_design",
     "sphinx_copybutton",
+    "sphinxext.opengraph",
 ]
 
 # -- nbsphinx settings --------------------------------------------------------
@@ -103,6 +106,18 @@ html_context = {
     "default_mode": "auto",
 }
 
+# -- Search engines and link previews ------------------------------------------
+
+# Title element of the home page; its heading stays the title of the paper.
+home_page_title = (
+    "sctrial: participant-level analysis of longitudinal single-cell RNA-seq data in Python"
+)
+
+ogp_site_url = html_baseurl
+ogp_site_name = "sctrial"
+ogp_image = "_static/overview_figurev2.png"
+ogp_social_cards = {"enable": False}
+
 # -- Intersphinx ---------------------------------------------------------------
 
 intersphinx_mapping = {
@@ -126,10 +141,49 @@ def _copy_feature_clips(app, exception):
     if not source.is_dir():
         from sphinx.util import logging
 
-        logging.getLogger(__name__).warning("clips/web was not found: the Study Designs page has no player")
+        logging.getLogger(__name__).warning(
+            "clips/web was not found: the Study Designs page has no player"
+        )
         return
     shutil.copytree(source, Path(app.outdir) / "_static" / "clips" / "web", dirs_exist_ok=True)
 
 
+def _set_page_head(app, pagename, templatename, context, doctree):
+    """Set the title element of the home page and the description tag of a page.
+
+    A page states its description once, in the field ``og:description``; the same text becomes
+    its description tag, so that sphinxext-opengraph does not derive a second one.
+    """
+    if pagename == app.config.root_doc:
+        context["title"] = home_page_title
+    description = (context.get("meta") or {}).get("og:description")
+    if description:
+        tag = f'<meta name="description" content="{html.escape(description)}" />\n'
+        context["metatags"] = context.get("metatags", "") + tag
+
+
+def _write_sitemap(app, exception):
+    """Write ``sitemap.xml`` with the address of every documentation page.
+
+    The interactive cell atlas is added to the hosted site after the build (job
+    ``deploy-docs``), so its address is listed only when that job sets ``SCTRIAL_DOCS_HOSTED``.
+    """
+    if exception is not None or app.builder.name not in {"html", "dirhtml"}:
+        return
+    base = app.config.html_baseurl
+    addresses = sorted(base + app.builder.get_target_uri(doc) for doc in app.env.found_docs)
+    if os.environ.get("SCTRIAL_DOCS_HOSTED") == "1":
+        addresses.append(base + "atlas/")
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+        *(f"  <url><loc>{escape(address)}</loc></url>" for address in addresses),
+        "</urlset>",
+    ]
+    (Path(app.outdir) / "sitemap.xml").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def setup(app):
+    app.connect("html-page-context", _set_page_head, priority=400)
     app.connect("build-finished", _copy_feature_clips)
+    app.connect("build-finished", _write_sitemap)
