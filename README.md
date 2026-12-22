@@ -117,7 +117,7 @@ results = st.did_table(adata, features, design, visits=("Pre", "Post"))
 print(results[["feature", "beta_DiD", "se_DiD", "p_DiD", "FDR_DiD"]])
 ```
 
-The example runs as pasted and takes about one second after the download. The [Quickstart](https://www.omar-lab.com/sctrial/quickstart.html) shows its output and the same steps for your own data.
+The example runs as pasted; after the download, the computation takes less than one second. The [Quickstart](https://www.omar-lab.com/sctrial/quickstart.html) shows its output and the same steps for your own data.
 
 ## Supported Study Designs & Datasets
 
@@ -146,16 +146,16 @@ Full documentation: [https://www.omar-lab.com/sctrial/](https://www.omar-lab.com
 
 If you use **sctrial** in your research, please cite:
 
-> Vasanthakumari P, Valencia I, Aghmiouni MR, Magana B, Omar M. **sctrial: Participant-Level Differential Analysis for Longitudinal Single-Cell Experiments.** *bioRxiv* 2026. [doi:10.64898/2026.04.02.716219](https://www.biorxiv.org/content/10.64898/2026.04.02.716219v1).
+> Vasanthakumari P, Valencia I, Aghmiouni MR, Magana B, Osrodek M, Le A, Coleman K, Omar M. **sctrial: Design-Aware Participant-Level Inference for Longitudinal Single-Cell Studies.** *bioRxiv* 2026. [doi:10.64898/2026.04.02.716219](https://doi.org/10.64898/2026.04.02.716219).
 
 ```bibtex
 @article{vasanthakumari2026sctrial,
-  title = {sctrial: Participant-Level Differential Analysis for Longitudinal Single-Cell Experiments},
-  author = {Vasanthakumari, Priyanka and Valencia, Itzel and Aghmiouni, Maryam R. and Magana, Bryan and Omar, Mohamed},
+  title = {sctrial: Design-Aware Participant-Level Inference for Longitudinal Single-Cell Studies},
+  author = {Vasanthakumari, Priyanka and Valencia, Itzel and Aghmiouni, Maryam R. and Magana, Bryan and Osrodek, Marta and Le, Anh and Coleman, Kyle and Omar, Mohamed},
   journal = {bioRxiv},
   year = {2026},
   doi = {10.64898/2026.04.02.716219},
-  url = {https://www.biorxiv.org/content/10.64898/2026.04.02.716219v1}
+  url = {https://doi.org/10.64898/2026.04.02.716219}
 }
 ```
 

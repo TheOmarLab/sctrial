@@ -71,17 +71,18 @@ score is negative: from ``Pre`` to ``Post`` the mean score decreased in the ``an
 and increased in the ``Chemo`` arm. Its confidence interval includes zero, so with 12 participants
 the data are compatible with no difference between the arms.
 
-Reading the file, scoring and estimation take about one second on a laptop (measured with version
-2.1.0 on an Apple M4 Max). ``celltype="CD8 T cell"`` restricts the analysis to one cell type, and
-``use_bootstrap=True`` adds a wild cluster bootstrap, which is recommended for small cohorts.
+Reading the file, scoring and estimation take less than one second on a laptop (measured with
+version 2.1.1 on an Apple M4 Max). ``celltype="CD8 T cell"`` restricts the analysis to one cell
+type, and ``use_bootstrap=True`` adds a wild cluster bootstrap, which is recommended for small
+cohorts.
 
 :func:`~sctrial.plotting.plot_trial_interaction` shows the mean of a feature over participants by
-arm and visit. Plotting needs ``pip install "sctrial[plots]"``.
+arm and visit. Plotting needs ``pip install "sctrial[plots]"``; from version 2.1.1 the legend is
+placed beside the axes.
 
 .. code-block:: python
 
-   ax = st.plot_trial_interaction(adata, "ms_Cytotoxicity", design, visits=("Pre", "Post"))
-   ax.legend(title="Arm", frameon=False, loc="center left", bbox_to_anchor=(1.0, 0.5))
+   st.plot_trial_interaction(adata, "ms_Cytotoxicity", design, visits=("Pre", "Post"))
 
 .. image:: _static/quickstart_interaction.png
    :alt: Mean cytotoxicity score over participants by arm at the visits Pre and Post, with 95% confidence intervals. The mean increases in the Chemo arm and decreases in the anti-PDL1+Chemo arm.
