@@ -21,6 +21,48 @@ design-specific statistical methods (difference-in-differences, paired contrasts
 cross-sectional comparisons) so that inference reflects the actual number of independent
 biological units in the study.
 
+Getting Started
+---------------
+
+.. grid:: 1 2 2 2
+   :gutter: 3
+
+   .. grid-item-card:: Interactive cell atlas
+      :link: https://www.omar-lab.com/sctrial/atlas/
+
+      Shows a single-cell study with two visits in a web browser. The hosted page opens with an
+      example study and needs no installation.
+
+   .. grid-item-card:: Quickstart
+      :link: quickstart
+      :link-type: doc
+
+      Install the package and run a first analysis of a two-arm study.
+
+   .. grid-item-card:: Preparing data
+      :link: preparing_data
+      :link-type: doc
+
+      The columns of an AnnData object that sctrial reads, checks before analysis, and input from
+      10x Genomics output or a Seurat object.
+
+   .. grid-item-card:: Choosing the analysis
+      :link: analysis_by_design
+      :link-type: doc
+
+      The function for two arms and two visits, paired samples before and after treatment, two
+      groups at one visit, or more than two visits.
+
+.. code-block:: bash
+
+   pip install sctrial
+
+See the :doc:`installation` guide for optional extras (plotting, gene set enrichment analysis,
+Bayesian modules).
+For end-to-end analyses on real clinical datasets, explore the :doc:`tutorials/index`.
+To inspect a study with two visits in a web browser, open its AnnData (H5AD) file in the
+:doc:`interactive cell atlas <interactive_atlas>`.
+
 .. image:: _static/overview_figurev2.png
    :alt: sctrial overview: from scRNA-seq input through trial-aware analysis to statistical outputs
    :width: 100%
@@ -50,21 +92,6 @@ Key Applications
 
 - **Effect size estimation**: Confidence intervals on all key estimands.
 
-Getting Started
----------------
-
-Install sctrial and run your first analysis:
-
-.. code-block:: bash
-
-   pip install sctrial
-
-See the :doc:`installation` guide for optional extras (plotting, GSEA, Bayesian modules),
-then follow the :doc:`quickstart` for a complete walkthrough.
-For end-to-end analyses on real clinical datasets, explore the :doc:`tutorials/index`.
-To inspect a study with two visits in a web browser, open its H5AD file in the
-:doc:`interactive cell atlas <interactive_atlas>`.
-
 Citing sctrial
 --------------
 
@@ -90,12 +117,12 @@ If you use **sctrial** in your research, please cite:
    :hidden:
    :caption: Getting Started
 
+   interactive_atlas
    study_designs
    analysis_by_design
    installation
    quickstart
    preparing_data
-   interactive_atlas
    concepts
 
 .. toctree::

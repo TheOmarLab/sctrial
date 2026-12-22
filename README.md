@@ -28,6 +28,7 @@
 
 **sctrial** is a Python package for participant-level differential analysis of longitudinal single-cell RNA-seq data from clinical trials and translational studies. Built on [AnnData](https://anndata.readthedocs.io/) and the [scverse](https://scverse.org/) ecosystem, it provides:
 
+- An **[interactive cell atlas](https://www.omar-lab.com/sctrial/atlas/)** to explore a study in the browser
 - **Difference-in-Differences (DiD)** analysis with participant fixed effects
 - **Paired within-arm** contrasts between baseline and follow-up
 - **Between-group** comparisons at fixed time points
@@ -35,7 +36,6 @@
 - **Gene set enrichment** analysis (GSEA) on DiD rankings
 - **Power analysis** and sample size calculations
 - **Effect size** estimation with confidence intervals
-- An **[interactive cell atlas](https://www.omar-lab.com/sctrial/atlas/)** to explore a study in the browser
 
 <p align="center">
   <img src="docs/source/_static/overview_figurev2.png" alt="sctrial overview: from scRNA-seq input through trial-aware analysis to statistical outputs" width="100%">
