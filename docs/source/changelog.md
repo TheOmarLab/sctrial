@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- `plot_trial_interaction()`, `plot_parallel_trends()` and `plot_abundance_interaction()` place the legend of the arms beside the axes in a figure they create, so that it no longer covers the plotted means and their intervals. The default figure is 6 by 4 inches. On an axes passed with `ax`, the legend keeps the default position of matplotlib.
+
 ## [2.1.0] - 2026-12-08
 
 This release adds an interactive cell atlas for single-cell studies with two visits, and analytical confidence limits for the difference-in-differences (DiD) estimate. Estimates, p-values and confidence intervals obtained with version 2.0.0 are unchanged.

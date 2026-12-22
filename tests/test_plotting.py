@@ -243,6 +243,52 @@ def test_point_plots_draw_the_same_error_bars_on_every_call(name):
 
 @pytest.mark.skipif(not HAS_MATPLOTLIB, reason="matplotlib not installed")
 @pytest.mark.parametrize("name", POINT_PLOTS)
+def test_point_plots_place_the_legend_beside_their_own_axes(name):
+    """In a figure the function creates, the legend is off the plotting area and on the canvas."""
+    adata, design = _cohort_for_error_bars()
+    ax = _point_plot(name, adata, design)
+    fig = ax.figure
+    fig.canvas.draw()
+    legend = ax.get_legend().get_window_extent()
+    plotting_area = ax.get_window_extent()
+    canvas = fig.bbox
+    plt.close(fig)
+
+    assert legend.x0 >= plotting_area.x1, "the legend covers the plotting area"
+    assert canvas.x0 <= legend.x0 and legend.x1 <= canvas.x1, "the legend leaves the canvas"
+    assert canvas.y0 <= legend.y0 and legend.y1 <= canvas.y1, "the legend leaves the canvas"
+
+
+@pytest.mark.skipif(not HAS_MATPLOTLIB, reason="matplotlib not installed")
+@pytest.mark.parametrize("name", POINT_PLOTS)
+def test_point_plots_keep_the_legend_inside_a_supplied_axes(name):
+    """A caller who passes the axes arranges the figure; the legend stays where matplotlib puts it."""
+    adata, design = _cohort_for_error_bars()
+    fig, ax = plt.subplots()
+    assert _point_plot(name, adata, design, ax=ax) is ax
+    fig.canvas.draw()
+    legend = ax.get_legend().get_window_extent()
+    plotting_area = ax.get_window_extent()
+    plt.close(fig)
+
+    assert plotting_area.x0 <= legend.x0 and legend.x1 <= plotting_area.x1
+
+
+@pytest.mark.skipif(not HAS_MATPLOTLIB, reason="matplotlib not installed")
+def test_trial_interaction_of_a_single_arm_study_has_no_legend():
+    adata, design = _cohort_for_error_bars()
+    single_arm = st.TrialDesign(
+        participant_col="participant_id", visit_col="visit", arm_col=None, celltype_col="celltype"
+    )
+    ax = st.plot_trial_interaction(adata, "score", single_arm, visits=("V1", "V2"))
+    legend = ax.get_legend()
+    plt.close(ax.figure)
+
+    assert legend is None
+
+
+@pytest.mark.skipif(not HAS_MATPLOTLIB, reason="matplotlib not installed")
+@pytest.mark.parametrize("name", POINT_PLOTS)
 @pytest.mark.parametrize("seed", [0, 5, None])
 def test_point_plots_pass_the_seed_to_seaborn(monkeypatch, name, seed):
     import seaborn as sns
