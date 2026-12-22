@@ -117,7 +117,7 @@ results = st.did_table(adata, features, design, visits=("Pre", "Post"))
 print(results[["feature", "beta_DiD", "se_DiD", "p_DiD", "FDR_DiD"]])
 ```
 
-The example runs as pasted and takes about one second after the download. The [Quickstart](https://www.omar-lab.com/sctrial/quickstart.html) shows its output and the same steps for your own data.
+The example runs as pasted; after the download, the computation takes less than one second. The [Quickstart](https://www.omar-lab.com/sctrial/quickstart.html) shows its output and the same steps for your own data.
 
 ## Supported Study Designs & Datasets
 
