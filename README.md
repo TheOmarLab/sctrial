@@ -28,6 +28,7 @@
 
 **sctrial** is a Python package for participant-level differential analysis of longitudinal single-cell RNA-seq data from clinical trials and translational studies. Built on [AnnData](https://anndata.readthedocs.io/) and the [scverse](https://scverse.org/) ecosystem, it provides:
 
+- An **[interactive cell atlas](https://www.omar-lab.com/sctrial/atlas/)** to explore a study in the browser
 - **Difference-in-Differences (DiD)** analysis with participant fixed effects
 - **Paired within-arm** contrasts between baseline and follow-up
 - **Between-group** comparisons at fixed time points
@@ -35,7 +36,6 @@
 - **Gene set enrichment** analysis (GSEA) on DiD rankings
 - **Power analysis** and sample size calculations
 - **Effect size** estimation with confidence intervals
-- An **[interactive cell atlas](https://www.omar-lab.com/sctrial/atlas/)** to explore a study in the browser
 
 <p align="center">
   <img src="docs/source/_static/overview_figurev2.png" alt="sctrial overview: from scRNA-seq input through trial-aware analysis to statistical outputs" width="100%">
@@ -77,54 +77,47 @@ pip install -e ".[dev]"
 ## Quick Start
 
 ```bash
-pip install "sctrial[plots]"   # includes dataset loaders and visualization
+pip install sctrial
 ```
 
 ```python
+from urllib.request import urlretrieve
+
+import anndata as ad
 import sctrial as st
 
-# 1. Load a real immunotherapy trial dataset
-#    (allow_download=True fetches the GEO files on first use; the default raises
-#    FileNotFoundError with the download link when they are missing)
-adata = st.load_sade_feldman(allow_download=True)
-adata = st.harmonize_response(adata)  # majority-vote response labels
+# 1. Load an example study: 141,553 cells of 12 participants, two arms, two visits (28 MB)
+url = (
+    "https://github.com/TheOmarLab/sctrial/releases/download/v2.1.0/"
+    "tnbc_zhang_2021_signature_genes.h5ad"
+)
+urlretrieve(url, "tnbc_example.h5ad")
+adata = ad.read_h5ad("tnbc_example.h5ad")
 
 # 2. Define trial design
 design = st.TrialDesign(
     participant_col="participant_id",
     visit_col="visit",
-    arm_col="response_harmonized",
-    arm_treated="Responder",
-    arm_control="Non-responder",
+    arm_col="arm",
+    arm_treated="anti-PDL1+Chemo",
+    arm_control="Chemo",
     celltype_col="cell_type",
 )
 
-# 3. Score gene sets (dataset ships pre-normalized with log1p_tpm layer)
+# 3. Score gene sets
 gene_sets = {
     "Cytotoxicity": ["GZMA", "GZMB", "PRF1", "GNLY", "NKG7"],
     "Exhaustion":   ["PDCD1", "CTLA4", "HAVCR2", "LAG3", "TIGIT"],
 }
-adata = st.score_gene_sets(adata, gene_sets, layer="log1p_tpm", method="zmean", prefix="ms_")
+adata = st.score_gene_sets(adata, gene_sets, method="zmean", prefix="ms_")
 
-# 4. Run Difference-in-Differences on CD8 T cells
+# 4. Run Difference-in-Differences
 features = [c for c in adata.obs.columns if c.startswith("ms_")]
-results = st.did_table(adata, features, design, visits=("Pre", "Post"), celltype="CD8 T cell")
+results = st.did_table(adata, features, design, visits=("Pre", "Post"))
 print(results[["feature", "beta_DiD", "se_DiD", "p_DiD", "FDR_DiD"]])
 ```
 
-Or use the `quick_did` convenience wrapper, which combines gene-set scoring and the DiD analysis in a single call:
-
-```python
-results = st.quick_did(
-    adata,
-    module_scores=gene_sets,
-    visits=("Pre", "Post"),
-    arm_col="response_harmonized",
-    arm_treated="Responder",
-    arm_control="Non-responder",
-    celltype_col="cell_type",
-)
-```
+The example runs as pasted and takes about one second after the download. The [Quickstart](https://www.omar-lab.com/sctrial/quickstart.html) shows its output and the same steps for your own data.
 
 ## Supported Study Designs & Datasets
 
@@ -133,7 +126,7 @@ sctrial includes loaders (`st.load_*()`) for six real datasets from clinical tri
 | Design | Description | Dataset | Source | Tutorial |
 |--------|-------------|---------|--------|----------|
 | **Two-group paired DiD** | Pre/post × responder/non-responder group interaction | Sade-Feldman et al., *Cell* 2018, melanoma immunotherapy | [GSE120575](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE120575) | [Immunotherapy](tutorials/example_immunotherapy_sade_feldman.ipynb) |
-| **Two-arm paired DiD** | Pre/post × treatment/control interaction | Zhang et al., *Cell* 2021, TNBC immunotherapy (anti-PD-L1+Chemo vs Chemo) | [GSE169246](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE169246) | [TNBC](tutorials/example_tnbc_zhang.ipynb) |
+| **Two-arm paired DiD** | Pre/post × treatment/control interaction | Zhang et al., *Cancer Cell* 2021, TNBC immunotherapy (anti-PD-L1+Chemo vs Chemo) | [GSE169246](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE169246) | [TNBC](tutorials/example_tnbc_zhang.ipynb) |
 | **Single-arm pre/post** | Paired within-arm contrasts over time | ImmPort GSE171964, PBMC vaccine response | [GSE171964](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE171964) | [Vaccine](tutorials/example_vaccine_immport.ipynb) |
 | **Single-arm pre/post** | Paired within-arm contrasts across several time points | van Galen et al., *Cell* 2019, AML chemotherapy | [GSE116256](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE116256) | Not available |
 | **Single-arm, several time points** | Longitudinal tracking across 4 visits | GSE290722, CAR-T cell therapy (ZUMA-1) | [GSE290722](https://www.ncbi.nlm.nih.gov/geo/query/acc.cgi?acc=GSE290722) | Not available |

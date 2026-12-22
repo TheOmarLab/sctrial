@@ -70,6 +70,7 @@ docs = [
   "sphinx-copybutton>=0.5",
   "nbsphinx>=0.9",
   "myst-parser>=2.0",
+  "sphinxext-opengraph>=0.9",
   "pandoc",
 ]
 dev = [

@@ -19,4 +19,5 @@ between two levels. No clip shows data. Select an item to play it.
        .catch((error) => console.error("sctrial features:", error));
    </script>
 
-The corresponding functions are described in :doc:`concepts` and in the :doc:`api/index`.
+The function for each design is given in :doc:`analysis_by_design`. The methods are described in
+:doc:`concepts` and the functions in the :doc:`api/index`.

@@ -24,23 +24,20 @@ Traditional tools (like Scanpy's rank_genes_groups or Seurat's FindMarkers) don'
 Can I use sctrial with Seurat objects?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-Yes. Convert a Seurat object to AnnData:
+Yes. Write the Seurat object to an H5AD file with `anndataR <https://anndatar.scverse.org>`_ and
+read the file in Python (see :doc:`preparing_data`):
 
 .. code-block:: r
 
    # In R
-   library(Seurat)
-   library(SeuratDisk)
-
-   # Save as h5Seurat
-   SaveH5Seurat(seurat_obj, filename = "data.h5Seurat")
-   Convert("data.h5Seurat", dest = "h5ad")
+   library(anndataR)
+   write_h5ad(seurat_obj, "data.h5ad", x_mapping = "data")
 
 .. code-block:: python
 
    # In Python
-   import scanpy as sc
-   adata = sc.read_h5ad("data.h5ad")
+   import anndata as ad
+   adata = ad.read_h5ad("data.h5ad")
 
    # Continue with sctrial
    import sctrial as st
@@ -98,6 +95,9 @@ An ``AnnData`` object with:
   - Visit labels (e.g., "visit")
   - Treatment arm (e.g., "arm"); set ``arm_col=None`` for single-arm studies
   - Cell-type annotations (optional, e.g., "celltype")
+
+:doc:`preparing_data` describes each item, the checks before analysis, and the input from 10x
+Genomics output or a Seurat object.
 
 How many participants do I need?
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
